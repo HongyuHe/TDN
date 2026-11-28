@@ -1,53 +1,39 @@
-import TDN.Requirements.DoubleEncryptionOnBlackLinks
+import TDN.Models.IpEnclaveForwarding
+import TDN.Requirements.MultiProtocolPacketDefinitions
 import TDN.Models.TableDrivenEnclaveChecks
 
 namespace TDN.Requirements
 
-def plaintext_delivery_preserves_security_enclave (env : DataPlaneForwarding.DataPlaneModel)
-    (redSourceIfaces : List Nat) : Prop :=
-  ∀ initialState finalState actions sourceDomain destinationDomain,
-    RedPayloadOrigin env redSourceIfaces initialState →
-    env.ifaceSecurityDomain initialState.iface = some sourceDomain →
-    DataPlaneForwarding.ForwardsAlongTrace env initialState actions finalState → finalState.datapathStage = .delivered →
-    env.ifaceSecurityDomain finalState.iface = some destinationDomain → sourceDomain = destinationDomain
+def enclave_delivery_on_ipsec_network (tables : DataPlaneForwarding.DataPlaneModel) (sources : List Nat) : Prop :=
+  ∀ start finish actions source recipient, MultiProtocolRedOrigin sources start →
+    tables.ifaceSecurityDomain start.iface = some source →
+    MultiProtocolForwarding.ForwardsAlongTrace (MultiProtocolForwarding.ipsecOnly tables) start actions finish →
+    finish.datapathStage = .delivered → tables.ifaceSecurityDomain finish.iface = some recipient → source = recipient
 
-lemma red_origin_has_domain_invariant (c : DataPlaneForwarding.DataPlaneModel) (expectedEncapStack : Nat → List Nat)
-    (allowed : Nat → Prop) (sources : List Nat) (domain : Nat)
-    (sourceCheck : ∀ iface ∈ sources, c.ifaceSecurityDomain iface = some domain →
-      expectedEncapStack iface = [] ∧ c.canOriginateTraffic iface ∧ allowed iface)
-    {start : DataPlaneForwarding.ForwardingState} (origin : RedPayloadOrigin c sources start)
-    (domainAtSource : c.ifaceSecurityDomain start.iface = some domain) :
-    DataPlaneForwarding.DomainInvariant c expectedEncapStack allowed start := by
-  obtain ⟨member, datapathStage, entry, empty, ingress, authentication⟩ := origin
-  obtain ⟨stack, admitted, permitted⟩ := sourceCheck start.iface member domainAtSource
-  simp only [DataPlaneForwarding.DomainInvariant, datapathStage]
-  refine ⟨⟨⟨?_, ?_, Or.inl authentication, ?_⟩, ?_⟩, ?_⟩
-  · simp [DataPlaneForwarding.IpsecFrame.encapLayerIds, empty, DataPlaneForwarding.encapStackAfterIngress, authentication, entry, stack]
-  · simpa [entry] using ingress
-  · simp [entry]
-  · simpa [entry] using permitted
-  · simpa [entry] using admitted
+structure EnclaveInterfaceChecks (tables : DataPlaneForwarding.DataPlaneModel) (sources : List Nat) (domain : Nat) where
+  stack : Nat → List Nat
+  allowed : Nat → Prop
+  steps : DataPlaneForwarding.LocalDomainConditions tables stack allowed
+  starts : ∀ iface ∈ sources, tables.ifaceSecurityDomain iface = some domain →
+    stack iface = [] ∧ tables.canOriginateTraffic iface ∧ allowed iface
+  recipients : ∀ iface, allowed iface → tables.ifaceSecurityDomain iface = none ∨
+    tables.ifaceSecurityDomain iface = some domain
 
-theorem delivered_domain_from_local_checks
-    (c : DataPlaneForwarding.DataPlaneModel) (expectedEncapStack : Nat → List Nat) (allowed : Nat → Prop)
-    (sources : List Nat) (domain : Nat)
-    (conditions : DataPlaneForwarding.LocalDomainConditions c expectedEncapStack allowed)
-    (sourceCheck : ∀ iface ∈ sources, c.ifaceSecurityDomain iface = some domain →
-      expectedEncapStack iface = [] ∧ c.canOriginateTraffic iface ∧ allowed iface)
-    (recipientCheck : ∀ iface, allowed iface →
-      c.ifaceSecurityDomain iface = none ∨ c.ifaceSecurityDomain iface = some domain)
-    {start finish : DataPlaneForwarding.ForwardingState} {actions : List DataPlaneForwarding.ForwardingAction} {recipient : Nat}
-    (origin : RedPayloadOrigin c sources start)
-    (domainAtSource : c.ifaceSecurityDomain start.iface = some domain)
-    (run : DataPlaneForwarding.ForwardsAlongTrace c start actions finish)
-    (delivered : finish.datapathStage = .delivered)
-    (recipientAtEnd : c.ifaceSecurityDomain finish.iface = some recipient) :
-    domain = recipient := by
-  have initial := red_origin_has_domain_invariant c expectedEncapStack allowed sources domain sourceCheck origin domainAtSource
-  have permitted := DataPlaneForwarding.delivered_iface_is_allowed c expectedEncapStack allowed conditions run initial delivered
-  rcases recipientCheck finish.iface permitted with absent | same
-  · simp [recipientAtEnd] at absent
-  · exact Option.some.inj (same.symm.trans recipientAtEnd)
+theorem enclave_delivery_of_checked_interfaces {tables : DataPlaneForwarding.DataPlaneModel}
+    {sources : List Nat} {domains : List Nat}
+    (covered : ∀ iface ∈ sources, tables.ifaceSecurityDomain iface ∈ domains.map some)
+    (checks : ∀ domain ∈ domains, Nonempty (EnclaveInterfaceChecks tables sources domain)) :
+    enclave_delivery_on_ipsec_network tables sources := by
+  intro start finish actions source recipient origin assigned run delivered received
+  obtain ⟨member, entry, clear, initial⟩ := origin
+  have domainMember : source ∈ domains := by
+    simpa [assigned] using covered start.iface member
+  obtain ⟨check⟩ := checks source domainMember
+  have permitted := MultiProtocolForwarding.ipsec_delivery_stays_in_enclave tables check.stack check.allowed
+    check.steps run initial entry clear (check.starts _ member assigned) delivered
+  rcases check.recipients _ permitted with absent | same
+  · simp [received] at absent
+  · exact Option.some.inj (same.symm.trans received)
 
 lemma equal_domains_have_equal_full_labels {Label : Type} (fullLabel : Nat → Label)
     {source destination : Nat} (same : source = destination) :

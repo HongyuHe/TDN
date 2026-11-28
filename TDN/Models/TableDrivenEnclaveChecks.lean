@@ -1,4 +1,4 @@
-import TDN.Models.EnclaveIsolationInvariants
+import TDN.Models.TableDrivenDataPlane
 
 namespace TDN.DataPlaneForwarding
 
@@ -53,33 +53,33 @@ instance (devices : List DeviceData) (ifaces : List IfaceData) (allowed : IfaceD
 theorem table_driven_domain_forward_checks_sound (devices : List DeviceData) (ifaces : List IfaceData)
     (routes : List FibRoute) (links switches : List (Nat × Nat)) (allowed : IfaceData → Bool)
     (checked : TableDrivenDomainForwardChecks devices ifaces allowed)
-    (denying : ∀ p, (dataPlaneModelFromRecords devices ifaces routes links switches).forwardFallback p = .deny)
-    (iface : Nat) (frame : IpsecFrame) (authenticated : List Nat)
+    (denying : ∀ p, (dataPlaneModelFromRecords devices ifaces routes links switches).forwardDefaultPolicy p = .deny)
+    (iface : Nat) (frame : IngressPacket) (authenticated : List Nat)
     (ingress : frame.packet.ingress =
-      (dataPlaneModelFromRecords devices ifaces routes links switches).interfaceName frame.enteredIface)
+      (dataPlaneModelFromRecords devices ifaces routes links switches).interfaceName frame.ingressIface)
     (valid : LocalAuthentication (dataPlaneModelFromRecords devices ifaces routes links switches)
-      (expectedEncapStackFromRecords ifaces) frame.enteredIface authenticated)
+      (expectedEncapStackFromRecords ifaces) frame.ingressIface authenticated)
     (owner : (dataPlaneModelFromRecords devices ifaces routes links switches).owner iface =
-      (dataPlaneModelFromRecords devices ifaces routes links switches).owner frame.enteredIface)
-    (permitted : allowed (ifaceAt ifaces frame.enteredIface) = true)
+      (dataPlaneModelFromRecords devices ifaces routes links switches).owner frame.ingressIface)
+    (permitted : allowed (ifaceAt ifaces frame.ingressIface) = true)
     (accepted : TDN.PacketPolicy.AclAllows ((dataPlaneModelFromRecords devices ifaces routes links switches).forwardRules iface)
-      ((dataPlaneModelFromRecords devices ifaces routes links switches).forwardFallback iface)
+      ((dataPlaneModelFromRecords devices ifaces routes links switches).forwardDefaultPolicy iface)
       (policyPacket (dataPlaneModelFromRecords devices ifaces routes links switches) iface frame authenticated)) :
     ((lookupSpdPolicies ((dataPlaneModelFromRecords devices ifaces routes links switches).egressPolicies iface)
       frame.packet = [] →
-      encapStackAfterIngress (expectedEncapStackFromRecords ifaces) frame.enteredIface authenticated = expectedEncapStackFromRecords ifaces iface) ∧
+      encapStackAfterIngress (expectedEncapStackFromRecords ifaces) frame.ingressIface authenticated = expectedEncapStackFromRecords ifaces iface) ∧
     (∀ association ∈ lookupSpdPolicies
       ((dataPlaneModelFromRecords devices ifaces routes links switches).egressPolicies iface) frame.packet,
-      association.tag :: encapStackAfterIngress (expectedEncapStackFromRecords ifaces) frame.enteredIface authenticated =
+      association.tag :: encapStackAfterIngress (expectedEncapStackFromRecords ifaces) frame.ingressIface authenticated =
         expectedEncapStackFromRecords ifaces iface)) ∧ allowed (ifaceAt ifaces iface) = true := by
   rw [denying] at accepted
   obtain ⟨filtered, member, matched, allow⟩ := Filter.allowed_has_matching_allow _ _ accepted
   obtain ⟨rule, inRules, rfl⟩ := List.mem_map.mp member
-  have check := checked (ifaceAt ifaces frame.enteredIface)
-    (iface_at_member_or_default ifaces frame.enteredIface) (ifaceAt ifaces iface)
+  have check := checked (ifaceAt ifaces frame.ingressIface)
+    (iface_at_member_or_default ifaces frame.ingressIface) (ifaceAt ifaces iface)
     (iface_at_member_or_default ifaces iface) owner permitted authenticated
     (valid_authentication_in_finite_list devices ifaces routes links switches
-      frame.enteredIface authenticated valid) rule inRules allow
+      frame.ingressIface authenticated valid) rule inRules allow
   exact ⟨checked_rule_stack_effect ingress (domain_check_implies_stack_check check) matched,
     matched_domain_check_allows_output check matched ingress rfl rfl⟩
 
@@ -119,20 +119,20 @@ theorem local_domain_conditions_of_finite_checks
       ((ifaceAt ifaces edge.1).stack = (ifaceAt ifaces edge.2).stack ∧
       (deviceAt devices (ifaceAt ifaces edge.1).owner).ingressPolicies = []) ∧
       allowed (ifaceAt ifaces edge.2) = true)
-    (forwardDefaults : ∀ device ∈ ({} : DeviceData) :: devices, device.forwardFallback = .deny)
+    (forwardDefaults : ∀ device ∈ ({} : DeviceData) :: devices, device.forwardDefaultPolicy = .deny)
     (forward : TableDrivenDomainForwardChecks devices ifaces allowed)
     (output : TableDrivenDomainOutputChecks devices ifaces allowed)
     (outerRoutes : TableDrivenDomainOuterRoutes devices ifaces routes allowed) :
     LocalDomainConditions (dataPlaneModelFromRecords devices ifaces routes links switches) (expectedEncapStackFromRecords ifaces)
       (fun p => allowed (ifaceAt ifaces p) = true) := by
   have defaults : ∀ p,
-      (dataPlaneModelFromRecords devices ifaces routes links switches).forwardFallback p = .deny :=
+      (dataPlaneModelFromRecords devices ifaces routes links switches).forwardDefaultPolicy p = .deny :=
     fun p => forwardDefaults _ (device_at_member_or_default devices (ifaceAt ifaces p).owner)
   constructor
   · exact routeOwner
   · intro a b linked permitted
     exact linkStack (a, b) linked permitted
-  · intro a b packet authenticated switched valid permitted
+  · intro a b authenticated switched valid permitted
     obtain ⟨⟨same, empty⟩, allowedOutput⟩ := switchStack (a, b) switched permitted
     have noAuth : authenticated = [] := by
       rcases valid with none | ⟨association, member, _, _⟩
@@ -142,16 +142,16 @@ theorem local_domain_conditions_of_finite_checks
     exact ⟨by simpa [encapStackAfterIngress, noAuth, expectedEncapStackFromRecords] using same, allowedOutput⟩
   · exact table_driven_domain_forward_checks_sound devices ifaces routes links switches allowed forward defaults
   · intro iface frame origin ingress owner permitted accepted
-    obtain ⟨same, empty, allowedOutput⟩ := output (ifaceAt ifaces frame.enteredIface)
-      (iface_at_member_or_default ifaces frame.enteredIface) (ifaceAt ifaces iface)
+    obtain ⟨same, empty, allowedOutput⟩ := output (ifaceAt ifaces frame.ingressIface)
+      (iface_at_member_or_default ifaces frame.ingressIface) (ifaceAt ifaces iface)
       (iface_at_member_or_default ifaces iface) origin owner permitted
     refine ⟨⟨fun _ => same, ?_⟩, allowedOutput⟩
     intro association selected
     have configured := (matched_policy_is_configured selected).1
     change association ∈ (deviceAt devices (ifaceAt ifaces iface).owner).egressPolicies at configured
     simp [empty] at configured
-  · intro iface association member head permitted sa frame route chosen atIface
-    have matching : route.destPrefixLow ≤ association.receiver ∧ association.receiver ≤ route.destPrefixHigh := chosen.2.1
+  · intro iface association member head permitted header destination route chosen atIface
+    have matching : route.destPrefixLow ≤ association.receiver ∧ association.receiver ≤ route.destPrefixHigh := destination ▸ chosen.2.1
     have localCheck := outerRoutes route chosen.1
     rw [atIface] at localCheck
     exact localCheck association member head permitted matching.1 matching.2
@@ -176,6 +176,6 @@ theorem data_plane_ignores_encap_stack_annotations (devices : List DeviceData)
   have name := fun p => (encap_stack_update_preserves_data_plane_fields ifaces annotateIfaceStack p).2.1
   have origin := fun p => (encap_stack_update_preserves_data_plane_fields ifaces annotateIfaceStack p).2.2
   unfold dataPlaneModelFromRecords
-  congr 1 <;> funext p <;> simp only [owner, name, origin]
+  congr 1 <;> first | (funext p; simp only [owner, name, origin]) | (apply Subsingleton.helim; simp only [owner])
 
 end TDN.DataPlaneForwarding

@@ -8,7 +8,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 PDF = "data/extraction/source/CSfC_documentation_v1.3.0.pdf"
-DECL = re.compile(r'^(?:(?:private|protected|noncomputable) )?(?:def|abbrev|structure|inductive|theorem|lemma) ([\w.]+)')
+DECL = re.compile(r"^(?:(?:private|protected|noncomputable) )?(?:def|abbrev|structure|inductive|theorem|lemma) ([\w.'?!]+)")
 
 @lru_cache
 def declarations():
@@ -39,7 +39,7 @@ def locate(ref, anchor="", clauses=False):
         for path, qualified, start, lines in records:
             if clauses and path.parent.name != "Requirements":
                 continue
-            if ref not in (name, path.stem + "." + name) and not qualified.endswith("." + ref):
+            if ref not in (name, qualified, path.stem + "." + name) and not qualified.endswith("." + ref):
                 continue
             end = next((i for i in range(start + 1, len(lines)) if lines[i] and not lines[i][0].isspace()), len(lines))
             body = '\n'.join(lines[start:end]).strip()
@@ -69,8 +69,9 @@ def data_link(row):
     return f"[{Path(path).name}](../{path}) `{keys[0]}`"
 
 def review_signature(review, group, top_specification, indexed):
-    names = {top_specification, *review["helpers"], *(c["declaration"] for c in review["clauses"])}
-    bodies = {name: locate(name, clauses=True)[2] for name in sorted(names)}
+    clause_names = {top_specification, *(c["declaration"] for c in review["clauses"])}
+    names = clause_names.union(review["helpers"])
+    bodies = {name: locate(name, clauses=name in clause_names)[2] for name in sorted(names)}
     passages = {p["source_id"]: p["text"] for p in group["requirement_passages"]}
     for ref in review.get("related_sources", []):
         passages[ref] = indexed[ref]["text"]
@@ -93,7 +94,8 @@ def render():
     text = ["# Reading the ten CSfC requirements in Lean", "",
         "Each row links a CSfC passage to the Lean condition that implements the chosen reading. Page numbers count from the first page of the PDF. The last column gives a hypothetical failure. The evidence below each table links to actual checked examples.", "",
         "A recorded input is a field from a saved capture or derived export. A declared input states what the network is meant to do. An assumption supplies a fact the caller must justify. A Lean proof checks what follows from those inputs. An accepted or rejected example shows which conditions a particular deployment actually exercises.", "",
-        "The packet proofs for RG-007, RG-008, RG-029 and RG-030 require a forwarding model that covers the deployment. Coverage binds device steps, eligible sources, valid setup history, links and identities to the model. It also requires a nonempty Red inventory and an emission for each Red network. The processing model adds fixed installed associations and a specific ESP cipher profile. Those are conditions of the proof model. The CSfC passages below supply the network requirements. " + code_link('ForwardingModel.CoversDeployment') + " " + code_link('DeviceExecutionBinding.ProcessingBound'), "",
+        "Both the static and packet-trace requirements that take an MSC network require a well-formed architecture. Every inner component named by a Red network and both endpoints of every tunnel must appear in the snapshot. Device, interface, and tunnel records with the same ID must agree within their respective inventories. " + code_link('MscNetwork.WellFormed') + " The general placement theorem for RG-034 takes a graph and role predicates. The catalog applies it with Inner, Outer and firewall roles derived from the device inventory.", "",
+        "The packet proofs for RG-007, RG-008, RG-029 and RG-030 check the snapshot and the architecture separately. Snapshot coverage checks interface MTUs, routing entries, and IPsec size records. It also ties the model to the captured configuration, source requests, and setup history. Architecture alignment connects Red sources and declared tunnels to observed forwarding behavior. For example, each declared MACsec tunnel must match an observed MKA peer. The processing model uses fixed installed associations and a specific ESP cipher profile. " + code_link('ForwardingModel.AlignWith') + " " + code_link('ForwardingModel.CoversSnapshot') + " " + code_link('NetworkSnapshot.ProcessingWellFormed') + " " + code_link('SecurityArchitecture.AlignedWith'), "",
         "A proof under a false condition holds without exercising any traffic. Read each positive example together with its profile and its exclusion example. The IPv4 firewall profiles and the captured link-layer program exercise different portions of the specifications.", ""]
     for group in extraction['groups']:
         key = group['group_id']
@@ -117,7 +119,7 @@ def render():
             refs = ", ".join(f"[{ordinal[s]}](#{key.lower()}-source-{ordinal[s]})" for s in c['sources'])
             text.append(f"| {refs} | {code_link(c['declaration'],c['anchor'],True)} | {c['interpretation']} | {c['counterexample']} |")
         text += ["", "Additional conditions and definitions. " +
-                 " ".join(code_link(name, clauses=True) for name in review["helpers"]), "", "### Evidence and assumptions", ""]
+                 " ".join(code_link(name) for name in review["helpers"]), "", "### Evidence and assumptions", ""]
         for e in review['evidence']:
             captured = ", ".join(map(data_link,e['records'])) or "The fixture is defined directly in Lean."
             text += [f"**{e['profile']}**", "", f"- Recorded inputs. {captured}",

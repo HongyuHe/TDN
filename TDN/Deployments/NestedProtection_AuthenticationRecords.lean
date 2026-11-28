@@ -7,8 +7,8 @@ open Compliance Requirements.Msc
 structure PublicAuthenticationBinding where
   device : String
   authorityId : String
-  certificateAuthenticated : Bool
-  preSharedCAKAuthenticated : Bool
+  isCertificateAuthenticated : Bool
+  isPreSharedCAKAuthenticated : Bool
   localAuth : String
   remoteAuth : String
   epoch : String
@@ -38,13 +38,13 @@ structure PublicAuthenticationBinding where
 
 def PublicAuthenticationBinding.setting (record : PublicAuthenticationBinding) : CertificateAuthoritySetting :=
   { component := record.device, authority := record.authorityId,
-    certificateAuthenticated := record.certificateAuthenticated,
-    preSharedCAKAuthenticated := record.preSharedCAKAuthenticated,
+    isCertificateAuthenticated := record.isCertificateAuthenticated,
+    isPreSharedCAKAuthenticated := record.isPreSharedCAKAuthenticated,
     authorityIsCA := record.authorityIsCA, authorityKeyCertSign := record.authorityKeyCertSign }
 
 def PublicAuthenticationBinding.Check (record : PublicAuthenticationBinding) (epoch : String) : Prop :=
   record.setting.Check ∧ record.device ≠ "" ∧ record.peerDevice ≠ "" ∧
-  record.certificateAuthenticated = true ∧ record.localAuth = "ecdsa-384-sha384" ∧
+  record.isCertificateAuthenticated = true ∧ record.localAuth = "ecdsa-384-sha384" ∧
   record.remoteAuth = "ecdsa-384-sha384" ∧ record.epoch = epoch ∧
   record.phase ∈ ["phase-0", "phase-1"] ∧ record.ikeUniqueId ≠ "" ∧ record.childUniqueId ≠ "" ∧
   record.configObservation ≠ "" ∧ record.saObservation ≠ "" ∧

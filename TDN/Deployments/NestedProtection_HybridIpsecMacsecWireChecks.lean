@@ -7,10 +7,10 @@ open Compliance Requirements Requirements.Msc MtuSizing_Records MultiProtocolFor
 set_option maxRecDepth 1000000
 
 def linkIfaces : List Nat :=
-  records.macIfaces.map MACIface.physicalIface ++ records.bridges.flatMap (fun edge => [edge.1,edge.2])
+  records.macsecPorts.map MacsecSecY.commonPort ++ records.bridges.flatMap (fun edge => [edge.1,edge.2])
 
 lemma link_path_is_recorded (iface : Nat) (path : configuration.LinkPath iface) : iface ∈ linkIfaces := by
-  rcases path with ⟨mac, member, same⟩ | ⟨next, forward | reverse⟩ | ⟨carrier, member, same⟩
+  rcases path with ⟨mac, member, same⟩ | ⟨next, forward | reverse⟩ | ⟨l2Tunnel, member, same⟩
   · exact List.mem_append_left _ (List.mem_map.mpr ⟨mac, member, same⟩)
   · apply List.mem_append_right
     exact List.mem_flatMap.mpr ⟨(iface,next), forward, by simp⟩
@@ -34,14 +34,14 @@ lemma recorded_plain_link_exclusions : ∀ selected ∈ contexts, ∀ iface ∈ 
   unfold HybridIpsecMacsecFlowEndpoints.SourceSide HybridIpsecMacsecFlowEndpoints.DestinationSide
   native_decide
 lemma recorded_link_route_selectors : ∀ selected ∈ contexts, ∀ route ∈ records.routes,
-    route.egress ∈ linkIfaces → selected.innerStamp.receiver < route.destPrefixLow ∨
-      route.destPrefixHigh < selected.innerStamp.receiver := by native_decide
+    route.egress ∈ linkIfaces → selected.innerSaTuple.receiver < route.destPrefixLow ∨
+      route.destPrefixHigh < selected.innerSaTuple.receiver := by native_decide
 
 lemma routed_frame_avoids_link_path (selected : HybridIpsecMacsecFlowEndpoints) (member : selected ∈ contexts)
     (frame : LayeredFrame.TunnelFrame) (header : PacketPolicy.Packet) (route : DataPlaneForwarding.FibRoute)
-    (coherent : frame.HeadersCoherent) (visible : configuration.visibleHeader frame = some header)
+    (coherent : frame.HeadersWellFormed) (visible : configuration.visibleHeader frame = some header)
     (valid : FlowMixedBody deviceBinding selected.flow selected.RemoteHeader
-      (· = selected.innerStamp) (· = selected.outerAssociation) frame.body)
+      (· = selected.innerSaTuple) (· = selected.outerAssociation) frame.body)
     (plain : frame.body.protectionLayers = [] → selected.PlainAllowed configuration.ip.owner route.egress frame.body)
     (chosen : DataPlaneForwarding.SelectedFibRoute configuration.ip.routes route header) :
     ¬ configuration.LinkPath route.egress := by
@@ -49,30 +49,30 @@ lemma routed_frame_avoids_link_path (selected : HybridIpsecMacsecFlowEndpoints) 
   have recorded := link_path_is_recorded route.egress path
   cases body : frame.body with
   | datagram | ethernet =>
-    have allowed := plain (by simp only [body, Body.protectionLayers])
+    have allowed := plain (by simp only [body, EncapStack.protectionLayers])
     have excluded := recorded_plain_link_exclusions selected member route.egress recorded
     rcases allowed with source | ⟨destination, remote⟩
     · exact excluded.1 source
     · exact excluded.2 destination
   | ipsec association contents =>
     have current : FlowMixedBody deviceBinding selected.flow selected.RemoteHeader
-        (· = selected.innerStamp) (· = selected.outerAssociation) (.ipsec association contents) := by simpa only [body] using valid
+        (· = selected.innerSaTuple) (· = selected.outerAssociation) (.ipsec association contents) := by simpa only [body] using valid
     have same := current.1.1
     have mode : configuration.headerProcessing = some ⟨fun _ => 64, fun _ => 64⟩ := rfl
     have actual : frame.visibleHeader = some header := by simpa only [TunnelForwardingModel.visibleHeader, mode] using visible
-    obtain ⟨nominal, nominalVisible, identity⟩ := frame.coherent_visible coherent header actual
-    have packet : outerHeader association.sender association.receiver "esp" 0 0 = nominal := by
-      simpa only [body, Body.visibleHeader, Option.some.injEq] using nominalVisible
-    have destination : header.destination = selected.innerStamp.receiver := by
+    obtain ⟨nominal, nominalVisible, identity⟩ := frame.well_formed_visible coherent header actual
+    have packet : mkOuterHeader association.sender association.receiver "esp" 0 0 = nominal := by
+      simpa only [body, EncapStack.visibleHeader, Option.some.injEq] using nominalVisible
+    have destination : header.destination = selected.innerSaTuple.receiver := by
       rw [identity.destination, ← packet, same]
       rfl
     have matched := chosen.2.1
     have disjoint := recorded_link_route_selectors selected member route chosen.1 recorded
     rcases disjoint with lower | upper <;>
       simp only [DataPlaneForwarding.FibRoute.matches, destination] at matched <;> omega
-  | macsec association contents =>
-    simp [TunnelForwardingModel.visibleHeader, Records.configuration, TunnelFrame.visibleHeader, body, Body.visibleHeader] at visible
-  | macsecPdu | carrier => simp only [body, FlowMixedBody] at valid
+  | macsecEncrypted association contents =>
+    simp [TunnelForwardingModel.visibleHeader, Records.configuration, TunnelFrame.visibleHeader, body, EncapStack.visibleHeader] at visible
+  | macsecWithOptions | l2Tunnel => simp only [body, FlowMixedBody] at valid
 
 lemma flow_link_checks (selected : HybridIpsecMacsecFlowEndpoints) (member : selected ∈ contexts) :
     HybridIpsecMacsecFlowLinkChecks deviceBinding selected expectedEncapStack := by
@@ -81,7 +81,7 @@ lemma flow_link_checks (selected : HybridIpsecMacsecFlowEndpoints) (member : sel
   · have checked : ∀ iface ∈ linkIfaces, expectedEncapStack iface = [2,1] := by native_decide
     intro iface path
     exact checked iface (link_path_is_recorded iface path)
-  · have checked : ∀ iface ∈ records.macIfaces, iface.logicalIface ∉ linkIfaces := by native_decide
+  · have checked : ∀ iface ∈ records.macsecPorts, iface.controlledPort ∉ linkIfaces := by native_decide
     intro iface listed path
     exact checked iface listed (link_path_is_recorded _ path)
   · have checked : ∀ edge ∈ records.links, edge.2 ∈ linkIfaces → edge.1 ∈ linkIfaces := by native_decide

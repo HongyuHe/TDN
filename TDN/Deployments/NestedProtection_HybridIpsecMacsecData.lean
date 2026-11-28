@@ -8,8 +8,6 @@ set_option maxRecDepth 1000000
 
 deriving instance DecidableEq for Flow
 deriving instance DecidableEq for HybridIpsecMacsecFlowEndpoints
-deriving instance DecidableEq for Device
-deriving instance DecidableEq for Tunnel
 
 structure AuthenticationSetting where
   device : String
@@ -34,13 +32,13 @@ structure Records where
   routes : List DataPlaneForwarding.FibRoute
   links : List (Nat × Nat)
   bridges : List (Nat × Nat)
-  macIfaces : List MACIface
+  macsecPorts : List MacsecSecY
   staticPeers : List PacketProcessing.MKAEndpoint
   ipsecSizes : List PacketProcessing.IpsecSizeBinding
   installations : List PublicSaRecord
   epoch : String
   tunnels : List Tunnel
-  ipsecTunnelBindings : List (DataPlaneForwarding.TunnelSaStamp × String)
+  ipsecTunnelBindings : List (DataPlaneForwarding.EspSaTuple × String)
   macsecTunnelBindings : List (MacsecAssociation × String)
   macMaterials : List (MacsecAssociation × String)
   macFrames : List (MacsecAssociation × LinkAdmission.EthernetFrame)
@@ -61,10 +59,7 @@ def Records.ifaceName (records : Records) (iface : Nat) : String :=
 def Records.componentName (records : Records) (owner : Nat) : String :=
   records.ownerNames[owner]?.getD "unlisted-component"
 
-def Records.ifaceIndex (records : Records) (interface : Interface) : Nat :=
-  records.ifaceNames.idxOf interface.id
-
-def Records.ipsecTunnel (records : Records) (association : DataPlaneForwarding.TunnelSaStamp) : String :=
+def Records.ipsecTunnel (records : Records) (association : DataPlaneForwarding.EspSaTuple) : String :=
   ((records.ipsecTunnelBindings.find? (fun entry => entry.1 == association)).map Prod.snd).getD "unlisted-IPsec-tunnel"
 
 def Records.macsecTunnel (records : Records) (association : MacsecAssociation) : String :=
@@ -81,17 +76,18 @@ def Records.sourceMtu (records : Records) (iface : Nat) : Nat :=
 
 def Records.configuration (records : Records) : TunnelForwardingModel :=
   let native := dataPlaneModelFromRecords records.deviceData records.ifaceData records.routes
-    records.links records.bridges records.macIfaces []
+    records.links records.bridges records.macsecPorts []
   { native with
     ip := { native.ip with
       egressSAs := fun iface => directionalStates records.installations (native.ip.owner iface) .outbound
       ingressSAs := fun iface => directionalStates records.installations (native.ip.owner iface) .inbound
-      localAddress := fun iface address => ∃ interface ∈ records.interfaces,
+      decideLocalAddress := fun _ _ => inferInstance,
+        localAddress := fun iface address => ∃ interface ∈ records.interfaces,
         interface.device = records.componentName (native.ip.owner iface) ∧ interface.HasLocalAddress address }
     headerProcessing := some ⟨fun _ => 64, fun _ => 64⟩
     linkPolicies := records.linkPolicies
     linkEncoding := fun _ frame => match frame.body with
-      | .macsec association _ => (records.macFrames.find? (fun entry => entry.1 == association)).map Prod.snd
+      | .macsecEncrypted association _ => (records.macFrames.find? (fun entry => entry.1 == association)).map Prod.snd
       | _ => none }
 
 def Records.inventory (records : Records) : PacketProcessing.Inventory :=
@@ -99,6 +95,9 @@ def Records.inventory (records : Records) : PacketProcessing.Inventory :=
     ifaceName := records.ifaceName, componentName := records.componentName,
     mkaPeers := records.staticPeers, ipsecSizes := records.ipsecSizes,
     macsecTunnel := records.macsecTunnel }
+
+def Records.ifaceIndex (records : Records) (interface : Interface) : Nat :=
+  records.inventory.ifaceIndex interface.id
 
 def Records.ipsecMaterial (records : Records) (reference : String) : IpsecKeyMaterial :=
   let index := (records.installations.map PublicSaRecord.materialReference).idxOf reference + 1
@@ -111,41 +110,44 @@ def Records.macsecMaterial (records : Records) (association : MacsecAssociation)
 
 def Records.prototype (records : Records) : DeviceExecutionBinding Unit Unit :=
   { configuration := records.configuration
-    state := fun _ => { iface := 0, datapathStage := .dropped, frame := { payload := 0, originDomain := 0, body := .ethernet ⟨0, 0, 0, []⟩ }, enteredIface := 0, authenticated := [], tracking := "" }
+    state := fun _ => { iface := 0, datapathStage := .dropped, frame := { payload := 0, originDomain := 0, body := .ethernet ⟨0, 0, 0, []⟩ }, ingressIface := 0, authenticatedInboundPolicies := [], conntrackState := "" }
     action := fun _ => none
     ifaceName := records.ifaceName, componentName := records.componentName
     ipsecTunnel := records.ipsecTunnel, macsecTunnel := records.macsecTunnel
     ipsecEpoch := some records.epoch, ipsecInstallations := records.installations.map PublicSaRecord.installation
     ipsecKeyMaterial := publicKeyMaterial records.installations records.ipsecMaterial
     macsecKeyMaterial := records.macsecMaterial
-    sourceEntry := sourceEntry records.entries
+    ingressEnclave := ingressEnclave records.entries
     sourceProcessing := PacketSource.sourceProcessing records.sourceMtu
     keyName := records.macsecKeyName, domainName := records.redNetwork
-    origin := fun domain => .red (records.redNetwork domain) }
+    origin := fun domain => .protectedNetwork (records.redNetwork domain) }
 
-def Records.deployment (records : Records) : Deployment :=
-  { devices := records.components, interfaces := records.interfaces, tunnels := records.tunnels,
-    networks := records.networks, redNetworkAttachments := records.attachments,
-    processing := some records.inventory, centralManagementSite := none,
-    networkAttachment := fun _ _ _ => False,
-    policies := nativePolicies records.inventory records.interfaces records.ifaceIndex
-    physicalLink := fun first last => ∃ edge ∈ records.links,
-      records.ifaceName edge.1 = first ∧ records.ifaceName edge.2 = last
-    storedVPNKey := fun _ _ => False
-    certificateAuthenticated := fun component =>
-      ((records.authentication.find? (fun setting => setting.device == component)).map AuthenticationSetting.certificateAuth).getD false
-    preSharedCAKAuthenticated := fun component =>
-      ((records.authentication.find? (fun setting => setting.device == component)).map AuthenticationSetting.pskAuth).getD false
-    keyManagementCA := fun _ _ => False, keyManagementGenerator := fun _ _ => False
-    innerUsesOuter := fun inner outer => (inner, outer) ∈ records.innerOuterUses
-    intendedPeer := fun source destination =>
-      ∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination
-    policyApproved := fun _ _ => False, aoApproved := fun _ _ => False
-    reachableSource := fun _ _ => False, redService := fun _ _ _ => False
-    grayManagementService := fun _ _ => False, grayWorkstation := fun _ => False
-    standaloneEncapsulator := fun _ => False
-    authority := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False,
-      fun _ => False, fun _ => False, fun _ => False⟩ }
+def Records.deployment (records : Records) : MscNetwork :=
+  (MscNetwork.ofRecords records.components records.interfaces
+    { processing := records.inventory,
+      storedVPNKey := fun _ _ => False,
+      isCertificateAuthenticated := fun component =>
+      ((records.authentication.find? (fun setting => setting.device == component)).map AuthenticationSetting.certificateAuth).getD false,
+      isPreSharedCAKAuthenticated := fun component =>
+      ((records.authentication.find? (fun setting => setting.device == component)).map AuthenticationSetting.pskAuth).getD false }
+    { tunnels := records.tunnels,
+      networks := records.networks,
+      redNetworkAttachments := records.attachments,
+      centralManagementSite := none,
+      networkAttachment := fun _ _ _ => False,
+      keyManagementCA := fun _ _ => False,
+      keyManagementGenerator := fun _ _ => False,
+      innerUsesOuter := fun inner outer => (inner, outer) ∈ records.innerOuterUses,
+      intendedPeer := fun source destination =>
+      ∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination,
+      policyApproved := fun _ _ => False,
+      aoApproved := fun _ _ => False,
+      reachableSource := fun _ _ => False,
+      redService := fun _ _ _ => False,
+      grayManagementService := fun _ _ => False,
+      standaloneEncapsulator := fun _ => False,
+      authority := ⟨fun _ => False, fun _ => False, fun _ => False, fun _ => False,
+      fun _ => False, fun _ => False, fun _ => False⟩ })
 
 abbrev configuration := records.configuration
 abbrev deviceBinding := records.prototype

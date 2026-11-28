@@ -18,7 +18,7 @@ def refresh():
     source_lines = {}
     declaration_count = instance_count = 0
     for index, block in enumerate(blocks):
-        source = re.search(r'^Source:.*?\(\.\./(TDN/Models/\w+\.lean)\)', block, re.M)
+        source = re.search(r'^Source:.*?\(\.\./(TDN/Models/[\w/]+\.lean)\)', block, re.M)
         if not source:
             continue
         relative = source[1]
@@ -44,7 +44,7 @@ def refresh():
         blocks[index], count = re.subn(r'<details>.*?</details>', '\n'.join(rows), block, count=1, flags=re.S)
         if count != 1:
             raise ValueError(f'Missing declaration index for {relative}')
-    expected = set((ROOT / 'TDN/Models').glob('*.lean'))
+    expected = set((ROOT / 'TDN/Models').rglob('*.lean'))
     if covered != expected:
         raise ValueError(f'Unindexed modules: {expected - covered}')
     text = ''.join(blocks)
@@ -54,7 +54,7 @@ def refresh():
         line = source_lines.get((path, name))
         return f'[`{name}`](../{path}#L{line})' if line else match[0]
 
-    text = re.sub(r'\[`([\w.]+)`\]\(\.\./(TDN/Models/\w+\.lean)#L\d+\)', source_link, text)
+    text = re.sub(r'\[`([\w.]+)`\]\(\.\./(TDN/Models/[\w/]+\.lean)#L\d+\)', source_link, text)
     text = re.sub(r'The catalog covers all \d+ active Lean files',
                   f'The catalog covers all {len(covered)} active Lean files', text)
     text = re.sub(r'It indexes \d+ explicitly named declarations and \d+ explicit instances\.',

@@ -6,9 +6,9 @@ namespace TDN.Compliance
 def BoundaryFilterStep (configuration : MultiProtocolForwarding.TunnelForwardingModel)
     (context : PacketProcessing.Context) (filtered : MultiProtocolForwarding.TunnelForwardingState) : Prop :=
   (context.hook = .forward ∧
-    MultiProtocolForwarding.TunnelForwardingStep configuration context.state .forwardFilter filtered) ∨
+    DeviceDatapath.Step configuration context.state .forwardFilter filtered) ∨
   (context.hook = .output ∧
-    MultiProtocolForwarding.TunnelForwardingStep configuration context.state .outputFilter filtered)
+    DeviceDatapath.Step configuration context.state .outputFilter filtered)
 
 inductive DeviceBoundaryView (configuration : MultiProtocolForwarding.TunnelForwardingModel)
     (context : PacketProcessing.Context) :
@@ -20,32 +20,32 @@ inductive DeviceBoundaryView (configuration : MultiProtocolForwarding.TunnelForw
   | outbound (filtered ready afterWire : MultiProtocolForwarding.TunnelForwardingState)
       (filter : BoundaryFilterStep configuration context filtered)
       (processing : MultiProtocolForwarding.FirstReadyRun configuration filtered ready)
-      (wire : MultiProtocolForwarding.TunnelForwardingStep configuration ready .linkTransmit afterWire)
+      (wire : DeviceDatapath.Step configuration ready .linkTransmit afterWire)
       (header : PacketPolicy.Packet)
       (visible : configuration.visibleHeader ready.frame = some header) :
       DeviceBoundaryView configuration context .outbound ready.iface
         (MultiProtocolForwarding.BoundaryPacket configuration ready.iface true header)
 
-def Deployment.DeviceBoundaryAccepts (d : Deployment) (interface : String)
+def MscNetwork.DeviceBoundaryAccepts (net : MscNetwork) (interface : String)
     (direction : Direction) (traffic : Traffic) : Prop :=
-  ∃ inventory, d.processing = some inventory ∧
-    ∃ filteringInterface ∈ d.interfaces,
+  ∃ inventory, net.processing = inventory ∧
+    ∃ filteringInterface ∈ net.interfaces,
     ∃ context : PacketProcessing.Context,
-      d.SupportedAt filteringInterface direction context
-        (d.Observe (context.Packet inventory.configuration)) ∧
-      d.PermitsAtHook filteringInterface.id direction context.hook
-        (d.Observe (context.Packet inventory.configuration)) ∧
-      context.entry.frame.HeadersCoherent ∧
+      net.SupportedAt filteringInterface direction context
+        (net.Observe (context.Packet inventory.configuration)) ∧
+      net.PermitsAtHook filteringInterface.id direction context.hook
+        (net.Observe (context.Packet inventory.configuration)) ∧
+      context.entry.frame.HeadersWellFormed ∧
       ∃ iface ∈ inventory.ifaces,
         inventory.ifaceName iface = interface ∧
         DeviceBoundaryView inventory.configuration context direction iface traffic.packet ∧
-        d.Supported traffic
+        net.Supported traffic
 
-def Deployment.BoundaryAccepts (d : Deployment) (interface : String)
+def MscNetwork.BoundaryAccepts (net : MscNetwork) (interface : String)
     (direction : Direction) (traffic : Traffic) : Prop :=
-  d.DeviceBoundaryAccepts interface direction traffic ∨
-    d.PermitsAtHook interface direction .link traffic ∨
-    d.PhysicalBoundaryAccepts interface direction traffic
+  net.DeviceBoundaryAccepts interface direction traffic ∨
+    net.PermitsAtHook interface direction .link traffic ∨
+    net.PhysicalBoundaryAccepts interface direction traffic
 
 end TDN.Compliance
 
@@ -60,10 +60,10 @@ instance (device : Device) (interface : Interface) :
   unfold CryptographicBoundary
   infer_instance
 
-def Deployment.BoundaryAdmission (d : Deployment) (device : Device) (interface : Interface)
+def MscNetwork.BoundaryAdmission (net : MscNetwork) (device : Device) (interface : Interface)
     (direction : Direction) (traffic : Traffic) : Prop :=
-  if CryptographicBoundary device interface then d.BoundaryAccepts interface.id direction traffic
-  else d.PermitsOnInterface interface.id direction traffic
+  if CryptographicBoundary device interface then net.BoundaryAccepts interface.id direction traffic
+  else net.PermitsOnInterface interface.id direction traffic
 
 def TransportServicePort (packet : PacketPolicy.Packet) (source : Bool) : Nat :=
   if packet.protocol ∈ ["icmp", "icmpv6"] then 0
@@ -83,11 +83,11 @@ end TDN.Compliance
 
 namespace TDN.Compliance
 
-def Deployment.BoundaryPolicyCoverage (d : Deployment) (interface : Interface) : Prop :=
-  d.PolicyCoverage interface ∧
-    ∀ inventory, d.processing = some inventory →
+def MscNetwork.BoundaryPolicyCoverage (net : MscNetwork) (interface : Interface) : Prop :=
+  net.PolicyCoverage interface ∧
+    ∀ inventory, net.processing = inventory →
       ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface.id →
-        d.LinkPath inventory iface →
+        net.LinkPath inventory iface →
         ∃ policy, LinkAdmission.lookup inventory.configuration.linkPolicies iface = some policy
 
 end TDN.Compliance

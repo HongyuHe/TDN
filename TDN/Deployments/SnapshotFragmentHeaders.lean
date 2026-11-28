@@ -13,30 +13,30 @@ lemma device_all_hooks_only_allow : ∀ device ∈ ({} : DeviceData) :: taggedDe
 theorem noninitial_input_accepted_by_header_completion (iface : Nat)
     (packet : PacketPolicy.Packet)
     (accepted : Filter.evaluate ((config.inputRules iface).map FragmentHeaders.rule)
-      (config.inputFallback iface) packet = .allow) :
-    TDN.PacketPolicy.AclAllows (config.inputRules iface) (config.inputFallback iface) packet := by
+      (config.inputDefaultPolicy iface) packet = .allow) :
+    TDN.PacketPolicy.AclAllows (config.inputRules iface) (config.inputDefaultPolicy iface) packet := by
   apply FragmentHeaders.allow_only_rules_cover_noninitial_fragments
-    (config.inputRules iface) ?_ (config.inputFallback iface) packet accepted
+    (config.inputRules iface) ?_ (config.inputDefaultPolicy iface) packet accepted
   exact device_all_hooks_only_allow (deviceAt taggedDevices (ifaceAt TDN.Deployments.ProfileShared_DataPlane.ifaces iface).owner)
     (device_at_member_or_default taggedDevices _) _ (by simp [config, dataPlaneModelFromRecords])
 
 theorem noninitial_forward_accepted_by_header_completion (iface : Nat)
     (packet : PacketPolicy.Packet)
     (accepted : Filter.evaluate ((config.forwardRules iface).map FragmentHeaders.rule)
-      (config.forwardFallback iface) packet = .allow) :
-    TDN.PacketPolicy.AclAllows (config.forwardRules iface) (config.forwardFallback iface) packet := by
+      (config.forwardDefaultPolicy iface) packet = .allow) :
+    TDN.PacketPolicy.AclAllows (config.forwardRules iface) (config.forwardDefaultPolicy iface) packet := by
   apply FragmentHeaders.allow_only_rules_cover_noninitial_fragments
-    (config.forwardRules iface) ?_ (config.forwardFallback iface) packet accepted
+    (config.forwardRules iface) ?_ (config.forwardDefaultPolicy iface) packet accepted
   exact device_all_hooks_only_allow (deviceAt taggedDevices (ifaceAt TDN.Deployments.ProfileShared_DataPlane.ifaces iface).owner)
     (device_at_member_or_default taggedDevices _) _ (by simp [config, dataPlaneModelFromRecords])
 
 theorem noninitial_output_accepted_by_header_completion (iface : Nat)
     (packet : PacketPolicy.Packet)
     (accepted : Filter.evaluate ((config.outputRules iface).map FragmentHeaders.rule)
-      (config.outputFallback iface) packet = .allow) :
-    TDN.PacketPolicy.AclAllows (config.outputRules iface) (config.outputFallback iface) packet := by
+      (config.outputDefaultPolicy iface) packet = .allow) :
+    TDN.PacketPolicy.AclAllows (config.outputRules iface) (config.outputDefaultPolicy iface) packet := by
   apply FragmentHeaders.allow_only_rules_cover_noninitial_fragments
-    (config.outputRules iface) ?_ (config.outputFallback iface) packet accepted
+    (config.outputRules iface) ?_ (config.outputDefaultPolicy iface) packet accepted
   exact device_all_hooks_only_allow (deviceAt taggedDevices (ifaceAt TDN.Deployments.ProfileShared_DataPlane.ifaces iface).owner)
     (device_at_member_or_default taggedDevices _) _ (by simp [config, dataPlaneModelFromRecords])
 
@@ -53,30 +53,30 @@ lemma device_all_hooks_only_allow : ∀ device ∈ ({} : DeviceData) :: taggedDe
 theorem noninitial_input_accepted_by_header_completion (iface : Nat)
     (packet : PacketPolicy.Packet)
     (accepted : Filter.evaluate ((config.inputRules iface).map FragmentHeaders.rule)
-      (config.inputFallback iface) packet = .allow) :
-    TDN.PacketPolicy.AclAllows (config.inputRules iface) (config.inputFallback iface) packet := by
+      (config.inputDefaultPolicy iface) packet = .allow) :
+    TDN.PacketPolicy.AclAllows (config.inputRules iface) (config.inputDefaultPolicy iface) packet := by
   apply FragmentHeaders.allow_only_rules_cover_noninitial_fragments
-    (config.inputRules iface) ?_ (config.inputFallback iface) packet accepted
+    (config.inputRules iface) ?_ (config.inputDefaultPolicy iface) packet accepted
   exact device_all_hooks_only_allow (deviceAt taggedDevices (ifaceAt TDN.Deployments.ProfileBaseline_DataPlane.ifaces iface).owner)
     (device_at_member_or_default taggedDevices _) _ (by simp [config, dataPlaneModelFromRecords])
 
 theorem noninitial_forward_accepted_by_header_completion (iface : Nat)
     (packet : PacketPolicy.Packet)
     (accepted : Filter.evaluate ((config.forwardRules iface).map FragmentHeaders.rule)
-      (config.forwardFallback iface) packet = .allow) :
-    TDN.PacketPolicy.AclAllows (config.forwardRules iface) (config.forwardFallback iface) packet := by
+      (config.forwardDefaultPolicy iface) packet = .allow) :
+    TDN.PacketPolicy.AclAllows (config.forwardRules iface) (config.forwardDefaultPolicy iface) packet := by
   apply FragmentHeaders.allow_only_rules_cover_noninitial_fragments
-    (config.forwardRules iface) ?_ (config.forwardFallback iface) packet accepted
+    (config.forwardRules iface) ?_ (config.forwardDefaultPolicy iface) packet accepted
   exact device_all_hooks_only_allow (deviceAt taggedDevices (ifaceAt TDN.Deployments.ProfileBaseline_DataPlane.ifaces iface).owner)
     (device_at_member_or_default taggedDevices _) _ (by simp [config, dataPlaneModelFromRecords])
 
 theorem noninitial_output_accepted_by_header_completion (iface : Nat)
     (packet : PacketPolicy.Packet)
     (accepted : Filter.evaluate ((config.outputRules iface).map FragmentHeaders.rule)
-      (config.outputFallback iface) packet = .allow) :
-    TDN.PacketPolicy.AclAllows (config.outputRules iface) (config.outputFallback iface) packet := by
+      (config.outputDefaultPolicy iface) packet = .allow) :
+    TDN.PacketPolicy.AclAllows (config.outputRules iface) (config.outputDefaultPolicy iface) packet := by
   apply FragmentHeaders.allow_only_rules_cover_noninitial_fragments
-    (config.outputRules iface) ?_ (config.outputFallback iface) packet accepted
+    (config.outputRules iface) ?_ (config.outputDefaultPolicy iface) packet accepted
   exact device_all_hooks_only_allow (deviceAt taggedDevices (ifaceAt TDN.Deployments.ProfileBaseline_DataPlane.ifaces iface).owner)
     (device_at_member_or_default taggedDevices _) _ (by simp [config, dataPlaneModelFromRecords])
 

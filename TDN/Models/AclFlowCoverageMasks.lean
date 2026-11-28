@@ -10,7 +10,7 @@ structure AclFlowSelector where
   egress : String
   sourcePort : Option Nat
   destinationPort : Option Nat
-  ipv4HeaderWords : Option Nat
+  ipv4Ihl : Option Nat
   matchedInboundPolicyIds : List Nat
   matchedOutboundPolicyIds : List Nat
   minimumBytes : Nat
@@ -24,12 +24,16 @@ def AclFlowSelector.Matches (mask : AclFlowSelector) (packet : Packet) : Prop :=
   packet.protocol = mask.protocol ∧ packet.ingress = mask.ingress ∧ packet.egress = mask.egress ∧
   (∀ port, mask.sourcePort = some port → packet.sourcePort = port) ∧
   (∀ port, mask.destinationPort = some port → packet.destinationPort = port) ∧
-  (∀ words, mask.ipv4HeaderWords = some words → packet.ipv4HeaderWords = words) ∧
+  (∀ words, mask.ipv4Ihl = some words → packet.ipv4Ihl = words) ∧
   (∀ id ∈ mask.matchedInboundPolicyIds, id ∈ packet.matchedInboundPolicyIds) ∧
   (∀ id ∈ mask.matchedOutboundPolicyIds, id ∈ packet.matchedOutboundPolicyIds) ∧
-  (∃ bytes, packet.networkBytes = some bytes ∧ mask.minimumBytes ≤ bytes ∧ bytes ≤ mask.maximumBytes) ∧
+  (∃ bytes, packet.l3PacketBytes = some bytes ∧ mask.minimumBytes ≤ bytes ∧ bytes ≤ mask.maximumBytes) ∧
   (mask.requestFraming = true → packet.IPsecUDPFramingWithOptions) ∧
   (mask.replyFraming = true → packet.IPsecUDPReplyFramingWithOptions)
+
+instance (mask : AclFlowSelector) (packet : Packet) : Decidable (mask.Matches packet) := by
+  unfold AclFlowSelector.Matches
+  infer_instance
 
 def AclFlowSelector.Allows (mask : AclFlowSelector) : MatchCondition → Prop
   | .sourceRange low high => low ≤ mask.source ∧ mask.source ≤ high
@@ -39,10 +43,10 @@ def AclFlowSelector.Allows (mask : AclFlowSelector) : MatchCondition → Prop
   | .egress name => mask.egress = name
   | .sourcePorts ports => ∃ port ∈ mask.sourcePort.toList, port ∈ ports
   | .destinationPorts ports => ∃ port ∈ mask.destinationPort.toList, port ∈ ports
-  | .ipv4HeaderWords words => mask.ipv4HeaderWords = some words
+  | .ipv4Ihl words => mask.ipv4Ihl = some words
   | .inboundPolicy id => id ∈ mask.matchedInboundPolicyIds
   | .outboundPolicy id => id ∈ mask.matchedOutboundPolicyIds
-  | .networkBytesRange low high => low ≤ mask.minimumBytes ∧ mask.maximumBytes ≤ high
+  | .l3PacketBytesRange low high => low ≤ mask.minimumBytes ∧ mask.maximumBytes ≤ high
   | .ipsecUDPFramingWithOptions => mask.requestFraming = true
   | .ipsecUDPReplyFramingWithOptions => mask.replyFraming = true
   | _ => False
@@ -70,10 +74,10 @@ lemma AclFlowSelector.allowed_atom_holds (mask : AclFlowSelector) (packet : Pack
     change packet.destinationPort ∈ ports
     rw [destinationPort port (by simpa using selected)]
     exact present
-  case ipv4HeaderWords value => exact words value allowed
+  case ipv4Ihl value => exact words value allowed
   case inboundPolicy id => exact inbound id allowed
   case outboundPolicy id => exact outbound id allowed
-  case networkBytesRange low high =>
+  case l3PacketBytesRange low high =>
     obtain ⟨size, selected, lower, upper⟩ := bytes
     exact ⟨size, selected, allowed.1.trans lower, upper.trans allowed.2⟩
   case ipsecUDPFramingWithOptions => exact request allowed
@@ -87,8 +91,8 @@ def AclFlowSelector.Rejects (mask : AclFlowSelector) : MatchCondition → Prop
   | .egress name => mask.egress ≠ name
   | .sourcePorts ports => ∃ port ∈ mask.sourcePort.toList, port ∉ ports
   | .destinationPorts ports => ∃ port ∈ mask.destinationPort.toList, port ∉ ports
-  | .ipv4HeaderWords words => ∃ actual ∈ mask.ipv4HeaderWords.toList, actual ≠ words
-  | .networkBytesRange low high => mask.maximumBytes < low ∨ high < mask.minimumBytes
+  | .ipv4Ihl words => ∃ actual ∈ mask.ipv4Ihl.toList, actual ≠ words
+  | .l3PacketBytesRange low high => mask.maximumBytes < low ∨ high < mask.minimumBytes
   | _ => False
 
 instance (mask : AclFlowSelector) (atom : MatchCondition) : Decidable (mask.Rejects atom) := by
@@ -114,12 +118,12 @@ lemma AclFlowSelector.rejected_atom_fails (mask : AclFlowSelector) (packet : Pac
     change packet.destinationPort ∉ ports
     rw [show packet.destinationPort = port from destinationPort port (by simpa using selected)]
     exact missing
-  case ipv4HeaderWords value =>
+  case ipv4Ihl value =>
     obtain ⟨actual, selected, different⟩ := rejected
-    change packet.ipv4HeaderWords ≠ value
-    rw [show packet.ipv4HeaderWords = actual from words actual (by simpa using selected)]
+    change packet.ipv4Ihl ≠ value
+    rw [show packet.ipv4Ihl = actual from words actual (by simpa using selected)]
     exact different
-  case networkBytesRange low high =>
+  case l3PacketBytesRange low high =>
     obtain ⟨size, selected, lower, upper⟩ := bytes
     rintro ⟨actual, same, lowerActual, upperActual⟩
     have equal := Option.some.inj (selected.symm.trans same)
@@ -128,14 +132,14 @@ lemma AclFlowSelector.rejected_atom_fails (mask : AclFlowSelector) (packet : Pac
 def AclFlowSelector.IsPermittedByAclChain (mask : AclFlowSelector) : List PacketAclRule → Prop
   | [] => False
   | rule :: rest =>
-      (rule.verdict = .allow ∧ ∀ atom ∈ rule.atoms, mask.Allows atom) ∨
-      ((rule.verdict = .allow ∨ ∃ atom ∈ rule.atoms, mask.Rejects atom) ∧ mask.IsPermittedByAclChain rest)
+      (rule.verdict = .allow ∧ ∀ atom ∈ rule.matchConditions, mask.Allows atom) ∨
+      ((rule.verdict = .allow ∨ ∃ atom ∈ rule.matchConditions, mask.Rejects atom) ∧ mask.IsPermittedByAclChain rest)
 
 def AclFlowSelector.checkPermittedByAclChain (mask : AclFlowSelector) : List PacketAclRule → Bool
   | [] => false
   | rule :: rest =>
-      (decide (rule.verdict = .allow) && rule.atoms.all (fun atom => decide (mask.Allows atom))) ||
-      ((decide (rule.verdict = .allow) || rule.atoms.any (fun atom => decide (mask.Rejects atom))) &&
+      (decide (rule.verdict = .allow) && rule.matchConditions.all (fun atom => decide (mask.Allows atom))) ||
+      ((decide (rule.verdict = .allow) || rule.matchConditions.any (fun atom => decide (mask.Rejects atom))) &&
         mask.checkPermittedByAclChain rest)
 
 lemma AclFlowSelector.finite_covers_correct (mask : AclFlowSelector) (rules : List PacketAclRule) :
@@ -156,11 +160,11 @@ theorem AclFlowSelector.covered_packets_are_allowed (mask : AclFlowSelector) (ru
   induction rules with
   | nil => exact False.elim covered
   | cons rule rest ih =>
-    rcases covered with ⟨allow, atoms⟩ | ⟨earlier, later⟩
+    rcases covered with ⟨allow, matchConditions⟩ | ⟨earlier, later⟩
     · have ruleMatches : rule.toFilter.accepts packet = true := by
         apply List.all_eq_true.mpr
         intro atom member
-        exact decide_eq_true (mask.allowed_atom_holds packet matched atom (atoms atom member))
+        exact decide_eq_true (mask.allowed_atom_holds packet matched atom (matchConditions atom member))
       simp only [List.map_cons, Filter.evaluate, ruleMatches, ↓reduceIte]
       exact allow
     · simp only [List.map_cons, Filter.evaluate]
@@ -169,7 +173,7 @@ theorem AclFlowSelector.covered_packets_are_allowed (mask : AclFlowSelector) (ru
         rcases earlier with allow | ⟨atom, member, excluded⟩
         · exact allow
         · exact False.elim (mask.rejected_atom_fails packet matched atom excluded
-            (matching_atom ruleMatches member))
+            (matching_condition ruleMatches member))
       next missed => exact ih later
 
 end TDN.PacketPolicy

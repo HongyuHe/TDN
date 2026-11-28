@@ -21,28 +21,30 @@ instance (endpoints : List RedServiceEndpoint) (inner : String) (address port : 
   infer_instance
 
 def registeredDeployment (records : Records) (services : List ServiceRegistration)
-    (endpoints : List RedServiceEndpoint) (base : Deployment)
-    (controls : List BoundaryControlFlow := []) : Deployment :=
-  { records.deployment base with
-    services := services
-    redService := redServiceLookup endpoints
-    policyApproved := BoundaryControlApproval controls }
+    (endpoints : List RedServiceEndpoint) (base : MscNetwork)
+    (controls : List BoundaryControlFlow := []) : MscNetwork :=
+  let net := records.deployment base
+  MscNetwork.ofRecords net.devices net.interfaces
+    { net.snapshot.toSnapshotObservations with services := services }
+    { net.architecture.toMscPolicy with
+      redService := redServiceLookup endpoints
+      policyApproved := BoundaryControlApproval controls }
 
 instance (records : Records) (services : List ServiceRegistration)
-    (endpoints : List RedServiceEndpoint) (base : Deployment) (controls : List BoundaryControlFlow) (inner : String) (address port : Nat) :
+    (endpoints : List RedServiceEndpoint) (base : MscNetwork) (controls : List BoundaryControlFlow) (inner : String) (address port : Nat) :
     Decidable ((registeredDeployment records services endpoints base controls).redService inner address port) := by
   change Decidable (redServiceLookup endpoints inner address port)
   infer_instance
 
 instance (records : Records) (services : List ServiceRegistration)
-    (endpoints : List RedServiceEndpoint) (base : Deployment) (controls : List BoundaryControlFlow) :
+    (endpoints : List RedServiceEndpoint) (base : MscNetwork) (controls : List BoundaryControlFlow) :
     DecidableRel (registeredDeployment records services endpoints base controls).intendedPeer := by
   intro source destination
   change Decidable (∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination)
   infer_instance
 
 lemma every_declared_red_endpoint_is_bound (records : Records)
-    (services : List ServiceRegistration) (endpoints : List RedServiceEndpoint) (base : Deployment)
+    (services : List ServiceRegistration) (endpoints : List RedServiceEndpoint) (base : MscNetwork)
     (controls : List BoundaryControlFlow := []) :
     ∀ endpoint ∈ endpoints, endpoint.Bound (registeredDeployment records services endpoints base controls) := by
   intro endpoint member

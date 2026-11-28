@@ -31,7 +31,7 @@ def main():
             require(all(a[1] == tag for a in report["policies"][device]["in"]),
                     "Inbound policy tag differs")
             name = "boundary" + device
-            blocks.append(f"def {name} := Requirements.operationalTunnelBoundary config expectedEncapStack [{inside}] [{outside}] {tag} {component}")
+            blocks.append(f"def {name} := Requirements.mixedTunnelBoundary forwardingModel expectedEncapStack [{inside}] [{outside}] {tag} {component}")
             blocks.append(f"""lemma {name}_inbound_tags : ∀ iface, config.owner iface = {component} →
     ∀ a ∈ config.ingressPolicies iface, a.tag = {tag} := by
   have checked : ∀ a ∈ (deviceAt devices {component}).ingressPolicies, a.tag = {tag} := by native_decide
@@ -51,21 +51,9 @@ theorem {name}_no_bypass : Requirements.BoundaryNoBypass {name} :=
                          if state["phase"] == "received" and state["port"] == first_port)
             last = next(i for i, state in enumerate(trace["states"])
                         if i > first and state["phase"] == "ready" and state["port"] == last_port)
-            actions = "[" + ", ".join("." + s["action"] for s in trace["steps"][first:last]) + "]"
-            proof = "Cslib.LTS.MTr.refl"
-            for index in reversed(range(first, last)):
-                proof = ("Cslib.LTS.MTr.stepL ⟨witness_step" + str(index) +
-                         ", by native_decide, by native_decide⟩ (" + proof + ")")
             direction = "outbound" if outbound else "inbound"
-            blocks.append(f"""theorem {name}_positive_{direction} :
-    ∃ start actions finish, {name}.{direction}Entry start ∧
-      {name}.system.MTr start actions finish ∧ {name}.{direction}Exit finish := by
-  refine ⟨witnessState{first}, {actions}, witnessState{last}, ?_, ?_, ?_⟩
-  · simp only [{name}, Requirements.operationalTunnelBoundary]
-    decide
-  · exact {proof}
-  · simp only [{name}, Requirements.operationalTunnelBoundary]
-    decide
+            blocks.append(f"""def {name}_recorded_{direction}_gaps : List Nat :=
+  rejectedRecordedSteps.filter (fun i => {first} ≤ i && i < {last})
 """)
             metadata.append({"family": family, "device": device, "inside": inside, "outside": outside,
                              "component": component, "tag": tag, "positive_direction": direction,

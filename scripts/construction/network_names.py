@@ -11,7 +11,7 @@ def address_family_module(family):
 def tunnel_matrix_module(namespace, direction):
     pairing = namespace.removeprefix('Pairing')
     pairing = re.sub(r'^(Ipsec|Macsec)(Ipsec|Macsec)', r'Inner\1_Outer\2_', pairing)
-    pairing = pairing.replace('InnerMacsecOuterIpsec', 'InnerMacsec_OuterIpsec_')
+    pairing = pairing.replace('InnerMacsecOuterIpsec', 'InnerMacsec_OuterIpsec_Integrated')
     suffix = direction.replace('Forward', 'Fwd').replace('Reverse', 'Rev').replace('VLAN', '_VLAN')
     return 'TunnelMatrix_' + pairing.rstrip('_') + '_' + suffix
 

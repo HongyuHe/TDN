@@ -22,22 +22,22 @@ lemma fallback_irrelevant {Packet : Type} (rules : List (Filter.FirstMatchRule P
       · exact ⟨chosen, tail, matched⟩
 
 def WrongIngress (rule : PacketPolicy.PacketAclRule) (name : String) : Prop :=
-  ∃ atom ∈ rule.atoms, match atom with
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .ingress expected => expected ≠ name
     | _ => False
 
 def WrongEgress (rule : PacketPolicy.PacketAclRule) (name : String) : Prop :=
-  ∃ atom ∈ rule.atoms, match atom with
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .egress expected => expected ≠ name
     | _ => False
 
 def NonResponseProtocol (rule : PacketPolicy.PacketAclRule) : Prop :=
-  ∃ atom ∈ rule.atoms, match atom with
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .protocol name => ¬ KernelResponses.ResponseProtocol name
     | _ => False
 
 def DisjointReplyAddress (source output : PacketPolicy.PacketAclRule) : Prop :=
-  ∃ a ∈ source.atoms, ∃ b ∈ output.atoms, match a, b with
+  ∃ a ∈ source.matchConditions, ∃ b ∈ output.matchConditions, match a, b with
     | .sourceRange low high, .destinationRange otherLow otherHigh =>
         high < otherLow ∨ otherHigh < low
     | _, _ => False
@@ -94,18 +94,18 @@ lemma checked_pair_preserves_layers
   rcases checked with same | wrongInput | wrongOutput | wrongAuth | wrongProtocol | disjoint
   · exact same
   · obtain ⟨atom, member, wrong⟩ := wrongInput
-    have holds := PacketPolicy.matching_atom inputMatched member
+    have holds := PacketPolicy.matching_condition inputMatched member
     cases atom <;> simp_all [PacketPolicy.MatchCondition.matchesPacket]
   · obtain ⟨atom, member, wrong⟩ := wrongOutput
-    have holds := PacketPolicy.matching_atom outputMatched member
+    have holds := PacketPolicy.matching_condition outputMatched member
     cases atom <;> simp_all [PacketPolicy.MatchCondition.matchesPacket]
   · exact False.elim (DataPlaneForwarding.matching_authentication_possible inputMatched wrongAuth)
   · obtain ⟨atom, member, wrong⟩ := wrongProtocol
-    have holds := PacketPolicy.matching_atom outputMatched member
+    have holds := PacketPolicy.matching_condition outputMatched member
     cases atom <;> simp_all [PacketPolicy.MatchCondition.matchesPacket]
   · obtain ⟨a, memberA, b, memberB, conflict⟩ := disjoint
-    have holdsA := PacketPolicy.matching_atom inputMatched memberA
-    have holdsB := PacketPolicy.matching_atom outputMatched memberB
+    have holdsA := PacketPolicy.matching_condition inputMatched memberA
+    have holdsB := PacketPolicy.matching_condition outputMatched memberB
     cases a <;> cases b <;> simp only at conflict <;> try contradiction
     simp only [PacketPolicy.MatchCondition.matchesPacket] at holdsA holdsB
     omega
@@ -140,7 +140,7 @@ theorem ordered_reply_checks_preserve_layers
     sourceMatches outputMatches returnsToSource protocol
 
 def ReplyExcludesSelector (output : PacketPolicy.PacketAclRule) (association : DataPlaneForwarding.IpsecPolicy) : Prop :=
-  ∃ atom ∈ output.atoms, match atom with
+  ∃ atom ∈ output.matchConditions, match atom with
     | .destinationRange low high => high < association.sourceLow ∨ association.sourceHigh < low
     | _ => False
 
@@ -173,7 +173,7 @@ lemma authenticated_reply_cannot_match
   obtain ⟨id, member, excludes⟩ := conflict
   obtain ⟨association, configured, same, selected⟩ := bound id member
   obtain ⟨atom, inRule, disjoint⟩ := excludes association configured same
-  have holds := PacketPolicy.matching_atom matched inRule
+  have holds := PacketPolicy.matching_condition matched inRule
   cases atom <;> simp only at disjoint <;> try contradiction
   simp only [PacketPolicy.MatchCondition.matchesPacket] at holds
   unfold DataPlaneForwarding.IpsecPolicy.matches at selected
@@ -240,7 +240,7 @@ theorem table_driven_reply_checks_preserve_layers
       (authenticated_reply_cannot_match conflict selectorBound returnsToSource outputMatches)
 
 def CoverageRule (rule : PacketPolicy.PacketAclRule) (ingress : String) (low high : Nat) : Prop :=
-  ∀ atom ∈ rule.atoms, match atom with
+  ∀ atom ∈ rule.matchConditions, match atom with
     | .ingress name => name = ingress
     | .sourceRange first last => first ≤ low ∧ high ≤ last
     | _ => False

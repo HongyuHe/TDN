@@ -17,8 +17,8 @@ lemma ipv4_fragment_flags_bound (offset : Nat) (more : Bool) (bound : offset < 6
 theorem encoded_ipv4_fragment_fields (packet : PacketPolicy.Packet) (identity offset : Nat)
     (data : List UInt8) (more : Bool) (source : packet.source < 2^32)
     (destination : packet.destination < 2^32)
-    (minimum : 5 ≤ packet.ipv4HeaderWords) (maximum : packet.ipv4HeaderWords ≤ 15)
-    (size : 4 * packet.ipv4HeaderWords + data.length < 65536)
+    (minimum : 5 ≤ packet.ipv4Ihl) (maximum : packet.ipv4Ihl ≤ 15)
+    (size : 4 * packet.ipv4Ihl + data.length < 65536)
     (hop : packet.hopLimit < 256) (number : Nat)
     (protocolValue : protocolNumber packet.protocol = some number) (protocolBound : number < 256)
     (identifier : identity < 65536) (position : offset < 65536)
@@ -37,10 +37,10 @@ theorem encoded_ipv4_fragment_fields (packet : PacketPolicy.Packet) (identity of
   all_goals cases more <;> simp [ipv4FragmentFlags] at * <;> omega
 
 @[simp] lemma encoded_ipv4_fragment_size (packet : PacketPolicy.Packet) (identity offset : Nat)
-    (data : List UInt8) (more : Bool) (minimum : 5 ≤ packet.ipv4HeaderWords) :
-    (encodeIPv4Fragment packet identity offset data more).MtuBytes (.datagram packet) =
-      4 * packet.ipv4HeaderWords + data.length := by
-  simp only [EncodedFragment.MtuBytes, EncodedFragment.Raw, encodeIPv4Fragment, List.length_append,
+    (data : List UInt8) (more : Bool) (minimum : 5 ≤ packet.ipv4Ihl) :
+    (encodeIPv4Fragment packet identity offset data more).mtuPayloadBytes (.datagram packet) =
+      4 * packet.ipv4Ihl + data.length := by
+  simp only [EncodedFragment.mtuPayloadBytes, EncodedFragment.Raw, encodeIPv4Fragment, List.length_append,
     encoded_ipv4_header_length packet data.length identity _ minimum]
 
 end TDN.PacketSource

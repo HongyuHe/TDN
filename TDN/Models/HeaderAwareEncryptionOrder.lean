@@ -6,11 +6,11 @@ open LayeredFrame
 
 lemma headered_encryption_output_layout {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
     {before after : TunnelForwardingState} {action : TunnelForwardingAction}
-    (step : TunnelForwardingStep c before action after) (label : IsEncryption action)
+    (step : DeviceDatapath.Step c before action after) (label : IsEncryption action)
     (invariant : HeaderedStackInvariant c expectedEncapStack after) :
     after.frame.body.protectionLayers = expectedEncapStack after.iface := by
-  cases step <;> simp only [IsEncryption, reduceCtorEq, false_or] at label
-  case encryptIPsec => exact invariant.2.2.1
+  cases_datapath step <;> simp only [IsEncryption, reduceCtorEq, false_or] at label
+  case encryptIPsecDecision => exact invariant.2.2.1
   case encryptMACsec iface association configured datapathStage logical emits =>
     simpa only [HeaderedStackInvariant, datapathStage] using invariant.2.2
 
@@ -22,7 +22,7 @@ theorem headered_nested_stack_requires_ordered_encryptions
     (placement : ∀ iface, (expectedEncapStack iface).head? = some outerTag →
       expectedEncapStack iface = [outerTag, innerTag])
     {before after : TunnelForwardingState} {actions : List TunnelForwardingAction}
-    (run : (lts c).MTr before actions after)
+    (run : (DeviceDatapath.lts c).MTr before actions after)
     (initial : HeaderedStackInvariant c expectedEncapStack before)
     (empty : before.frame.body.protectionLayers = [])
     (present : outerTag ∈ after.frame.body.protectionLayers) :
@@ -31,8 +31,8 @@ theorem headered_nested_stack_requires_ordered_encryptions
   obtain ⟨earlier, later, left, action, right, sequence, first, step, last, label, added, payload⟩ :=
     boundary_addition_has_actual_encryption c outerTag run absent present
   have preserved := headered_traces_preserve_stack c expectedEncapStack conditions processing mode bounds
-    (first.stepR (lts c) step) initial
-  have output := headered_encryption_output_layout step label preserved
+    (first.stepR (DeviceDatapath.lts c) step) initial
+  have output := headered_encryption_output_layout (step) label preserved
   have head : (expectedEncapStack right.iface).head? = some outerTag := by
     rw [← output, added]
     rfl

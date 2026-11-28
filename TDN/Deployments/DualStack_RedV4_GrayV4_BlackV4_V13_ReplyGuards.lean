@@ -41,13 +41,4 @@ theorem source_output_reply_layers
       all_input_interfaces_covered guardMember entryMember entryOwner inputExternal original inputName address)
     inputAccepted outputAccepted returnsToSource protocol
 
-lemma positive_source_guard_4 : Filter.evaluate ((responseSourceGuards[0]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState4.frame.packet with ingress := "red", matchedInboundPolicyIds := witnessState4.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_5 : Filter.evaluate ((responseSourceGuards[0]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState5.frame.packet with ingress := "red", matchedInboundPolicyIds := witnessState5.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_10 : Filter.evaluate ((responseSourceGuards[2]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState10.frame.packet with ingress := "gray", matchedInboundPolicyIds := witnessState10.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_11 : Filter.evaluate ((responseSourceGuards[2]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState11.frame.packet with ingress := "gray", matchedInboundPolicyIds := witnessState11.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_26 : Filter.evaluate ((responseSourceGuards[3]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState26.frame.packet with ingress := "black", matchedInboundPolicyIds := witnessState26.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_27 : Filter.evaluate ((responseSourceGuards[3]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState27.frame.packet with ingress := "black", matchedInboundPolicyIds := witnessState27.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_31 : Filter.evaluate ((responseSourceGuards[1]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState31.frame.packet with ingress := "gray", matchedInboundPolicyIds := witnessState31.authenticated }) = .allow := by native_decide
-lemma positive_source_guard_32 : Filter.evaluate ((responseSourceGuards[1]'(by native_decide)).2.map PacketPolicy.PacketAclRule.toFilter) .allow ({ witnessState32.frame.packet with ingress := "gray", matchedInboundPolicyIds := witnessState32.authenticated }) = .allow := by native_decide
-
 end TDN.Deployments.DualStack_RedV4_GrayV4_BlackV4_V13

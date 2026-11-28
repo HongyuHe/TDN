@@ -22,12 +22,12 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel
 
 set_option maxRecDepth 1000000
 
-lemma address_inventory_checked (base : Deployment) :
+lemma address_inventory_checked (base : MscNetwork) :
     addressRecordsChecked (records.deployment base) = true := by rfl
 
 lemma interface_ids_unique : InterfaceIDsUnique records.interfaces := by native_decide
 
-lemma device_structure_checked (base : Deployment) :
+lemma device_structure_checked (base : MscNetwork) :
     ProcessingStructuralChecks (records.deployment base) records.inventory := by unfold_check_parameters; native_decide
 
 lemma interface_iface_selection_checked :
@@ -37,35 +37,35 @@ lemma interface_iface_selection_checked :
 lemma device_program_atoms_checked :
     ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface := by native_decide
 
-lemma inner_pair_bindings_checked (base : Deployment) :
+lemma inner_pair_bindings_checked (base : MscNetwork) :
     ∀ record ∈ records.pairs, record.Bound (records.deployment base) := by unfold_check_parameters; native_decide
 
-lemma inner_address_coverage_checked (base : Deployment) :
+lemma inner_address_coverage_checked (base : MscNetwork) :
     InnerIPsecAddressCoverage (records.deployment base) records.pairs := by unfold_check_parameters; native_decide
 
-lemma local_endpoints_separate (base : Deployment) :
+lemma local_endpoints_separate (base : MscNetwork) :
     OuterLocalSeparation (records.deployment base) records.pairs := by unfold_check_parameters; native_decide
 
 lemma inner_endpoints_ipv4 :
     ∀ record ∈ records.pairs, 0 < record.endpoints.sourceAddress ∧
       record.endpoints.sourceAddress < 2^32 ∧ record.endpoints.destinationAddress < 2^32 := by native_decide
 
-lemma outer_vpn_options_checked (base : Deployment) :
+lemma outer_vpn_options_checked (base : MscNetwork) :
     ∀ device ∈ (records.deployment base).devices, device.layer = some .outer →
       device.kind = .vpn ∧ (records.deployment base).dropIPv4Options device.id = true := by unfold_check_parameters; native_decide
 
-lemma outer_gray_mtu_checked (base : Deployment) :
+lemma outer_gray_mtu_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         InterfaceMtuBound (records.deployment base) interface (interface.mtu.getD 0) := by unfold_check_parameters; native_decide
 
-lemma outer_gray_ifaces_routed (base : Deployment) :
+lemma outer_gray_ifaces_routed (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ iface ∈ records.inventory.ifaces, records.inventory.ifaceName iface = interface.id →
           DeriveDataPlaneFromDeviceRecords.RoutedIface records.inventory iface := by unfold_check_parameters; native_decide
 
-lemma outer_gray_allow_rules_checked (base : Deployment) :
+lemma outer_gray_allow_rules_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ iface ∈ records.inventory.ifaces, records.inventory.ifaceName iface = interface.id →
@@ -73,16 +73,16 @@ lemma outer_gray_allow_rules_checked (base : Deployment) :
             policy.defaultVerdict = .deny ∧ ∀ rule ∈ policy.rules, rule.verdict = .allow →
               OuterGrayRuleChecks (records.deployment base) interface
                 (records.inventory.configuration.ip.interfaceName iface) policy.direction records.pairs rule := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma outer_gray_forward_masks_checked (base : Deployment) :
+lemma outer_gray_forward_masks_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ direction ∈ [Direction.inbound, .outbound],
           records.ForwardMaskLookup base interface direction := by
   close_check_with emptyDeploymentForChecks; native_decide
 
-lemma outer_gray_forward_coverage_checked (base : Deployment) :
+lemma outer_gray_forward_coverage_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ direction ∈ [Direction.inbound, .outbound],

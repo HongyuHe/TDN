@@ -43,7 +43,7 @@ theorem source_ip_datagrams_valid (request : Request) (packet : PacketPolicy.Pac
     (room : request.Overhead < mtu)
     (length : (∃ dontFragment, request.mode = .datagram dontFragment) →
       request.PacketSize ≤ request.ProtocolLimit)
-    (dfFits : request.mode = .datagram true → request.MtuBytes ≤ mtu) :
+    (dfFits : request.mode = .datagram true → request.mtuPayloadBytes ≤ mtu) :
     (Outcome.emitted (sourceIPDatagrams request packet mtu)).Valid request mtu := by
   have mtuOverhead : request.MtuOverhead = request.Overhead := by
     simp only [Request.MtuOverhead, body]
@@ -91,7 +91,7 @@ theorem source_ip_datagrams_valid (request : Request) (packet : PacketPolicy.Pac
         cases stream
       · intro dontFragment
         have fits := dfFits dontFragment
-        simpa only [Request.MtuBytes, mtuOverhead] using fits
+        simpa only [Request.mtuPayloadBytes, mtuOverhead] using fits
   · intro df mode
     simp only [sourceIPDatagrams, mode, List.length_singleton]
 

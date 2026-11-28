@@ -17,17 +17,17 @@ def sizedWireModel {Key : Type} {ifaces : List Nat} (codec : Codec Key)
 
 
 theorem standard_reachable_ethernet_size {S A : Type}
-    (prototype : DeviceExecutionBinding S A) (ifaces : List Nat) (d : Deployment) (history : ObservedHistory)
+    (prototype : DeviceExecutionBinding S A) (ifaces : List Nat) (net : MscNetwork) (history : ObservedHistory)
     (required : Nat → Bool) (mtu plaintextLimit authenticationLimit : Nat → Nat)
     (checks : SizeChecks prototype.configuration required mtu plaintextLimit authenticationLimit)
     (links : EthernetMtuChecks prototype.configuration mtu)
     (emissions : EmissionConditions prototype.sourceProcessing)
     (sourceMtu : prototype.sourceProcessing.sourceMtu = mtu)
     {start finish : State ifaces} {actions : List (Action ifaces)}
-    (initialized : (model prototype ifaces d history).initial start)
-    (run : (model prototype ifaces d history).system.MTr start actions finish) :
+    (initialized : (model prototype ifaces net history).initial start)
+    (run : (model prototype ifaces net history).lts.MTr start actions finish) :
     EthernetSizeBound mtu finish.deviceState := by
-  have preserved : (model prototype ifaces d history).system.TrInv
+  have preserved : (model prototype ifaces net history).lts.TrInv
       (fun state => EthernetSizeBound mtu state.deviceState) := by
     intro before action after step bound
     exact device_step_preserves_ethernet_size checks links step.2.2.2.1 bound
@@ -45,7 +45,7 @@ theorem standard_reachable_ethernet_size {S A : Type}
 
 
 theorem standard_reachable_wire_encoding {S A Key : Type}
-    (prototype : DeviceExecutionBinding S A) (ifaces : List Nat) (d : Deployment) (history : ObservedHistory)
+    (prototype : DeviceExecutionBinding S A) (ifaces : List Nat) (net : MscNetwork) (history : ObservedHistory)
     (codec : Codec Key) (required : Nat → Bool) (mtu payloadLimit plaintextLimit authenticationLimit : Nat → Nat)
     (checks : SizeChecks prototype.configuration required mtu plaintextLimit authenticationLimit)
     (links : EthernetMtuChecks prototype.configuration mtu)
@@ -54,19 +54,19 @@ theorem standard_reachable_wire_encoding {S A Key : Type}
     (processing : HeaderProcessing) (mode : prototype.configuration.headerProcessing = some processing)
     (headerBounds : HeaderBounds processing)
     {start finish : State ifaces} {actions : List (Action ifaces)}
-    (initialized : (model prototype ifaces d history).initial start)
-    (run : (model prototype ifaces d history).system.MTr start actions finish) :
-    (sizedWireModel codec mtu payloadLimit).WireEncoding (model prototype ifaces d history) finish := by
+    (initialized : (model prototype ifaces net history).initial start)
+    (run : (model prototype ifaces net history).lts.MTr start actions finish) :
+    (sizedWireModel codec mtu payloadLimit).WireEncoding (model prototype ifaces net history) finish := by
   obtain ⟨request, datagrams, source, recorded, allowed, emitted, member, valid, payload, origin, originalIP, originalEthernet⟩ :=
-    emitted_source_witness_preserved prototype ifaces d history emissions initialized run
+    emitted_source_witness_preserved prototype ifaces net history emissions initialized run
   have sourceSame : sourceDatagram finish = source := by simp [sourceDatagram, recorded]
-  have shape := standard_reachable_ipsec_shape prototype ifaces d history checks.noMAC checks.noCarriers
+  have shape := standard_reachable_ipsec_shape prototype ifaces net history checks.noMAC checks.noL2Tunnels
     checks.outboundIPv4 initialized run
-  have coherent := standard_reachable_headers prototype ifaces d history processing mode headerBounds
+  have coherent := standard_reachable_headers prototype ifaces net history processing mode headerBounds
     start finish actions initialized run
-  have budget := (standard_reachable_size_budget prototype ifaces d history required mtu plaintextLimit
+  have budget := (standard_reachable_size_budget prototype ifaces net history required mtu plaintextLimit
     authenticationLimit checks emissions processing mode headerBounds initialized run).1
-  have ethernet := standard_reachable_ethernet_size prototype ifaces d history required mtu plaintextLimit
+  have ethernet := standard_reachable_ethernet_size prototype ifaces net history required mtu plaintextLimit
     authenticationLimit checks links emissions sourceMtu initialized run
   change _ ∧ _ ∧ _
   dsimp only [sizedWireModel, wireModel, sizedEmission, model, binding, DeviceExecutionBinding.withProjection]
@@ -79,11 +79,11 @@ theorem standard_reachable_wire_encoding {S A Key : Type}
           originalEthernet coherent plaintextLimit budget header visible _ (minimum _)
     | none =>
       cases body : finish.deviceState.frame.body with
-      | datagram header => simp [TunnelFrame.visibleHeader, body, Body.visibleHeader] at visible
-      | ipsec association contents => simp [TunnelFrame.visibleHeader, body, Body.visibleHeader] at visible
-      | macsec association contents => simp [body, Body.IPsecOnly] at shape
-      | macsecPdu association encryptFrames confidentialityOffset contents => simp [body, Body.IPsecOnly] at shape
-      | carrier endpoint contents => simp [body, Body.IPsecOnly] at shape
+      | datagram header => simp [TunnelFrame.visibleHeader, body, EncapStack.visibleHeader] at visible
+      | ipsec association contents => simp [TunnelFrame.visibleHeader, body, EncapStack.visibleHeader] at visible
+      | macsecEncrypted association contents => simp [body, EncapStack.IPsecOnly] at shape
+      | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [body, EncapStack.IPsecOnly] at shape
+      | l2Tunnel endpoint contents => simp [body, EncapStack.IPsecOnly] at shape
       | ethernet header =>
         have bounded := ethernet header body
         rw [payload] at bounded
@@ -103,29 +103,29 @@ theorem standard_reachable_wire_encoding {S A Key : Type}
         (wire_emission_network codec source finish.deviceState.frame _).2]; exact properties.2.1⟩
     | none =>
       cases body : finish.deviceState.frame.body with
-      | datagram header => simp [TunnelFrame.visibleHeader, body, Body.visibleHeader] at visible
-      | ipsec association contents => simp [TunnelFrame.visibleHeader, body, Body.visibleHeader] at visible
-      | macsec association contents => simp [body, Body.IPsecOnly] at shape
-      | macsecPdu association encryptFrames confidentialityOffset contents => simp [body, Body.IPsecOnly] at shape
-      | carrier endpoint contents => simp [body, Body.IPsecOnly] at shape
+      | datagram header => simp [TunnelFrame.visibleHeader, body, EncapStack.visibleHeader] at visible
+      | ipsec association contents => simp [TunnelFrame.visibleHeader, body, EncapStack.visibleHeader] at visible
+      | macsecEncrypted association contents => simp [body, EncapStack.IPsecOnly] at shape
+      | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [body, EncapStack.IPsecOnly] at shape
+      | l2Tunnel endpoint contents => simp [body, EncapStack.IPsecOnly] at shape
       | ethernet header =>
         have sourceBody : source.body = .ethernet header := by
           cases sourceCase : source.body with
           | ethernet nominal =>
-            have same : header = nominal := by simpa only [body, sourceCase, Body.originalEthernet,
+            have same : header = nominal := by simpa only [body, sourceCase, EncapStack.originalEthernet,
               Option.some.injEq] using originalEthernet
             simpa only [same] using sourceCase
-          | datagram nominal => simp [body, sourceCase, Body.originalEthernet] at originalEthernet
+          | datagram nominal => simp [body, sourceCase, EncapStack.originalEthernet] at originalEthernet
           | ipsec association contents =>
             have impossible := valid.1
             simp [EncodedDatagram.Decoded, sourceCase] at impossible
-          | macsec association contents =>
+          | macsecEncrypted association contents =>
             have impossible := valid.1
             simp [EncodedDatagram.Decoded, sourceCase] at impossible
-          | macsecPdu association encryptFrames confidentialityOffset contents =>
+          | macsecWithOptions association encryptFrames confidentialityOffset contents =>
             have impossible := valid.1
             simp [EncodedDatagram.Decoded, sourceCase] at impossible
-          | carrier endpoint contents =>
+          | l2Tunnel endpoint contents =>
             have impossible := valid.1
             simp [EncodedDatagram.Decoded, sourceCase] at impossible
         have decoded := valid.1
@@ -136,7 +136,7 @@ theorem standard_reachable_wire_encoding {S A Key : Type}
         · rw [(wire_emission_network codec source finish.deviceState.frame _).1]
           simpa only [bareEmission, body] using decoded.2
         · intro original same
-          exact Body.ethernet.inj same
-        · simp [body, Body.isMACsecPdu]
+          exact EncapStack.ethernet.inj same
+        · simp [body, EncapStack.isMACsecPdu]
 
 end TDN.Requirements.StandardDataPlaneBridge

@@ -7,11 +7,11 @@ namespace TDN.Compliance
 theorem ForwardingModel.project_native_trace {S A : Type} (model : ForwardingModel S A)
     (faithful : model.Faithful)
     {before after : S} {actions : List A} (run : model.ForwardsAlongTrace before actions after) :
-    (MultiProtocolForwarding.lts model.deviceDataPlane.configuration).MTr
+    (DeviceDatapath.lts model.deviceDataPlane.configuration).MTr
       (model.deviceDataPlane.state before) (actions.filterMap model.deviceDataPlane.action)
       (model.deviceDataPlane.state after) := by
-  apply MultiStepTraceBridge.optional_actions model.system
-    (MultiProtocolForwarding.lts model.deviceDataPlane.configuration)
+  apply MultiStepTraceBridge.optional_actions model.lts
+    (DeviceDatapath.lts model.deviceDataPlane.configuration)
     model.deviceDataPlane.state model.deviceDataPlane.action _ run
   intro first action last step
   have checked := faithful first action last step
@@ -50,25 +50,25 @@ namespace TDN.Requirements.StandardDataPlaneBridge
 open Compliance
 
 theorem source_record_preserved {S A : Type} (prototype : DeviceExecutionBinding S A)
-    (ifaces : List Nat) (d : Deployment) (history : ObservedHistory)
+    (ifaces : List Nat) (net : MscNetwork) (history : ObservedHistory)
     {before after : State ifaces} {actions : List (Action ifaces)}
-    (run : (model prototype ifaces d history).system.MTr before actions after) :
+    (run : (model prototype ifaces net history).lts.MTr before actions after) :
     after.source = before.source := by
-  have stepProjection : (model prototype ifaces d history).system.TrInv
+  have stepProjection : (model prototype ifaces net history).lts.TrInv
       (fun state => state.source = before.source) := by
     intro first action last step same
     exact step.2.2.1.symm.trans same
   exact Cslib.LTS.mtrInv_of_trInv stepProjection before actions after run rfl
 
 theorem device_forwarding {S A : Type} (prototype : DeviceExecutionBinding S A)
-    (ifaces : List Nat) (d : Deployment) (history : ObservedHistory)
+    (ifaces : List Nat) (net : MscNetwork) (history : ObservedHistory)
     {before after : State ifaces} {actions : List (Action ifaces)}
-    (run : (model prototype ifaces d history).system.MTr before actions after) :
-    (MultiProtocolForwarding.lts prototype.configuration).MTr
+    (run : (model prototype ifaces net history).lts.MTr before actions after) :
+    (DeviceDatapath.lts prototype.configuration).MTr
       before.deviceState (actions.map Action.operation) after.deviceState := by
-  have projected := (model prototype ifaces d history).project_native_trace
-    (standard_model_faithful prototype ifaces d history) run
-  change (MultiProtocolForwarding.lts prototype.configuration).MTr
+  have projected := (model prototype ifaces net history).project_native_trace
+    (standard_model_faithful prototype ifaces net history) run
+  change (DeviceDatapath.lts prototype.configuration).MTr
     before.deviceState (actions.filterMap (fun action => some action.operation)) after.deviceState at projected
   have same : actions.filterMap (fun action : Action ifaces => some action.operation) =
       actions.map Action.operation :=
@@ -77,18 +77,18 @@ theorem device_forwarding {S A : Type} (prototype : DeviceExecutionBinding S A)
   exact projected
 
 theorem source_identity_preserved {S A : Type} (prototype : DeviceExecutionBinding S A)
-    (ifaces : List Nat) (d : Deployment) (history : ObservedHistory)
+    (ifaces : List Nat) (net : MscNetwork) (history : ObservedHistory)
     {before after : State ifaces} {actions : List (Action ifaces)}
-    (run : (model prototype ifaces d history).system.MTr before actions after) :
+    (run : (model prototype ifaces net history).lts.MTr before actions after) :
     after.deviceState.frame.payload = before.deviceState.frame.payload ∧
     after.deviceState.frame.originDomain = before.deviceState.frame.originDomain ∧
     after.deviceState.frame.body.originalHeader = before.deviceState.frame.body.originalHeader ∧
     after.deviceState.frame.body.originalEthernet = before.deviceState.frame.body.originalEthernet ∧
     after.source = before.source := by
-  have payload := (model prototype ifaces d history).preserves_payload_identity
-    (standard_model_faithful prototype ifaces d history) run
-  have headers := (model prototype ifaces d history).preserves_source_headers
-    (standard_model_faithful prototype ifaces d history) run
-  exact ⟨payload.1, payload.2, headers.1, headers.2, source_record_preserved prototype ifaces d history run⟩
+  have payload := (model prototype ifaces net history).preserves_payload_identity
+    (standard_model_faithful prototype ifaces net history) run
+  have headers := (model prototype ifaces net history).preserves_source_headers
+    (standard_model_faithful prototype ifaces net history) run
+  exact ⟨payload.1, payload.2, headers.1, headers.2, source_record_preserved prototype ifaces net history run⟩
 
 end TDN.Requirements.StandardDataPlaneBridge

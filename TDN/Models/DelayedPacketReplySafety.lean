@@ -42,7 +42,7 @@ def responseConfig {S : Type} (config : KernelResponses.ReplyConfig S) :
   generates state := config.generates state.current
   selectedRoute state := config.selectedRoute state.current
   outputRules state := config.outputRules state.current
-  outputFallback state := config.outputFallback state.current
+  outputDefaultPolicy state := config.outputDefaultPolicy state.current
   interfaceName := config.interfaceName
   emit state header iface :=
     ⟨config.emit state.current header iface, state.current :: state.retained⟩
@@ -54,7 +54,7 @@ theorem all_historical_responses_preserve_safety {S A : Type}
       safe source → config.generates source → KernelResponses.ResponseProtocol header.protocol →
       config.selectedRoute source header iface →
       Filter.evaluate ((config.outputRules source iface).map PacketPolicy.PacketAclRule.toFilter)
-        (config.outputFallback source iface) (KernelResponses.outputPacket config header iface) = .allow →
+        (config.outputDefaultPolicy source iface) (KernelResponses.outputPacket config header iface) = .allow →
       config.interfaceName iface ≠ "lo" → safe (config.emit source header iface))
     {before after : ReplyHistoryState S}
     {actions : List (KernelResponses.ReplyAction (ReplyHistoryAction A))}

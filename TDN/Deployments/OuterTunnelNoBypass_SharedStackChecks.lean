@@ -24,7 +24,7 @@ lemma bridge_stacks : ∀ edge ∈ records.bridges,
     expectedEncapStack edge.1 = expectedEncapStack edge.2 := by native_decide
 
 lemma forward_defaults : ∀ device ∈ ({} : DataPlaneForwarding.DeviceData) :: records.nativeDevices,
-    device.forwardFallback = .deny := by native_decide
+    device.forwardDefaultPolicy = .deny := by native_decide
 
 lemma forward_rules : DataPlaneForwarding.TableDrivenRoutedForwardChecks records.nativeDevices records.nativeIfaces records.routes := by
   unfold DataPlaneForwarding.TableDrivenRoutedForwardChecks
@@ -44,8 +44,7 @@ lemma table_stack_conditions : DataPlaneForwarding.PerHopEncapConditions
 lemma headered_stack_conditions {Key : Type} (codec : IpsecFrameEncoding.Codec Key) :
     HeaderedLocalConditions (completeConfiguration records installations linkPolicies codec) expectedEncapStack := by
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨table_stack_conditions.routeOwner, table_stack_conditions.link, table_stack_conditions.bridge,
-      table_stack_conditions.forward, table_stack_conditions.output, table_stack_conditions.routeOuterPacket⟩
+  · refine ⟨table_stack_conditions.routeOwner, table_stack_conditions.forward, table_stack_conditions.output, table_stack_conditions.routeOuterPacket⟩
   · intro first last linked
     exact physical_stacks (first,last) linked
   · intro first last connected

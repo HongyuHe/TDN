@@ -121,13 +121,13 @@ inductive SchedulerStep (c : ScheduleConfig) : SchedulerState → SchedulerActio
           deadlineNs := nextDeadline c before.deadlineNs completed
           sequence := before.sequence + 1 }
 
-def system (c : ScheduleConfig) : Cslib.LTS SchedulerState SchedulerAction := ⟨SchedulerStep c⟩
+def lts (c : ScheduleConfig) : Cslib.LTS SchedulerState SchedulerAction := ⟨SchedulerStep c⟩
 
 def Safe (c : ScheduleConfig) (state : SchedulerState) : Prop :=
   QueueValid c state.queue ∧ ∀ attempt ∈ state.attempts, attempt.bytes = c.recordBytes
 
 lemma step_preserves_size_and_capacity {c : ScheduleConfig} (valid : c.Valid) :
-    (system c).TrInv (Safe c) := by
+    (lts c).TrInv (Safe c) := by
   intro before action after step checked
   cases step with
   | arrive packet =>
@@ -142,7 +142,7 @@ lemma step_preserves_size_and_capacity {c : ScheduleConfig} (valid : c.Valid) :
 
 theorem all_traces_have_bounded_queues_and_fixed_records {c : ScheduleConfig}
     (valid : c.Valid) {firstDeadline : Nat} {actions : List SchedulerAction} {finish : SchedulerState}
-    (run : (system c).MTr (initial firstDeadline) actions finish) : Safe c finish := by
+    (run : (lts c).MTr (initial firstDeadline) actions finish) : Safe c finish := by
   exact Cslib.LTS.mtrInv_of_trInv (step_preserves_size_and_capacity valid)
     _ _ _ run (by simp [Safe, QueueValid, initial])
 

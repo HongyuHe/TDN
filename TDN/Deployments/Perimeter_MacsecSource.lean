@@ -37,7 +37,7 @@ lemma checked_source_frames_bind_native_entry_and_logical_output (records : Reco
       _ records.logicalNetwork records.logicalTransport records.sourceCase.application logical _ forwardedApplication
     · simp [RoutedMacsecCase.egressReady, RoutedMacsecCase.filtered, RoutedMacsecCase.routed,
         RoutedMacsecCase.entry, RoutedMacsecCase.forwardedHeader, Records.configuration,
-        TunnelForwardingModel.forwardedFrame, TunnelFrame.forwarded, TunnelFrame.visibleHeader, Body.visibleHeader]
+        TunnelForwardingModel.forwardedFrame, TunnelFrame.forwarded, TunnelFrame.visibleHeader, EncapStack.visibleHeader]
     · simp [RoutedMacsecCase.egressReady, RoutedMacsecCase.filtered, RoutedMacsecCase.routed,
         RoutedMacsecCase.entry, Records.configuration, TunnelForwardingModel.forwardedFrame]
 

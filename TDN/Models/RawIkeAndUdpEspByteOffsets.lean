@@ -27,10 +27,10 @@ namespace TDN.PacketProcessing
 lemma decoded_ipv4_udp_framing (raw : RawPacket) (packet : PacketPolicy.Packet)
     (complete : raw.Complete packet) (ipv4 : packet.source < 2^32)
     (udp : packet.protocol = "udp") :
-    packet.destination < 2^32 ∧ 5 ≤ packet.ipv4HeaderWords ∧ packet.ipv4HeaderWords ≤ 15 ∧
+    packet.destination < 2^32 ∧ 5 ≤ packet.ipv4Ihl ∧ packet.ipv4Ihl ≤ 15 ∧
     packet.ipv4FragmentOffset = some 0 ∧
     ∃ bytes, packet.payloadBytes = some bytes ∧
-      packet.networkBytes = some (4 * packet.ipv4HeaderWords + 8 + bytes.length) := by
+      packet.l3PacketBytes = some (4 * packet.ipv4Ihl + 8 + bytes.length) := by
   cases raw with
   | ethernet header rawHeader payload =>
     have protocol : packet.protocol = "ethernet" := complete.1.1
@@ -44,7 +44,7 @@ lemma decoded_ipv4_udp_framing (raw : RawPacket) (packet : PacketPolicy.Packet)
       exact transportMatches.1
     rcases networkMatches with v4 | v6
     · obtain ⟨_, destination, lower, upper, _, _, words, _⟩ := v4
-      have bounds : 5 ≤ packet.ipv4HeaderWords ∧ packet.ipv4HeaderWords ≤ 15 := by omega
+      have bounds : 5 ≤ packet.ipv4Ihl ∧ packet.ipv4Ihl ≤ 15 := by omega
       have decodedOffset : packet.IPv4FragmentOffsetDecoded network := by
         simpa [udp] using offset ipv4
       have noOffset := (noFragments ipv4).1

@@ -1,31 +1,20 @@
 import TDN.Models.BlackTransitPayloadOpacity
-import TDN.Deployments.ProfileShared_SampleTrace
+import TDN.Deployments.DualStack_RedV4_GrayV4_BlackV4_SampleTrace
 
-open TDN DataPlaneForwarding
-open TDN.Deployments.ProfileShared_DataPlane
+open TDN MultiProtocolForwarding MultiProtocolForwarding.BlackTransit
+open TDN.Deployments.DualStack_RedV4_GrayV4_BlackV4
 
-private theorem blackTransit : (transit config).MTr witnessState33
-    [.linkTransmit, .internalProcessing, .route, .filter, .internalProcessing, .linkTransmit] witnessState39 := by
-  exact .stepL ⟨witness_step33, by native_decide⟩
-    (.stepL ⟨witness_step34, by native_decide⟩
-      (.stepL ⟨witness_step35, by native_decide⟩
-        (.stepL ⟨witness_step36, by native_decide⟩
-          (.stepL ⟨witness_step37, by native_decide⟩
-            (.stepL ⟨witness_step38, by native_decide⟩ .refl)))))
+private theorem recorded_transit :
+    (transit config).MTr recordedState14.packetState [.route, .linkTransmit] recordedState16.packetState := by
+  have route : DeviceDatapath.Step forwardingModel recordedState14.packetState .route recordedState15.packetState := by native_decide
+  have wire : DeviceDatapath.Step forwardingModel recordedState15.packetState .linkTransmit recordedState16.packetState := by native_decide
+  exact .stepL ⟨route, rfl⟩ (.stepL ⟨wire, rfl⟩ .refl)
 
-/-- The actual Black router/firewall path inspects the same visible ESP packet
-for every replacement of the hidden payload and envelope metadata. -/
-example (payload domain : Nat) (encapLayers : List EncapHeaderLayer) :
-    (lts config).MTr (withHiddenContent payload domain encapLayers witnessState33)
-      [.linkTransmit, .internalProcessing, .route, .filter, .internalProcessing, .linkTransmit]
-      (withHiddenContent payload domain encapLayers witnessState39) :=
-  transit_path_ignores_hidden_content config payload domain encapLayers blackTransit
+example (payload domain : Nat) (inside : LayeredFrame.EncapStack) :
+    (DeviceDatapath.lts forwardingModel).MTr (withHiddenContent payload domain inside recordedState14.packetState)
+      [.route, .linkTransmit] (withHiddenContent payload domain inside recordedState16.packetState) :=
+  transit_path_preserves_hidden_content config payload domain inside recorded_transit
 
-example : ¬ TransitAction .decrypt := by
-  simp [TransitAction]
-
-example : ¬ TransitAction .encrypt := by
-  simp [TransitAction]
-
-example : ¬ TransitAction .deliver := by
-  simp [TransitAction]
+example : TransitAction .decryptIPsec = false := rfl
+example : TransitAction .encryptIPsec = false := rfl
+example : TransitAction .deliver = false := rfl

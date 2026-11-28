@@ -110,158 +110,107 @@ load_network_records usefulState50 : MultiProtocolForwarding.TunnelForwardingSta
 
 load_network_records usefulState51 : MultiProtocolForwarding.TunnelForwardingState from "../../data/evidence/spec009-header-state/spec006-fragment-offset/spec005-size-field/spec004-wire-fields/spec002-state-entry/TunnelMatrix_InnerMacsec_OuterIpsec_Standalone_Rev.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.Reverse.usefulState51"]
 
-lemma useful_step0 : MultiProtocolForwarding.TunnelForwardingStep config usefulState0 .route usefulState1 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.routeLocalOutput ⟨20, 20, 167837696, 167837951, 24, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma useful_step0 : DeviceDatapath.Step config usefulState0 .route usefulState1 := by native_decide
 
-lemma useful_step1 : MultiProtocolForwarding.TunnelForwardingStep config usefulState1 .outputFilter usefulState2 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.outputFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step1 : DeviceDatapath.Step config usefulState1 .outputFilter usefulState2 := by native_decide
 
-lemma useful_step2 : MultiProtocolForwarding.TunnelForwardingStep config usefulState2 .forwardWithoutEncap usefulState3 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step2 : DeviceDatapath.Step config usefulState2 .forwardWithoutEncap usefulState3 := by native_decide
 
-lemma useful_step3 : MultiProtocolForwarding.TunnelForwardingStep config usefulState3 .linkTransmit usefulState4 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 28 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step3 : DeviceDatapath.Step config usefulState3 .linkTransmit usefulState4 := by native_decide
 
-lemma useful_step4 : MultiProtocolForwarding.TunnelForwardingStep config usefulState4 .receive usefulState5 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step4 : DeviceDatapath.Step config usefulState4 .receive usefulState5 := by native_decide
 
-lemma useful_step5 : MultiProtocolForwarding.TunnelForwardingStep config usefulState5 .route usefulState6 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.route ⟨28, 27, 167837696, 167837951, 24, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma recorded_step5_rejected : ¬ DeviceDatapath.Step config usefulState5 .route usefulState6 := by native_decide
 
-lemma useful_step6 : MultiProtocolForwarding.TunnelForwardingStep config usefulState6 .forwardFilter usefulState7 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step6 : DeviceDatapath.Step config usefulState6 .forwardFilter usefulState7 := by native_decide
 
-lemma useful_step7 : MultiProtocolForwarding.TunnelForwardingStep config usefulState7 .forwardWithoutEncap usefulState8 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step7 : DeviceDatapath.Step config usefulState7 .forwardWithoutEncap usefulState8 := by native_decide
 
-lemma useful_step8 : MultiProtocolForwarding.TunnelForwardingStep config usefulState8 .encryptMACsec usefulState9 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.encryptMACsec (macIfaces[1]'(by native_decide)) ⟨1, 5110346476404015105, 0, 0⟩ (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl rfl ⟨rfl, rfl⟩
+lemma useful_step8 : DeviceDatapath.Step config usefulState8 .encryptMACsec usefulState9 := by native_decide
 
-lemma useful_step9 : MultiProtocolForwarding.TunnelForwardingStep config usefulState9 .linkTransmit usefulState10 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 7 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma recorded_step9_rejected : ¬ DeviceDatapath.Step config usefulState9 .linkTransmit usefulState10 := by native_decide
 
-lemma useful_step10 : MultiProtocolForwarding.TunnelForwardingStep config usefulState10 .bridge usefulState11 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.bridge 8 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma recorded_step10_rejected : ¬ DeviceDatapath.Step config usefulState10 .bridge usefulState11 := by native_decide
 
-lemma useful_step11 : MultiProtocolForwarding.TunnelForwardingStep config usefulState11 .encapsulate usefulState12 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.encapsulate (carriers[1]'(by native_decide)) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl rfl
+lemma useful_step11 : DeviceDatapath.Step config usefulState11 .encapsulate usefulState12 := by native_decide
 
-lemma useful_step12 : MultiProtocolForwarding.TunnelForwardingStep config usefulState12 .route usefulState13 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.routeLocalOutput ⟨10, 10, 168493057, 168493057, 32, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma useful_step12 : DeviceDatapath.Step config usefulState12 .route usefulState13 := by native_decide
 
-lemma useful_step13 : MultiProtocolForwarding.TunnelForwardingStep config usefulState13 .outputFilter usefulState14 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.outputFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step13 : DeviceDatapath.Step config usefulState13 .outputFilter usefulState14 := by native_decide
 
-lemma useful_step14 : MultiProtocolForwarding.TunnelForwardingStep config usefulState14 .forwardWithoutEncap usefulState15 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step14 : DeviceDatapath.Step config usefulState14 .forwardWithoutEncap usefulState15 := by native_decide
 
-lemma useful_step15 : MultiProtocolForwarding.TunnelForwardingStep config usefulState15 .linkTransmit usefulState16 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 33 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step15 : DeviceDatapath.Step config usefulState15 .linkTransmit usefulState16 := by native_decide
 
-lemma useful_step16 : MultiProtocolForwarding.TunnelForwardingStep config usefulState16 .receive usefulState17 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step16 : DeviceDatapath.Step config usefulState16 .receive usefulState17 := by native_decide
 
-lemma useful_step17 : MultiProtocolForwarding.TunnelForwardingStep config usefulState17 .route usefulState18 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.route ⟨33, 32, 0, 4294967295, 0, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma recorded_step17_rejected : ¬ DeviceDatapath.Step config usefulState17 .route usefulState18 := by native_decide
 
-lemma useful_step18 : MultiProtocolForwarding.TunnelForwardingStep config usefulState18 .forwardFilter usefulState19 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step18 : DeviceDatapath.Step config usefulState18 .forwardFilter usefulState19 := by native_decide
 
-lemma useful_step19 : MultiProtocolForwarding.TunnelForwardingStep config usefulState19 .encryptIPsec usefulState20 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.encryptIPsec ⟨200, 2, 3221226241, 3221225985, 169148417, 169148417, 168493057, 168493057, 0, none⟩ ⟨200, 2002, 3221226241, 3221225985⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step19 : DeviceDatapath.Step config usefulState19 .encryptIPsec usefulState20 := by native_decide
 
-lemma useful_step20 : MultiProtocolForwarding.TunnelForwardingStep config usefulState20 .route usefulState21 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.routeOuterPacket ⟨32, 32, 0, 4294967295, 0, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma useful_step20 : DeviceDatapath.Step config usefulState20 .route usefulState21 := by native_decide
 
-lemma useful_step21 : MultiProtocolForwarding.TunnelForwardingStep config usefulState21 .linkTransmit usefulState22 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 14 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step21 : DeviceDatapath.Step config usefulState21 .linkTransmit usefulState22 := by native_decide
 
-lemma useful_step22 : MultiProtocolForwarding.TunnelForwardingStep config usefulState22 .receive usefulState23 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step22 : DeviceDatapath.Step config usefulState22 .receive usefulState23 := by native_decide
 
-lemma useful_step23 : MultiProtocolForwarding.TunnelForwardingStep config usefulState23 .route usefulState24 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.route ⟨14, 16, 3221225984, 3221225987, 30, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma recorded_step23_rejected : ¬ DeviceDatapath.Step config usefulState23 .route usefulState24 := by native_decide
 
-lemma useful_step24 : MultiProtocolForwarding.TunnelForwardingStep config usefulState24 .forwardFilter usefulState25 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step24 : DeviceDatapath.Step config usefulState24 .forwardFilter usefulState25 := by native_decide
 
-lemma useful_step25 : MultiProtocolForwarding.TunnelForwardingStep config usefulState25 .forwardWithoutEncap usefulState26 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step25 : DeviceDatapath.Step config usefulState25 .forwardWithoutEncap usefulState26 := by native_decide
 
-lemma useful_step26 : MultiProtocolForwarding.TunnelForwardingStep config usefulState26 .linkTransmit usefulState27 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 13 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step26 : DeviceDatapath.Step config usefulState26 .linkTransmit usefulState27 := by native_decide
 
-lemma useful_step27 : MultiProtocolForwarding.TunnelForwardingStep config usefulState27 .receive usefulState28 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step27 : DeviceDatapath.Step config usefulState27 .receive usefulState28 := by native_decide
 
-lemma useful_step28 : MultiProtocolForwarding.TunnelForwardingStep config usefulState28 .route usefulState29 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.route ⟨13, 11, 3221225984, 3221225987, 30, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma recorded_step28_rejected : ¬ DeviceDatapath.Step config usefulState28 .route usefulState29 := by native_decide
 
-lemma useful_step29 : MultiProtocolForwarding.TunnelForwardingStep config usefulState29 .forwardFilter usefulState30 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step29 : DeviceDatapath.Step config usefulState29 .forwardFilter usefulState30 := by native_decide
 
-lemma useful_step30 : MultiProtocolForwarding.TunnelForwardingStep config usefulState30 .forwardWithoutEncap usefulState31 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step30 : DeviceDatapath.Step config usefulState30 .forwardWithoutEncap usefulState31 := by native_decide
 
-lemma useful_step31 : MultiProtocolForwarding.TunnelForwardingStep config usefulState31 .linkTransmit usefulState32 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 29 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step31 : DeviceDatapath.Step config usefulState31 .linkTransmit usefulState32 := by native_decide
 
-lemma useful_step32 : MultiProtocolForwarding.TunnelForwardingStep config usefulState32 .decryptIPsec usefulState33 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.decryptIPsec ⟨200, 2, 3221226241, 3221225985, 169148417, 169148417, 168493057, 168493057, 0, none⟩ ⟨200, 2002, 3221226241, 3221225985⟩ (.carrier ⟨169148417, 168493057, 1701, 1701, 100, "l2tpv3", "udp"⟩ (.macsec ⟨1, 5110346476404015105, 0, 0⟩ (.datagram { source := 167903234, destination := 167837698, protocol := "icmp", ingress := "", egress := "", sourcePort := 0, destinationPort := 0, ipv4HeaderWords := 5, ipv6NextHeader := 0, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" }))) { source := 169148417, destination := 168493057, protocol := "udp", ingress := "", egress := "", sourcePort := 1701, destinationPort := 1701, ipv4HeaderWords := 5, ipv6NextHeader := 0, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" } rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) "NEW"
+lemma useful_step32 : DeviceDatapath.Step config usefulState32 .decryptIPsec usefulState33 := by native_decide
 
-lemma useful_step33 : MultiProtocolForwarding.TunnelForwardingStep config usefulState33 .route usefulState34 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.route ⟨29, 30, 168493056, 168493059, 30, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma recorded_step33_rejected : ¬ DeviceDatapath.Step config usefulState33 .route usefulState34 := by native_decide
 
-lemma useful_step34 : MultiProtocolForwarding.TunnelForwardingStep config usefulState34 .forwardFilter usefulState35 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step34 : DeviceDatapath.Step config usefulState34 .forwardFilter usefulState35 := by native_decide
 
-lemma useful_step35 : MultiProtocolForwarding.TunnelForwardingStep config usefulState35 .forwardWithoutEncap usefulState36 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step35 : DeviceDatapath.Step config usefulState35 .forwardWithoutEncap usefulState36 := by native_decide
 
-lemma useful_step36 : MultiProtocolForwarding.TunnelForwardingStep config usefulState36 .linkTransmit usefulState37 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 5 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step36 : DeviceDatapath.Step config usefulState36 .linkTransmit usefulState37 := by native_decide
 
-lemma useful_step37 : MultiProtocolForwarding.TunnelForwardingStep config usefulState37 .receive usefulState38 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step37 : DeviceDatapath.Step config usefulState37 .receive usefulState38 := by native_decide
 
-lemma useful_step38 : MultiProtocolForwarding.TunnelForwardingStep config usefulState38 .inputFilter usefulState39 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.inputFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step38 : DeviceDatapath.Step config usefulState38 .inputFilter usefulState39 := by native_decide
 
-lemma useful_step39 : MultiProtocolForwarding.TunnelForwardingStep config usefulState39 .decapsulate usefulState40 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.decapsulate (carriers[0]'(by native_decide)) (.macsec ⟨1, 5110346476404015105, 0, 0⟩ (.datagram { source := 167903234, destination := 167837698, protocol := "icmp", ingress := "", egress := "", sourcePort := 0, destinationPort := 0, ipv4HeaderWords := 5, ipv6NextHeader := 0, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" })) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl rfl rfl
+lemma useful_step39 : DeviceDatapath.Step config usefulState39 .decapsulate usefulState40 := by native_decide
 
-lemma useful_step40 : MultiProtocolForwarding.TunnelForwardingStep config usefulState40 .bridge usefulState41 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.bridge 2 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma recorded_step40_rejected : ¬ DeviceDatapath.Step config usefulState40 .bridge usefulState41 := by native_decide
 
-lemma useful_step41 : MultiProtocolForwarding.TunnelForwardingStep config usefulState41 .linkTransmit usefulState42 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 21 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma recorded_step41_rejected : ¬ DeviceDatapath.Step config usefulState41 .linkTransmit usefulState42 := by native_decide
 
-lemma useful_step42 : MultiProtocolForwarding.TunnelForwardingStep config usefulState42 .decryptMACsec usefulState43 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.decryptMACsec (macIfaces[0]'(by native_decide)) ⟨1, 5110346476404015105, 0, 0⟩ ⟨1, 5110346476404015105, 0, 0⟩ (.datagram { source := 167903234, destination := 167837698, protocol := "icmp", ingress := "", egress := "", sourcePort := 0, destinationPort := 0, ipv4HeaderWords := 5, ipv6NextHeader := 0, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" }) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma recorded_step42_rejected : ¬ DeviceDatapath.Step config usefulState42 .decryptMACsec usefulState43 := by native_decide
 
-lemma useful_step43 : MultiProtocolForwarding.TunnelForwardingStep config usefulState43 .receive usefulState44 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step43 : DeviceDatapath.Step config usefulState43 .receive usefulState44 := by native_decide
 
-lemma useful_step44 : MultiProtocolForwarding.TunnelForwardingStep config usefulState44 .route usefulState45 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.route ⟨23, 24, 167837696, 167837951, 24, 0, 32766⟩ rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) rfl
+lemma recorded_step44_rejected : ¬ DeviceDatapath.Step config usefulState44 .route usefulState45 := by native_decide
 
-lemma useful_step45 : MultiProtocolForwarding.TunnelForwardingStep config usefulState45 .forwardFilter usefulState46 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step45 : DeviceDatapath.Step config usefulState45 .forwardFilter usefulState46 := by native_decide
 
-lemma useful_step46 : MultiProtocolForwarding.TunnelForwardingStep config usefulState46 .forwardWithoutEncap usefulState47 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step46 : DeviceDatapath.Step config usefulState46 .forwardWithoutEncap usefulState47 := by native_decide
 
-lemma useful_step47 : MultiProtocolForwarding.TunnelForwardingStep config usefulState47 .linkTransmit usefulState48 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.linkTransmit 18 rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step47 : DeviceDatapath.Step config usefulState47 .linkTransmit usefulState48 := by native_decide
 
-lemma useful_step48 : MultiProtocolForwarding.TunnelForwardingStep config usefulState48 .receive usefulState49 := by
-  exact TunnelForwardingStep.receive rfl rfl "NEW"
+lemma useful_step48 : DeviceDatapath.Step config usefulState48 .receive usefulState49 := by native_decide
 
-lemma useful_step49 : MultiProtocolForwarding.TunnelForwardingStep config usefulState49 .inputFilter usefulState50 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.inputFilter rfl rfl (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide) (by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)
+lemma useful_step49 : DeviceDatapath.Step config usefulState49 .inputFilter usefulState50 := by native_decide
 
-lemma useful_step50 : MultiProtocolForwarding.TunnelForwardingStep config usefulState50 .deliver usefulState51 := by
-  exact MultiProtocolForwarding.TunnelForwardingStep.deliver 1 rfl rfl rfl
+lemma useful_step50 : DeviceDatapath.Step config usefulState50 .deliver usefulState51 := by native_decide
 
 load_network_records bridgeRules10 : List PacketPolicy.PacketAclRule from "../../data/evidence/spec009-header-state/spec006-fragment-offset/spec005-size-field/spec004-wire-fields/spec002-state-entry/TunnelMatrix_InnerMacsec_OuterIpsec_Standalone_Rev.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.Reverse.bridgeRules10"]
 
@@ -278,9 +227,6 @@ lemma positive_bridge_filter40 : PacketPolicy.AclAllows bridgeRules40 .deny brid
   unfold PacketPolicy.AclAllows bridgeRules40 bridgePacket40; native_decide
 
 load_network_records usefulActions : List MultiProtocolForwarding.TunnelForwardingAction from "../../data/evidence/spec009-header-state/spec006-fragment-offset/spec005-size-field/spec004-wire-fields/spec002-state-entry/TunnelMatrix_InnerMacsec_OuterIpsec_Standalone_Rev.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.Reverse.usefulActions"]
-
-theorem positive_mixed_delivery : (lts config).MTr usefulState0 usefulActions usefulState51 := by
-  exact Cslib.LTS.MTr.stepL useful_step0 (Cslib.LTS.MTr.stepL useful_step1 (Cslib.LTS.MTr.stepL useful_step2 (Cslib.LTS.MTr.stepL useful_step3 (Cslib.LTS.MTr.stepL useful_step4 (Cslib.LTS.MTr.stepL useful_step5 (Cslib.LTS.MTr.stepL useful_step6 (Cslib.LTS.MTr.stepL useful_step7 (Cslib.LTS.MTr.stepL useful_step8 (Cslib.LTS.MTr.stepL useful_step9 (Cslib.LTS.MTr.stepL useful_step10 (Cslib.LTS.MTr.stepL useful_step11 (Cslib.LTS.MTr.stepL useful_step12 (Cslib.LTS.MTr.stepL useful_step13 (Cslib.LTS.MTr.stepL useful_step14 (Cslib.LTS.MTr.stepL useful_step15 (Cslib.LTS.MTr.stepL useful_step16 (Cslib.LTS.MTr.stepL useful_step17 (Cslib.LTS.MTr.stepL useful_step18 (Cslib.LTS.MTr.stepL useful_step19 (Cslib.LTS.MTr.stepL useful_step20 (Cslib.LTS.MTr.stepL useful_step21 (Cslib.LTS.MTr.stepL useful_step22 (Cslib.LTS.MTr.stepL useful_step23 (Cslib.LTS.MTr.stepL useful_step24 (Cslib.LTS.MTr.stepL useful_step25 (Cslib.LTS.MTr.stepL useful_step26 (Cslib.LTS.MTr.stepL useful_step27 (Cslib.LTS.MTr.stepL useful_step28 (Cslib.LTS.MTr.stepL useful_step29 (Cslib.LTS.MTr.stepL useful_step30 (Cslib.LTS.MTr.stepL useful_step31 (Cslib.LTS.MTr.stepL useful_step32 (Cslib.LTS.MTr.stepL useful_step33 (Cslib.LTS.MTr.stepL useful_step34 (Cslib.LTS.MTr.stepL useful_step35 (Cslib.LTS.MTr.stepL useful_step36 (Cslib.LTS.MTr.stepL useful_step37 (Cslib.LTS.MTr.stepL useful_step38 (Cslib.LTS.MTr.stepL useful_step39 (Cslib.LTS.MTr.stepL useful_step40 (Cslib.LTS.MTr.stepL useful_step41 (Cslib.LTS.MTr.stepL useful_step42 (Cslib.LTS.MTr.stepL useful_step43 (Cslib.LTS.MTr.stepL useful_step44 (Cslib.LTS.MTr.stepL useful_step45 (Cslib.LTS.MTr.stepL useful_step46 (Cslib.LTS.MTr.stepL useful_step47 (Cslib.LTS.MTr.stepL useful_step48 (Cslib.LTS.MTr.stepL useful_step49 (Cslib.LTS.MTr.stepL useful_step50 (Cslib.LTS.MTr.refl)))))))))))))))))))))))))))))))))))))))))))))))))))
 
 lemma useful_red_origin : Requirements.MultiProtocolRedOrigin redSources usefulState0 := by
   simp [Requirements.MultiProtocolRedOrigin, usefulState0, redSources]

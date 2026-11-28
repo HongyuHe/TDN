@@ -14,7 +14,7 @@ lemma every_retained_owner_has_response_case :
     ∀ iface ∈ ({} : IfaceData) :: TDN.Deployments.ProfileShared_DataPlane.ifaces,
       iface.owner ∈ TDN.Deployments.ProfileShared_DataPlane.responseGateways ∨ iface.owner ∈ uniformResponseOwners := by
   native_decide
-lemma every_active_component_can_generate (state : DataPlaneForwarding.ForwardingState)
+lemma every_active_component_can_generate (state : MultiProtocolForwarding.TunnelForwardingState)
     (active : state.datapathStage ≠ .dropped) :
     (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileShared_DataPlane.responseGateways
       uniformResponseOwners).generates state := by
@@ -84,12 +84,12 @@ lemma all_uniform_domain_responses : ∀ d ∈ domains, ∀ owner ∈ uniformRes
   · exact uniform_domain_responses4
 
 theorem all_assembled_component_response_bytes_keep_domains {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileShared_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after) :
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after) :
     ByteFlows.Safe (fun byte => KernelResponses.ProvenanceInvariant
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileShared_DataPlane.responseGateways uniformResponseOwners)
       (Requirements.ByteDomainInvariant config domains byteLayout byteAllowed byte)) after :=
@@ -99,13 +99,13 @@ theorem all_assembled_component_response_bytes_keep_domains {Byte : Type}
     tagged_gateway_response_guards all_uniform_domain_responses run
 
 theorem assembled_component_response_delivery_keeps_full_labels {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileShared_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : ⟨.network finish, bytes⟩ ∈ after)
     (delivered : finish.datapathStage = .delivered)
     (destinationDomain : Nat) (recipient : config.ifaceSecurityDomain finish.iface = some destinationDomain) :
@@ -115,29 +115,29 @@ theorem assembled_component_response_delivery_keeps_full_labels {Byte : Type}
     ⟨.network finish, bytes⟩ present byte member
   change Requirements.ByteDomainInvariant config domains byteLayout byteAllowed byte finish at preserved
   obtain ⟨supported, safe⟩ := preserved
-  simp only [DomainInvariant, delivered] at safe
-  have permitted : byteAllowed byte.domain finish.iface := by simpa [safe.2] using safe.1.2
+  simp only [MultiProtocolForwarding.EnclaveInvariant, delivered] at safe
+  have permitted : byteAllowed byte.domain finish.iface := safe.1
   rcases all_byte_recipient_checks byte.domain supported finish.iface permitted with absent | same
   · simp [recipient] at absent
   · exact congrArg fullLevel (Option.some.inj (same.symm.trans recipient))
 
 theorem assembled_component_response_black_bytes_keep_both_layers {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileShared_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : ⟨.network finish, bytes⟩ ∈ after)
     (ready : finish.datapathStage = .egressReady) (black : finish.iface ∈ TDN.Deployments.ProfileShared_DataPlane.blackIfaces) :
-    ∀ byte ∈ bytes, finish.frame.encapLayerIds = [2, byte.domain + 10] := by
+    ∀ byte ∈ bytes, finish.frame.body.protectionLayers = [2, byte.domain + 10] := by
   intro byte member
   have preserved := all_assembled_component_response_bytes_keep_domains run
     ⟨.network finish, bytes⟩ present byte member
   change Requirements.ByteDomainInvariant config domains byteLayout byteAllowed byte finish at preserved
   obtain ⟨supported, safe⟩ := preserved
-  simp only [DomainInvariant, ready] at safe
+  simp only [MultiProtocolForwarding.EnclaveInvariant, ready] at safe
   exact safe.1.trans (all_byte_black_checks byte.domain supported finish.iface black)
 
 end TDN.Deployments.ProfileShared_EnclaveIsolation
@@ -154,7 +154,7 @@ lemma every_retained_owner_has_response_case :
     ∀ iface ∈ ({} : IfaceData) :: TDN.Deployments.ProfileBaseline_DataPlane.ifaces,
       iface.owner ∈ TDN.Deployments.ProfileBaseline_DataPlane.responseGateways ∨ iface.owner ∈ uniformResponseOwners := by
   native_decide
-lemma every_active_component_can_generate (state : DataPlaneForwarding.ForwardingState)
+lemma every_active_component_can_generate (state : MultiProtocolForwarding.TunnelForwardingState)
     (active : state.datapathStage ≠ .dropped) :
     (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways
       uniformResponseOwners).generates state := by
@@ -196,12 +196,12 @@ lemma all_uniform_domain_responses : ∀ d ∈ domains, ∀ owner ∈ uniformRes
   · exact uniform_domain_responses2
 
 theorem all_assembled_component_response_bytes_keep_domains {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after) :
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after) :
     ByteFlows.Safe (fun byte => KernelResponses.ProvenanceInvariant
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways uniformResponseOwners)
       (Requirements.ByteDomainInvariant config domains byteLayout byteAllowed byte)) after :=
@@ -211,13 +211,13 @@ theorem all_assembled_component_response_bytes_keep_domains {Byte : Type}
     tagged_gateway_response_guards all_uniform_domain_responses run
 
 theorem assembled_component_response_delivery_keeps_full_labels {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : ⟨.network finish, bytes⟩ ∈ after)
     (delivered : finish.datapathStage = .delivered)
     (destinationDomain : Nat) (recipient : config.ifaceSecurityDomain finish.iface = some destinationDomain) :
@@ -227,29 +227,29 @@ theorem assembled_component_response_delivery_keeps_full_labels {Byte : Type}
     ⟨.network finish, bytes⟩ present byte member
   change Requirements.ByteDomainInvariant config domains byteLayout byteAllowed byte finish at preserved
   obtain ⟨supported, safe⟩ := preserved
-  simp only [DomainInvariant, delivered] at safe
-  have permitted : byteAllowed byte.domain finish.iface := by simpa [safe.2] using safe.1.2
+  simp only [MultiProtocolForwarding.EnclaveInvariant, delivered] at safe
+  have permitted : byteAllowed byte.domain finish.iface := safe.1
   rcases all_byte_recipient_checks byte.domain supported finish.iface permitted with absent | same
   · simp [recipient] at absent
   · exact congrArg fullLevel (Option.some.inj (same.symm.trans recipient))
 
 theorem assembled_component_response_black_bytes_keep_both_layers {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : ⟨.network finish, bytes⟩ ∈ after)
     (ready : finish.datapathStage = .egressReady) (black : finish.iface ∈ TDN.Deployments.ProfileBaseline_DataPlane.blackIfaces) :
-    ∀ byte ∈ bytes, finish.frame.encapLayerIds = [2, byte.domain + 10] := by
+    ∀ byte ∈ bytes, finish.frame.body.protectionLayers = [2, byte.domain + 10] := by
   intro byte member
   have preserved := all_assembled_component_response_bytes_keep_domains run
     ⟨.network finish, bytes⟩ present byte member
   change Requirements.ByteDomainInvariant config domains byteLayout byteAllowed byte finish at preserved
   obtain ⟨supported, safe⟩ := preserved
-  simp only [DomainInvariant, ready] at safe
+  simp only [MultiProtocolForwarding.EnclaveInvariant, ready] at safe
   exact safe.1.trans (all_byte_black_checks byte.domain supported finish.iface black)
 
 end TDN.Deployments.ProfileBaseline_EnclaveIsolation

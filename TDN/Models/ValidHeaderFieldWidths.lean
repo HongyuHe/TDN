@@ -1,4 +1,4 @@
-import TDN.Models.MultiProtocolHeaderCoherence
+import TDN.Models.MultiProtocolHeaderInvariants
 
 namespace TDN.PacketSource
 
@@ -17,9 +17,9 @@ lemma EncodedDatagram.valid_source_hop_bound {datagram : EncodedDatagram} {reque
     exact bound
   | ethernet actual => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
   | ipsec association contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
-  | macsec association contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
-  | macsecPdu association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
-  | carrier endpoint contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
+  | macsecEncrypted association contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
+  | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
+  | l2Tunnel endpoint contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
 
 lemma EncodedDatagram.valid_source_header_representable {datagram : EncodedDatagram} {request : Request}
     {packet : PacketPolicy.Packet} {mtu : Nat}
@@ -58,8 +58,8 @@ lemma EncodedDatagram.valid_source_header_representable {datagram : EncodedDatag
           exact field_byte_bound datagram.transportHeader 1
   | ethernet actual => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
   | ipsec association contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
-  | macsec association contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
-  | macsecPdu association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
-  | carrier endpoint contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
+  | macsecEncrypted association contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
+  | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
+  | l2Tunnel endpoint contents => simp [EncodedDatagram.HeaderFrom, shape, body] at headerFrom
 
 end TDN.PacketSource

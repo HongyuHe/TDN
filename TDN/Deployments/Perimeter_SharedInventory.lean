@@ -30,7 +30,7 @@ lemma assessed_ifaces_routed :
         DeriveDataPlaneFromDeviceRecords.RoutedIface records.inventory iface := by
   native_decide
 
-lemma peer_bindings_checked (base : Deployment) :
+lemma peer_bindings_checked (base : MscNetwork) :
     ∀ peer ∈ peers, peer.Bound (deployment base) := by
   letI : DecidableRel (deployment base).intendedPeer := fun source destination => by
     change Decidable (∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination)
@@ -45,7 +45,7 @@ lemma configured_policies_have_recorded_peers :
             policy.receiver = peer.destinationAddress := by
   native_decide
 
-lemma device_roles_checked (base : Deployment) :
+lemma device_roles_checked (base : MscNetwork) :
     ∀ device ∈ (deployment base).devices,
       (device.layer = some .outer → device.kind = .vpn) ∧
         (device.kind = .outerFirewall → device.layer = none) := by

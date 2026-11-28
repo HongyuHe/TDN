@@ -6,68 +6,68 @@ namespace TDN.Requirements.Msc
 open Compliance MultiProtocolForwarding LayeredFrame
 
 structure IpsecLayerBoundaryChecks {S A : Type} (binding : DeviceExecutionBinding S A)
-    (d : Deployment) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing) : Prop where
+    (net : MscNetwork) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing) : Prop where
   stackSteps : HeaderedLocalConditions binding.configuration stack
   mode : binding.configuration.headerProcessing = some processing
   bounds : HeaderBounds processing
   metadata : IpsecOutputMetadataChecks binding.configuration inner
-  redOrigins : ∀ domain, ∃ network, binding.origin domain = .red network
-  sourceEncapStacks : ∀ iface network, binding.sourceEntry iface = some network → stack iface = []
-  interfaceOwners : ∀ iface interface, interface ∈ d.interfaces → interface.id = binding.ifaceName iface →
-    d.IsLayer interface.device .inner → inner (binding.configuration.ip.owner iface)
+  redOrigins : ∀ domain, ∃ network, binding.origin domain = .protectedNetwork network
+  sourceEncapStacks : ∀ iface network, binding.ingressEnclave iface = some network → stack iface = []
+  interfaceOwners : ∀ iface interface, interface ∈ net.interfaces → interface.id = binding.ifaceName iface →
+    net.IsLayer interface.device .inner → inner (binding.configuration.ip.owner iface)
   internalInputs : ∀ first last, binding.configuration.physicalLink first last →
-    ∀ interface ∈ d.interfaces, interface.id = binding.ifaceName last → d.IsLayer interface.device .inner →
+    ∀ interface ∈ net.interfaces, interface.id = binding.ifaceName last → net.IsLayer interface.device .inner →
       interface.zone = .red → stack last = []
   internalOutputs : ∀ first last, binding.configuration.physicalLink first last →
-    ∀ interface ∈ d.interfaces, interface.id = binding.ifaceName first → d.IsLayer interface.device .inner →
+    ∀ interface ∈ net.interfaces, interface.id = binding.ifaceName first → net.IsLayer interface.device .inner →
       interface.zone = .red → stack first = []
   externalOutputs : ∀ iface next, binding.configuration.physicalLink iface next →
-    ∀ interface ∈ d.interfaces, interface.id = binding.ifaceName iface →
-    d.IsLayer interface.device .inner → interface.zone ≠ .red →
+    ∀ interface ∈ net.interfaces, interface.id = binding.ifaceName iface →
+    net.IsLayer interface.device .inner → interface.zone ≠ .red →
       binding.configuration.ip.interfaceName iface = "gray" ∧
       ForwardChainRequiresIPsec binding.configuration iface "red" "gray"
   policyOwners : ∀ first last, binding.configuration.ip.owner first = binding.configuration.ip.owner last →
     binding.configuration.ip.egressPolicies first = binding.configuration.ip.egressPolicies last ∧
     binding.configuration.ip.egressSAs first = binding.configuration.ip.egressSAs last
-  sealedOutputs : ∀ iface policy association route,
+  outboundSaTuples : ∀ iface policy association route,
     policy ∈ binding.configuration.ip.egressPolicies iface →
     association ∈ binding.configuration.ip.egressSAs iface →
     DataPlaneForwarding.saMatchesPolicy association policy →
     route ∈ binding.configuration.ip.routes → route.egress = iface →
     route.destPrefixLow ≤ association.receiver → association.receiver ≤ route.destPrefixHigh →
-    ∀ interface ∈ d.interfaces, interface.id = binding.ifaceName iface → d.IsLayer interface.device .inner →
-      ∃ tunnel ∈ d.tunnels, tunnel.layer = .inner ∧ tunnel.sender = interface.device ∧
-        tunnel.id = binding.ipsecTunnel (policy.seal association)
+    ∀ interface ∈ net.interfaces, interface.id = binding.ifaceName iface → net.IsLayer interface.device .inner →
+      ∃ tunnel ∈ net.tunnels, tunnel.layer = .inner ∧ tunnel.sender = interface.device ∧
+        tunnel.id = binding.ipsecTunnel (policy.saTuple association)
 
 def IPsecBoundaryStateSafe (config : TunnelForwardingModel) (stack : Nat → List Nat) (inner : Nat → Prop)
     (state : MultiProtocolForwarding.TunnelForwardingState) : Prop :=
   HeaderedStackInvariant config stack state ∧ IPsecForwardingMetadata config inner (fun _ _ => False) state
 
 lemma empty_numeric_stack_has_no_tunnel_ids {S A : Type} (binding : DeviceExecutionBinding S A)
-    (stack : Nat → List Nat) (body : Body) (wellformed : CarrierBodies binding.configuration stack body)
+    (stack : Nat → List Nat) (body : EncapStack) (wellformed : L2TunnelBodies binding.configuration stack body)
     (empty : body.protectionLayers = []) : binding.LayerIds body = [] := by
   induction body with
   | datagram header | ethernet header => rfl
-  | ipsec association contents ih | macsec association contents ih => simp [Body.protectionLayers] at empty
-  | macsecPdu association encryptFrames offset contents ih => exact False.elim wellformed
-  | carrier endpoint contents ih => exact ih wellformed.1 empty
+  | ipsec association contents ih | macsecEncrypted association contents ih => simp [EncapStack.protectionLayers] at empty
+  | macsecWithOptions association encryptFrames offset contents ih => exact False.elim wellformed
+  | l2Tunnel endpoint contents ih => exact ih wellformed.1 empty
 
 lemma ipsec_boundary_state_initialized {S A : Type} (binding : DeviceExecutionBinding S A)
-    (d : Deployment) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
-    (checks : IpsecLayerBoundaryChecks binding d stack inner processing)
-    (state : MultiProtocolForwarding.TunnelForwardingState) (initial : binding.SourceInitial d state) :
+    (net : MscNetwork) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
+    (checks : IpsecLayerBoundaryChecks binding net stack inner processing)
+    (state : MultiProtocolForwarding.TunnelForwardingState) (initial : binding.SourceInitial net state) :
     IPsecBoundaryStateSafe binding.configuration stack inner state := by
   obtain ⟨network, red⟩ := checks.redOrigins state.frame.originDomain
   have sourceShape := initial.2.2.2
   rw [red] at sourceShape
-  exact ⟨binding.source_initial_red_stack d stack checks.sourceEncapStacks state initial network red,
+  exact ⟨binding.source_initial_red_stack net stack checks.sourceEncapStacks state initial network red,
     fun _ => by simp [IPsecOutputStageMetadata, sourceShape.1]⟩
 
 lemma ipsec_boundary_state_preserved {S A : Type} (binding : DeviceExecutionBinding S A)
-    (d : Deployment) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
-    (checks : IpsecLayerBoundaryChecks binding d stack inner processing)
+    (net : MscNetwork) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
+    (checks : IpsecLayerBoundaryChecks binding net stack inner processing)
     {before after : MultiProtocolForwarding.TunnelForwardingState} {operation : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep binding.configuration before operation after)
+    (step : DeviceDatapath.Step binding.configuration before operation after)
     (safe : IPsecBoundaryStateSafe binding.configuration stack inner before) :
     IPsecBoundaryStateSafe binding.configuration stack inner after :=
   ⟨headered_step_preserves_stack checks.stackSteps processing checks.mode checks.bounds step safe.1,
@@ -75,18 +75,18 @@ lemma ipsec_boundary_state_preserved {S A : Type} (binding : DeviceExecutionBind
       checks.metadata processing checks.mode step safe.1.1 safe.2⟩
 
 lemma ipsec_operation_events_have_boundary_shape {S A : Type} (binding : DeviceExecutionBinding S A)
-    (d : Deployment) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
-    (checks : IpsecLayerBoundaryChecks binding d stack inner processing) (genuineControl : PayloadId → Prop)
+    (net : MscNetwork) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
+    (checks : IpsecLayerBoundaryChecks binding net stack inner processing) (genuineControl : PayloadId → Prop)
     {before after : MultiProtocolForwarding.TunnelForwardingState} {operation : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep binding.configuration before operation after)
+    (step : DeviceDatapath.Step binding.configuration before operation after)
     (safe : IPsecBoundaryStateSafe binding.configuration stack inner before) :
     ∀ event ∈ (binding.withProjection id (fun action => some action)).OperationEvents before operation after,
-      LayerOutboundEventShape d genuineControl .inner event := by
+      LayerOutboundEventShape net genuineControl .inner event := by
   by_cases transmitting : operation = .linkTransmit
   · subst operation
-    have safeAfter := ipsec_boundary_state_preserved binding d stack inner processing checks step safe
-    cases step with
-    | linkTransmit next ready linked =>
+    have safeAfter := ipsec_boundary_state_preserved binding net stack inner processing checks step safe
+    cases_datapath step
+    case linkTransmit next ready linked =>
       have names : ∀ body, (binding.withProjection (id : MultiProtocolForwarding.TunnelForwardingState → MultiProtocolForwarding.TunnelForwardingState)
           (fun action : MultiProtocolForwarding.TunnelForwardingAction => some action)).LayerIds body = binding.LayerIds body :=
         layer_ids_with_tunnel_names binding _ _
@@ -117,7 +117,7 @@ lemma ipsec_operation_events_have_boundary_shape {S A : Type} (binding : DeviceE
                 owner, routeMember, egress, low, high⟩ := encrypted
             obtain ⟨policies, associations⟩ := checks.policyOwners iface before.iface owner
             obtain ⟨tunnel, member, selectedLayer, sender, identity⟩ :=
-              checks.sealedOutputs before.iface policy association route (policies ▸ configured)
+              checks.outboundSaTuples before.iface policy association route (policies ▸ configured)
                 (associations ▸ installed) bound routeMember egress low high interface stored name component
             refine ⟨tunnel, member, selectedLayer, sender, ?_⟩
             simp only [names, framed, DeviceExecutionBinding.LayerIds, identity, List.mem_cons, true_or]
@@ -134,27 +134,27 @@ lemma ipsec_operation_events_have_boundary_shape {S A : Type} (binding : DeviceE
         have empty := empty_numeric_stack_has_no_tunnel_ids binding stack _ safeAfter.1.2.1 actual
         simp only [names, empty, List.not_mem_nil, not_false_eq_true]
       · trivial
-  · exact nontransmit_operation_events_have_boundary_shape _ d .inner genuineControl before after operation transmitting
+  · exact nontransmit_operation_events_have_boundary_shape _ net .inner genuineControl before after operation transmitting
 
 def ipsecLayerOutboundChecks {S A : Type} (model : ForwardingModel S A)
-    (d : Deployment) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
-    (covered : model.CoversDeployment d)
-    (checks : IpsecLayerBoundaryChecks model.deviceDataPlane d stack inner processing) : LayerOutboundLocalChecks d model .inner := by
+    (net : MscNetwork) (stack : Nat → List Nat) (inner : Nat → Prop) (processing : HeaderProcessing)
+    (covered : model.AlignWith net)
+    (checks : IpsecLayerBoundaryChecks model.deviceDataPlane net stack inner processing) : LayerOutboundLocalChecks net model .inner := by
   refine ⟨fun state => IPsecBoundaryStateSafe model.deviceDataPlane.configuration stack inner (model.deviceDataPlane.state state), ?_, ?_, ?_⟩
   · intro state initial
-    exact ipsec_boundary_state_initialized model.deviceDataPlane d stack inner processing checks _
-      (covered.2.2.2.1.2.2.2.1 state initial).1
+    exact ipsec_boundary_state_initialized model.deviceDataPlane net stack inner processing checks _
+      (covered.sources.2.2.2.1 state initial).1
   · intro before action after step safe
-    have faithful := covered.2.1 before action after step
+    have faithful := covered.faithful before action after step
     cases selected : model.deviceDataPlane.action action with
     | none => rw [selected] at faithful; rw [← faithful.1]; exact safe
     | some operation =>
       rw [selected] at faithful
-      exact ipsec_boundary_state_preserved model.deviceDataPlane d stack inner processing checks faithful.1.1 safe
+      exact ipsec_boundary_state_preserved model.deviceDataPlane net stack inner processing checks (faithful.1.1) safe
   · intro before action after step safe event member
     by_cases network : event.NetworkOperation = true
     · have recorded := List.mem_filter.mpr ⟨member, network⟩
-      have faithful := covered.2.1 before action after step
+      have faithful := covered.faithful before action after step
       cases selected : model.deviceDataPlane.action action with
       | none => rw [selected] at faithful; rw [faithful.2] at recorded; simp at recorded
       | some operation =>
@@ -162,8 +162,8 @@ def ipsecLayerOutboundChecks {S A : Type} (model : ForwardingModel S A)
         rw [faithful.2, DeviceExecutionBinding.RequiredEvents] at recorded
         rcases List.mem_append.mp recorded with source | operationEvent
         · exact source_events_have_boundary_shape _ _ _ _ _ event source
-        · have localEvents := ipsec_operation_events_have_boundary_shape model.deviceDataPlane d stack inner processing checks
-            model.GenuineControl faithful.1.1 safe
+        · have localEvents := ipsec_operation_events_have_boundary_shape model.deviceDataPlane net stack inner processing checks
+            model.GenuineControl (faithful.1.1) safe
           have projected : (model.deviceDataPlane.withProjection id (fun action => some action)).OperationEvents
               (model.deviceDataPlane.state before) operation (model.deviceDataPlane.state after) =
               model.deviceDataPlane.OperationEvents before operation after := by
@@ -175,6 +175,6 @@ def ipsecLayerOutboundChecks {S A : Type} (model : ForwardingModel S A)
             simp only [DeviceExecutionBinding.OperationEvents, DeviceExecutionBinding.withProjection, id_eq, names]
           rw [projected] at localEvents
           exact localEvents event operationEvent
-    · exact non_network_event_has_boundary_shape d .inner model.GenuineControl event (by cases value : event.NetworkOperation <;> simp_all)
+    · exact non_network_event_has_boundary_shape net .inner model.GenuineControl event (by cases value : event.NetworkOperation <;> simp_all)
 
 end TDN.Requirements.Msc

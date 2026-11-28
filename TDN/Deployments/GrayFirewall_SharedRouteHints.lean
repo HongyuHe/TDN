@@ -7,20 +7,20 @@ open LookupHints DataPlaneForwarding OuterToGray_DeviceModel
 set_option maxRecDepth 100000
 
 load_network_records routeTree : LookupTree FibRoute from "../../data/evidence/lookup-hints/GrayFirewallSharedRoutes.json" ["routes"]
-load_network_records routeHints : List FibRouteLookupHint from "../../data/evidence/lookup-hints/GrayFirewallSharedRoutes.json" ["hints"]
+load_network_records routeHints : List FibRouteLookup from "../../data/evidence/lookup-hints/GrayFirewallSharedRoutes.json" ["hints"]
 
 lemma route_tree_matches_capture : routeTree.values = records.routes := by native_decide
 
 lemma route_hints_checked :
     ∀ hint ∈ routeHints, hint.check routeTree = true := by native_decide
 
-def routeHintFor (address : Nat) : Option FibRouteLookupHint :=
+def routeHintFor (address : Nat) : Option FibRouteLookup :=
   routeHints.find? (fun hint => hint.destination == address)
 
 def selectedRoutes (address : Nat) : List FibRoute :=
   ((routeHintFor address).map (fun hint => hint.retained.values)).getD []
 
-lemma selected_routes_exact (address : Nat) (hint : FibRouteLookupHint)
+lemma selected_routes_exact (address : Nat) (hint : FibRouteLookup)
     (found : routeHintFor address = some hint) (route : FibRoute) (packet : PacketPolicy.Packet)
     (destination : packet.destination = address) :
     SelectedFibRoute records.routes route packet ↔ route ∈ hint.retained.values := by
@@ -42,7 +42,7 @@ instance (interface : String) (address : Nat) :
   infer_instance
 
 lemma reachable_source_from_selected_iff (interface : String) (address : Nat)
-    (hint : FibRouteLookupHint) (found : routeHintFor address = some hint) :
+    (hint : FibRouteLookup) (found : routeHintFor address = some hint) :
     reachableSourceFromSelected interface address ↔ records.reachableSource interface address := by
   unfold reachableSourceFromSelected Records.reachableSource
   simp only [selectedRoutes, found, Option.map_some, Option.getD_some]

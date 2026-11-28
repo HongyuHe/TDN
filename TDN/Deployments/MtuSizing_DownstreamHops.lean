@@ -16,25 +16,25 @@ def SizingMove.after (move : SizingMove) (records : Records) (before : MultiProt
     MultiProtocolForwarding.TunnelForwardingState :=
   match move.operation with
   | .receive => { before with
-      initialEntry := false, datapathStage := .ingress,
-      enteredIface := before.iface, authenticated := [], tracking := "new" }
+      isInitialEntry := false, datapathStage := .ingress,
+      ingressIface := before.iface, authenticatedInboundPolicies := [], conntrackState := "new" }
   | .route => if before.datapathStage = .encapsulated then
       { before with
-      initialEntry := false, iface := move.route.egress, datapathStage := .egressReady }
+      isInitialEntry := false, iface := move.route.egress, datapathStage := .egressReady }
     else { before with
-      initialEntry := false, iface := move.route.egress, datapathStage := .routed,
+      isInitialEntry := false, iface := move.route.egress, datapathStage := .routed,
       frame := records.configuration.forwardedFrame before.frame }
   | .forwardFilter => { before with
-      initialEntry := false, datapathStage := .filtered }
+      isInitialEntry := false, datapathStage := .filtered }
   | .encryptIPsec => { before with
-      initialEntry := false, datapathStage := .encapsulated,
-      frame := records.configuration.ipsecFrame before.iface before.frame (move.policy.seal move.association) }
+      isInitialEntry := false, datapathStage := .encapsulated,
+      frame := records.configuration.ipsecFrame before.iface before.frame (move.policy.saTuple move.association) }
   | .forwardWithoutEncap => { before with
-      initialEntry := false, datapathStage := .egressReady }
+      isInitialEntry := false, datapathStage := .egressReady }
   | .linkTransmit => { before with
-      initialEntry := false, iface := move.next, datapathStage := .received, authenticated := [] }
+      isInitialEntry := false, iface := move.next, datapathStage := .received, authenticatedInboundPolicies := [] }
   | .bridge => { before with
-      initialEntry := false, iface := move.next, datapathStage := .egressReady }
+      isInitialEntry := false, iface := move.next, datapathStage := .egressReady }
   | _ => before
 
 
@@ -47,8 +47,8 @@ def SizingMove.Check (move : SizingMove) (records : Records) (installations : Li
       (before.datapathStage = .encapsulated ∨ before.datapathStage = .ingress ∧ 1 < move.header.hopLimit)
   | .forwardFilter => before.datapathStage = .routed ∧ records.configuration.visibleHeader before.frame = some move.header ∧
       PacketPolicy.AclAllows (records.configuration.ip.forwardRules before.iface)
-        (records.configuration.ip.forwardFallback before.iface)
-        (policyHeader { records.configuration with networkBytes := fun body _ => IpsecFrameEncoding.networkLength body }
+        (records.configuration.ip.forwardDefaultPolicy before.iface)
+        (policyHeader { records.configuration with l3PacketBytes := fun body _ => IpsecFrameEncoding.networkLength body }
           before move.header)
   | .encryptIPsec => before.datapathStage = .filtered ∧ records.configuration.visibleHeader before.frame = some move.header ∧
       move.policy ∈ DataPlaneForwarding.lookupSpdPolicies (records.configuration.ip.egressPolicies before.iface) move.header ∧
@@ -87,47 +87,6 @@ instance (move : SizingMove) (records : Records) (policies : List (Nat × LinkAd
   infer_instance
 
 
-theorem SizingMove.step {Key : Type} (move : SizingMove) (records : Records)
-    (installations : List PublicSaRecord) (policies : List (Nat × LinkAdmission.IfacePolicy))
-    (codec : IpsecFrameEncoding.Codec Key) (before : MultiProtocolForwarding.TunnelForwardingState)
-    (checked : move.Check records installations before) :
-    MultiProtocolForwarding.TunnelForwardingStep (completeConfiguration records installations policies codec)
-      before move.operation (move.after records before) := by
-  cases operation : move.operation <;> simp only [SizingMove.Check, operation] at checked
-  all_goals simp only [SizingMove.after, operation]
-  case receive => exact .receive (c := completeConfiguration records installations policies codec) checked.1 checked.2 "new"
-  case route =>
-    rcases checked with ⟨visible, selected, entry, datapathStage | ⟨datapathStage, hops⟩⟩
-    · simpa only [datapathStage, ite_true] using
-        (MultiProtocolForwarding.TunnelForwardingStep.routeOuterPacket (c := completeConfiguration records installations policies codec)
-          move.route datapathStage visible selected entry)
-    · simpa [datapathStage, TunnelForwardingModel.forwardedFrame, completeConfiguration, directionalConfiguration] using
-        (MultiProtocolForwarding.TunnelForwardingStep.route (c := completeConfiguration records installations policies codec)
-          move.route datapathStage visible selected entry)
-  case forwardFilter => exact .forwardFilter checked.1 checked.2.1 checked.2.2
-  case encryptIPsec =>
-    exact .encryptIPsec move.policy move.association checked.1 checked.2.1
-      checked.2.2.1 checked.2.2.2.1 checked.2.2.2.2
-  case forwardWithoutEncap => exact .forwardWithoutEncap checked.1 checked.2.1 checked.2.2
-  case linkTransmit => exact .linkTransmit move.next checked.1 checked.2
-  case bridge => exact .bridge move.next checked.1 checked.2
-
-
-theorem SizingMove.header_admitted {Key : Type} (move : SizingMove) (records : Records)
-    (installations : List PublicSaRecord) (policies : List (Nat × LinkAdmission.IfacePolicy))
-    (codec : IpsecFrameEncoding.Codec Key) (before : MultiProtocolForwarding.TunnelForwardingState)
-    (checked : move.Check records installations before) :
-    (completeConfiguration records installations policies codec).HeaderStepAdmitted before move.operation := by
-  intro operation datapathStage header visible mode
-  have check := checked
-  simp only [SizingMove.Check, operation] at check
-  have same : header = move.header := Option.some.inj (visible.symm.trans check.1)
-  rcases check.2.2.2 with encapsulated | ingress
-  · rw [datapathStage] at encapsulated
-    cases encapsulated
-  · simpa only [same] using ingress.2
-
-
 theorem sizing_open_iface_admits {Key : Type} (records : Records)
     (installations : List PublicSaRecord) (policies : List (Nat × LinkAdmission.IfacePolicy))
     (codec : IpsecFrameEncoding.Codec Key) (iface : Nat) (frame : TunnelFrame) (outbound : Bool)
@@ -136,13 +95,57 @@ theorem sizing_open_iface_admits {Key : Type} (records : Records)
     (path : (completeConfiguration records installations policies codec).LinkPath iface) :
     (completeConfiguration records installations policies codec).LinkAdmitted iface outbound frame := by
   rcases checked with unlinked | openPolicy
-  · rcases path with ⟨mac, impossible, _⟩ | ⟨next, forward | backward⟩ | ⟨carrier, impossible, _⟩
+  · rcases path with ⟨mac, impossible, _⟩ | ⟨next, forward | backward⟩ | ⟨l2Tunnel, impossible, _⟩
     · cases impossible
     · exact False.elim ((unlinked (iface,next) forward).1 rfl)
     · exact False.elim ((unlinked (next,iface) backward).2 rfl)
     · cases impossible
   · refine ⟨IpsecFrameEncoding.linkEncoding codec frame, rfl, description, openLinkPolicy, openPolicy, ?_⟩
     cases outbound <;> rfl
+
+
+theorem SizingMove.step {Key : Type} (move : SizingMove) (records : Records)
+    (installations : List PublicSaRecord) (policies : List (Nat × LinkAdmission.IfacePolicy))
+    (codec : IpsecFrameEncoding.Codec Key) (before : MultiProtocolForwarding.TunnelForwardingState)
+    (checked : move.Check records installations before)
+    (linkChecked : move.LinkCheck records policies before)
+    (description : (IpsecFrameEncoding.linkEncoding codec before.frame).Describes before.frame) :
+    DeviceDatapath.Step (completeConfiguration records installations policies codec)
+      before move.operation (move.after records before) := by
+  cases operation : move.operation <;> simp only [SizingMove.Check, operation] at checked
+  all_goals simp only [SizingMove.after, operation]
+  case receive => exact .receive (DeviceDatapath.mem_receive checked.1 checked.2 "new" (List.Mem.head _))
+  case route =>
+    rcases checked with ⟨visible, selected, entry, stage | ⟨stage, hops⟩⟩
+    · simpa only [stage, ite_true] using
+        (DeviceDatapath.Step.routing (IpRouting.mem_outer (c := completeConfiguration records installations policies codec)
+          move.route stage visible ⟨selected, entry⟩))
+    · simpa [stage, TunnelForwardingModel.forwardedFrame, completeConfiguration, directionalConfiguration] using
+        (DeviceDatapath.Step.routing (IpRouting.mem_transit (c := completeConfiguration records installations policies codec)
+          move.route stage visible ⟨selected, entry⟩ hops))
+  case forwardFilter => exact .filter (NetfilterAcl.mem_forward checked.1 checked.2.1 checked.2.2)
+  case encryptIPsec =>
+    exact .ipsec (IpsecXfrm.mem_encrypt move.policy move.association checked.1 checked.2.1
+      ⟨checked.2.2.1, checked.2.2.2.1, checked.2.2.2.2⟩)
+  case forwardWithoutEncap => exact .ipsec (IpsecXfrm.mem_bypass checked.1 checked.2.1 checked.2.2)
+  case linkTransmit =>
+    apply DeviceDatapath.Step.link
+    apply L2Bridge.mem_transmit move.next checked.1 checked.2
+    obtain ⟨first, last⟩ := linkChecked (Or.inl operation)
+    simp only [SizingMove.after, operation] at last
+    apply decide_eq_true
+    refine ⟨sizing_open_iface_admits records installations policies codec _ _ true first description, ?_, fun _ => rfl⟩
+    exact sizing_open_iface_admits records installations policies codec _ _ false last description
+  case bridge =>
+    apply DeviceDatapath.Step.bridge
+    apply L2Bridge.mem_bridge move.next checked.1 checked.2
+    obtain ⟨first, last⟩ := linkChecked (Or.inr operation)
+    simp only [SizingMove.after, operation] at last
+    refine ⟨?_, ?_⟩
+    · exact sizing_open_iface_admits records installations policies codec before.iface before.frame false first description
+        (Or.inr (Or.inl ⟨move.next, Or.inl checked.2⟩))
+    · exact sizing_open_iface_admits records installations policies codec move.next before.frame true last description
+        (Or.inr (Or.inl ⟨before.iface, Or.inr checked.2⟩))
 
 
 theorem SizingMove.accepted {Key : Type} (move : SizingMove) (records : Records)
@@ -154,41 +157,8 @@ theorem SizingMove.accepted {Key : Type} (move : SizingMove) (records : Records)
     (description : (IpsecFrameEncoding.linkEncoding codec before.frame).Describes before.frame) :
     (prototype records installations entries roles policies epoch codec material).AcceptedStep
       before move.operation (move.after records before) := by
-  refine ⟨move.step records installations policies codec before checked, ?_, ?_, ?_,
-    move.header_admitted records installations policies codec before checked, ?_⟩
-  · intro impossible
-    simp only [SizingMove.Check, impossible] at checked
-  · intro impossible
-    simp only [SizingMove.Check, impossible] at checked
-  · refine ⟨?_, ?_, ?_, ?_⟩
-    · intro wire
-      obtain ⟨first, last⟩ := linkChecked (Or.inl wire)
-      have sameFrame : (move.after records before).frame = before.frame := by simp [SizingMove.after, wire]
-      refine ⟨sizing_open_iface_admits records installations policies codec before.iface before.frame true first description,
-        ?_, ?_⟩
-      · rw [sameFrame]
-        exact sizing_open_iface_admits records installations policies codec _ before.frame false last description
-      · intro _
-        change some (IpsecFrameEncoding.linkEncoding codec before.frame) =
-          some (IpsecFrameEncoding.linkEncoding codec (move.after records before).frame)
-        rw [sameFrame]
-    · rintro (impossible | impossible) <;>
-        simp only [SizingMove.Check, impossible] at checked
-    · intro bridge
-      obtain ⟨first, last⟩ := linkChecked (Or.inr bridge)
-      have linked := checked
-      simp only [SizingMove.Check, bridge] at linked
-      have sameFrame : (move.after records before).frame = before.frame := by simp [SizingMove.after, bridge]
-      refine ⟨?_, ?_⟩
-      · exact sizing_open_iface_admits records installations policies codec before.iface before.frame false first description
-          (Or.inr (Or.inl ⟨move.next, Or.inl (by exact linked.2)⟩))
-      · rw [sameFrame]
-        exact sizing_open_iface_admits records installations policies codec _ before.frame true last description
-          (Or.inr (Or.inl ⟨before.iface, Or.inr (by change (before.iface, (move.after records before).iface) ∈ records.bridges; simpa only [SizingMove.after, bridge] using linked.2)⟩))
-    · intro impossible
-      simp only [SizingMove.Check, impossible] at checked
-  · intro impossible
-    simp only [SizingMove.Check, impossible] at checked
+  refine ⟨move.step records installations policies codec before checked linkChecked description, ?_, ?_, ?_⟩
+  all_goals intro impossible; simp only [SizingMove.Check, impossible] at checked
 
 
 def sizingFinish (records : Records) (before : MultiProtocolForwarding.TunnelForwardingState) : List SizingMove → MultiProtocolForwarding.TunnelForwardingState
@@ -219,10 +189,10 @@ theorem sizing_continuation_reaches {Key : Type} (records : Records)
     (policies : List (Nat × LinkAdmission.IfacePolicy)) (epoch : String)
     (codec : IpsecFrameEncoding.Codec Key) (material : String → IpsecKeyMaterial)
     (networks : List RedNetworkIdentity) (attachments : List RedNetworkAttachment)
-    (services : List ServiceRegistration) (base : Deployment)
+    (services : List ServiceRegistration) (base : MscNetwork)
     (covered : (StandardDataPlaneBridge.model
       (prototype records installations entries roles policies epoch codec material) records.inventory.ifaces
-      (completeDeployment records installations policies codec networks attachments services base) {}).CoversDeployment
+      (completeDeployment records installations policies codec networks attachments services base) {}).AlignWith
       (completeDeployment records installations policies codec networks attachments services base))
     (sizeChecked : SizeRecordChecks records installations roles) (mtuChecked : RoleMtuChecks roles)
     (moves : List SizingMove) (start first : StandardDataPlaneBridge.State records.inventory.ifaces)
@@ -232,15 +202,15 @@ theorem sizing_continuation_reaches {Key : Type} (records : Records)
       (completeDeployment records installations policies codec networks attachments services base) {}).initial start)
     (run : (StandardDataPlaneBridge.model
       (prototype records installations entries roles policies epoch codec material) records.inventory.ifaces
-      (completeDeployment records installations policies codec networks attachments services base) {}).system.MTr start actions first)
+      (completeDeployment records installations policies codec networks attachments services base) {}).lts.MTr start actions first)
     (checked : sizingContinuationChecked records installations policies first.deviceState moves) :
     ∃ steps last, (StandardDataPlaneBridge.model
       (prototype records installations entries roles policies epoch codec material) records.inventory.ifaces
-      (completeDeployment records installations policies codec networks attachments services base) {}).system.MTr start steps last ∧
+      (completeDeployment records installations policies codec networks attachments services base) {}).lts.MTr start steps last ∧
       last.deviceState = sizingFinish records first.deviceState moves ∧ last.deviceState.frame.payload = first.deviceState.frame.payload := by
   let binding := prototype records installations entries roles policies epoch codec material
-  let d := completeDeployment records installations policies codec networks attachments services base
-  let model := StandardDataPlaneBridge.model binding records.inventory.ifaces d {}
+  let net := completeDeployment records installations policies codec networks attachments services base
+  let model := StandardDataPlaneBridge.model binding records.inventory.ifaces net {}
   have budgets := size_checks_from_captured_records records installations roles policies codec sizeChecked
   have emissions : PacketSource.EmissionConditions binding.sourceProcessing :=
     PacketSource.source_processing_emission_conditions (sourceMtu roles) (source_mtu_minimum roles mtuChecked)
@@ -248,22 +218,22 @@ theorem sizing_continuation_reaches {Key : Type} (records : Records)
   | nil => exact ⟨actions, first, run, rfl, rfl⟩
   | cons move rest ih =>
     obtain ⟨stepChecked, linkChecked, tailChecked⟩ := checked
-    have description := StandardDataPlaneBridge.standard_reachable_link_frame_describes binding records.inventory.ifaces d {}
+    have description := StandardDataPlaneBridge.standard_reachable_link_frame_describes binding records.inventory.ifaces net {}
       codec (requiredSizing roles) (sourceMtu roles) plaintextLimit authenticationLimit budgets.1 emissions
       ⟨fun _ => 64, fun _ => 64⟩ rfl
       (by intro iface; exact ⟨by change 64 ≤ 255; native_decide, by change 64 ≤ 255; native_decide⟩) initialized run
     have accepted := move.accepted records installations entries roles policies epoch codec material
       first.deviceState stepChecked linkChecked description
-    obtain ⟨action, after, tr, operation, same⟩ := covered.2.2.1 first move.operation (move.after records first.deviceState) accepted
+    obtain ⟨action, after, tr, operation, same⟩ := covered.deviceSteps first move.operation (move.after records first.deviceState) accepted
     change after.deviceState = move.after records first.deviceState at same
     obtain ⟨steps, last, reached, final, payload⟩ := ih after (actions ++ [action])
-      ((Cslib.LTS.MTr.append_iff model.system).mpr ⟨first, run, Cslib.LTS.MTr.stepL tr Cslib.LTS.MTr.refl⟩)
+      ((Cslib.LTS.MTr.append_iff model.lts).mpr ⟨first, run, Cslib.LTS.MTr.stepL tr Cslib.LTS.MTr.refl⟩)
       (by simpa only [same] using tailChecked)
     refine ⟨steps, last, reached, ?_, ?_⟩
     · simpa only [sizingFinish, same] using final
     · rw [same] at payload
       exact payload.trans (MultiProtocolForwarding.step_preserves_payload
-        (move.step records installations policies codec first.deviceState stepChecked)).1
+        accepted.1).1
 
 
 theorem sizing_continuation_transmits {Key : Type} (records : Records)
@@ -271,10 +241,10 @@ theorem sizing_continuation_transmits {Key : Type} (records : Records)
     (policies : List (Nat × LinkAdmission.IfacePolicy)) (epoch : String)
     (codec : IpsecFrameEncoding.Codec Key) (material : String → IpsecKeyMaterial)
     (networks : List RedNetworkIdentity) (attachments : List RedNetworkAttachment)
-    (services : List ServiceRegistration) (base : Deployment)
+    (services : List ServiceRegistration) (base : MscNetwork)
     (covered : (StandardDataPlaneBridge.model
       (prototype records installations entries roles policies epoch codec material) records.inventory.ifaces
-      (completeDeployment records installations policies codec networks attachments services base) {}).CoversDeployment
+      (completeDeployment records installations policies codec networks attachments services base) {}).AlignWith
       (completeDeployment records installations policies codec networks attachments services base))
     (sizeChecked : SizeRecordChecks records installations roles) (mtuChecked : RoleMtuChecks roles)
     (moves : List SizingMove) (transmission : SizingMove)
@@ -285,7 +255,7 @@ theorem sizing_continuation_transmits {Key : Type} (records : Records)
       (completeDeployment records installations policies codec networks attachments services base) {}).initial start)
     (run : (StandardDataPlaneBridge.model
       (prototype records installations entries roles policies epoch codec material) records.inventory.ifaces
-      (completeDeployment records installations policies codec networks attachments services base) {}).system.MTr start actions first)
+      (completeDeployment records installations policies codec networks attachments services base) {}).lts.MTr start actions first)
     (checked : sizingContinuationChecked records installations policies first.deviceState moves)
     (transmissionChecked : transmission.Check records installations (sizingFinish records first.deviceState moves))
     (linkChecked : transmission.LinkCheck records policies (sizingFinish records first.deviceState moves))
@@ -297,28 +267,28 @@ theorem sizing_continuation_transmits {Key : Type} (records : Records)
     (nonempty : first.deviceState.frame.payload ≠ 0) :
     ∃ steps before action after,
       (StandardDataPlaneBridge.model (prototype records installations entries roles policies epoch codec material)
-        records.inventory.ifaces (completeDeployment records installations policies codec networks attachments services base) {}).system.MTr start steps before ∧
+        records.inventory.ifaces (completeDeployment records installations policies codec networks attachments services base) {}).lts.MTr start steps before ∧
       (StandardDataPlaneBridge.model (prototype records installations entries roles policies epoch codec material)
-        records.inventory.ifaces (completeDeployment records installations policies codec networks attachments services base) {}).system.Tr before action after ∧
+        records.inventory.ifaces (completeDeployment records installations policies codec networks attachments services base) {}).lts.Tr before action after ∧
       action.operation = .linkTransmit ∧ before.deviceState.frame.payload ≠ 0 ∧
       ∃ setting ∈ settings roles, setting.interface = before.deviceState.iface ∧
         setting.role = .grayFirewallOrEncryptionExternal ∧ records.ifaceName setting.interface = endpoint := by
   let binding := prototype records installations entries roles policies epoch codec material
-  let d := completeDeployment records installations policies codec networks attachments services base
-  let model := StandardDataPlaneBridge.model binding records.inventory.ifaces d {}
+  let net := completeDeployment records installations policies codec networks attachments services base
+  let model := StandardDataPlaneBridge.model binding records.inventory.ifaces net {}
   obtain ⟨steps, before, reached, same, payload⟩ := sizing_continuation_reaches records installations entries roles
     policies epoch codec material networks attachments services base covered sizeChecked mtuChecked moves
     start first actions initialized run checked
   have budgets := size_checks_from_captured_records records installations roles policies codec sizeChecked
   have emissions : PacketSource.EmissionConditions binding.sourceProcessing :=
     PacketSource.source_processing_emission_conditions (sourceMtu roles) (source_mtu_minimum roles mtuChecked)
-  have description := StandardDataPlaneBridge.standard_reachable_link_frame_describes binding records.inventory.ifaces d {}
+  have description := StandardDataPlaneBridge.standard_reachable_link_frame_describes binding records.inventory.ifaces net {}
     codec (requiredSizing roles) (sourceMtu roles) plaintextLimit authenticationLimit budgets.1 emissions
     ⟨fun _ => 64, fun _ => 64⟩ rfl
     (by intro iface; exact ⟨by change 64 ≤ 255; native_decide, by change 64 ≤ 255; native_decide⟩) initialized reached
   have accepted := transmission.accepted records installations entries roles policies epoch codec material before.deviceState
     (by rw [same]; exact transmissionChecked) (by rw [same]; exact linkChecked) description
-  obtain ⟨action, after, tr, operation, _⟩ := covered.2.2.1 before transmission.operation
+  obtain ⟨action, after, tr, operation, _⟩ := covered.deviceSteps before transmission.operation
     (transmission.after records before.deviceState) accepted
   refine ⟨steps, before, action, after, reached, tr, ?_, ?_, ?_⟩
   · exact (Option.some.inj operation).trans wire

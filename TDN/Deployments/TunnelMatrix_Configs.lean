@@ -15,11 +15,11 @@ load_network_records links : List (Nat × Nat) from "../../data/evidence/spec002
 
 load_network_records bridges : List (Nat × Nat) from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.bridges"]
 
-load_network_records macIfaces : List MACIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.macIfaces"]
+load_network_records macsecPorts : List MacsecSecY from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.macIfaces"]
 
-load_network_records carriers : List CarrierIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.carriers"]
+load_network_records l2Tunnels : List L2TunnelIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.carriers"]
 
-def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers
+def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels
 def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces
 load_network_records redSources : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.redSources"]
 
@@ -27,18 +27,18 @@ load_network_records grayIfaces : List Nat from "../../data/evidence/spec002-car
 
 load_network_records blackIfaces : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecIpsecIntegrated.blackIfaces"]
 
-lemma mac_configuration_checked : ∀ iface ∈ macIfaces,
+lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,
     iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧
     iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧
     ∃ association, iface.transmitAssociation = some association := by
-  simp [macIfaces]
+  simp [macsecPorts]
 
-lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by
-  unfold macIfaces; native_decide
+lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by
+  unfold macsecPorts; native_decide
 
-theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
-    (member : iface ∈ macIfaces) :
+theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)
+    (member : iface ∈ macsecPorts) :
     ∃ association, ∀ body, fullMACsecTransmit iface association body := by
   obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member
   refine ⟨association, fun body => ⟨installed, ?_⟩⟩
@@ -46,7 +46,7 @@ theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
     association.keyGeneration body
 
 theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish) :
+    (run : (DeviceDatapath.lts config).MTr start actions finish) :
     finish.frame.payload = start.frame.payload ∧ finish.frame.originDomain = start.frame.originDomain :=
   all_traces_preserve_payload config run
 end TDN.Deployments.PairingIpsecIpsecIntegrated
@@ -64,11 +64,11 @@ load_network_records links : List (Nat × Nat) from "../../data/evidence/spec002
 
 load_network_records bridges : List (Nat × Nat) from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.bridges"]
 
-load_network_records macIfaces : List MACIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.macIfaces"]
+load_network_records macsecPorts : List MacsecSecY from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.macIfaces"]
 
-load_network_records carriers : List CarrierIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.carriers"]
+load_network_records l2Tunnels : List L2TunnelIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.carriers"]
 
-def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers
+def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels
 def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces
 load_network_records redSources : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.redSources"]
 
@@ -76,18 +76,18 @@ load_network_records grayIfaces : List Nat from "../../data/evidence/spec002-car
 
 load_network_records blackIfaces : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingIpsecMacsecIntegrated.blackIfaces"]
 
-lemma mac_configuration_checked : ∀ iface ∈ macIfaces,
+lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,
     iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧
     iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧
     ∃ association, iface.transmitAssociation = some association := by
-  simp [macIfaces]
+  simp [macsecPorts]
 
-lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by
-  unfold macIfaces; native_decide
+lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by
+  unfold macsecPorts; native_decide
 
-theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
-    (member : iface ∈ macIfaces) :
+theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)
+    (member : iface ∈ macsecPorts) :
     ∃ association, ∀ body, fullMACsecTransmit iface association body := by
   obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member
   refine ⟨association, fun body => ⟨installed, ?_⟩⟩
@@ -95,7 +95,7 @@ theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
     association.keyGeneration body
 
 theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish) :
+    (run : (DeviceDatapath.lts config).MTr start actions finish) :
     finish.frame.payload = start.frame.payload ∧ finish.frame.originDomain = start.frame.originDomain :=
   all_traces_preserve_payload config run
 end TDN.Deployments.PairingIpsecMacsecIntegrated
@@ -113,11 +113,11 @@ load_network_records links : List (Nat × Nat) from "../../data/evidence/spec002
 
 load_network_records bridges : List (Nat × Nat) from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.bridges"]
 
-load_network_records macIfaces : List MACIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.macIfaces"]
+load_network_records macsecPorts : List MacsecSecY from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.macIfaces"]
 
-load_network_records carriers : List CarrierIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.carriers"]
+load_network_records l2Tunnels : List L2TunnelIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.carriers"]
 
-def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers
+def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels
 def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces
 load_network_records redSources : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.redSources"]
 
@@ -125,18 +125,18 @@ load_network_records grayIfaces : List Nat from "../../data/evidence/spec002-car
 
 load_network_records blackIfaces : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecIntegrated.blackIfaces"]
 
-lemma mac_configuration_checked : ∀ iface ∈ macIfaces,
+lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,
     iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧
     iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧
     ∃ association, iface.transmitAssociation = some association := by
-  simp [macIfaces]
+  simp [macsecPorts]
 
-lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by
-  unfold macIfaces; native_decide
+lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by
+  unfold macsecPorts; native_decide
 
-theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
-    (member : iface ∈ macIfaces) :
+theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)
+    (member : iface ∈ macsecPorts) :
     ∃ association, ∀ body, fullMACsecTransmit iface association body := by
   obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member
   refine ⟨association, fun body => ⟨installed, ?_⟩⟩
@@ -144,7 +144,7 @@ theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
     association.keyGeneration body
 
 theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish) :
+    (run : (DeviceDatapath.lts config).MTr start actions finish) :
     finish.frame.payload = start.frame.payload ∧ finish.frame.originDomain = start.frame.originDomain :=
   all_traces_preserve_payload config run
 end TDN.Deployments.PairingMacsecIpsecIntegrated
@@ -162,11 +162,11 @@ load_network_records links : List (Nat × Nat) from "../../data/evidence/spec002
 
 load_network_records bridges : List (Nat × Nat) from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.bridges"]
 
-load_network_records macIfaces : List MACIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.macIfaces"]
+load_network_records macsecPorts : List MacsecSecY from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.macIfaces"]
 
-load_network_records carriers : List CarrierIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.carriers"]
+load_network_records l2Tunnels : List L2TunnelIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.carriers"]
 
-def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers
+def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels
 def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces
 load_network_records redSources : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.redSources"]
 
@@ -174,18 +174,18 @@ load_network_records grayIfaces : List Nat from "../../data/evidence/spec002-car
 
 load_network_records blackIfaces : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecIpsecStandalone.blackIfaces"]
 
-lemma mac_configuration_checked : ∀ iface ∈ macIfaces,
+lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,
     iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧
     iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧
     ∃ association, iface.transmitAssociation = some association := by
-  simp [macIfaces]
+  simp [macsecPorts]
 
-lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by
-  unfold macIfaces; native_decide
+lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by
+  unfold macsecPorts; native_decide
 
-theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
-    (member : iface ∈ macIfaces) :
+theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)
+    (member : iface ∈ macsecPorts) :
     ∃ association, ∀ body, fullMACsecTransmit iface association body := by
   obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member
   refine ⟨association, fun body => ⟨installed, ?_⟩⟩
@@ -193,7 +193,7 @@ theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
     association.keyGeneration body
 
 theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish) :
+    (run : (DeviceDatapath.lts config).MTr start actions finish) :
     finish.frame.payload = start.frame.payload ∧ finish.frame.originDomain = start.frame.originDomain :=
   all_traces_preserve_payload config run
 end TDN.Deployments.PairingMacsecIpsecStandalone
@@ -211,11 +211,11 @@ load_network_records links : List (Nat × Nat) from "../../data/evidence/spec002
 
 load_network_records bridges : List (Nat × Nat) from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.bridges"]
 
-load_network_records macIfaces : List MACIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.macIfaces"]
+load_network_records macsecPorts : List MacsecSecY from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.macIfaces"]
 
-load_network_records carriers : List CarrierIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.carriers"]
+load_network_records l2Tunnels : List L2TunnelIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.carriers"]
 
-def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers
+def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels
 def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces
 load_network_records redSources : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.redSources"]
 
@@ -223,18 +223,18 @@ load_network_records grayIfaces : List Nat from "../../data/evidence/spec002-car
 
 load_network_records blackIfaces : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecIntegrated.blackIfaces"]
 
-lemma mac_configuration_checked : ∀ iface ∈ macIfaces,
+lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,
     iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧
     iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧
     ∃ association, iface.transmitAssociation = some association := by
-  simp [macIfaces]
+  simp [macsecPorts]
 
-lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by
-  unfold macIfaces; native_decide
+lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by
+  unfold macsecPorts; native_decide
 
-theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
-    (member : iface ∈ macIfaces) :
+theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)
+    (member : iface ∈ macsecPorts) :
     ∃ association, ∀ body, fullMACsecTransmit iface association body := by
   obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member
   refine ⟨association, fun body => ⟨installed, ?_⟩⟩
@@ -242,7 +242,7 @@ theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
     association.keyGeneration body
 
 theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish) :
+    (run : (DeviceDatapath.lts config).MTr start actions finish) :
     finish.frame.payload = start.frame.payload ∧ finish.frame.originDomain = start.frame.originDomain :=
   all_traces_preserve_payload config run
 end TDN.Deployments.PairingMacsecMacsecIntegrated
@@ -260,11 +260,11 @@ load_network_records links : List (Nat × Nat) from "../../data/evidence/spec002
 
 load_network_records bridges : List (Nat × Nat) from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.bridges"]
 
-load_network_records macIfaces : List MACIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.macIfaces"]
+load_network_records macsecPorts : List MacsecSecY from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.macIfaces"]
 
-load_network_records carriers : List CarrierIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.carriers"]
+load_network_records l2Tunnels : List L2TunnelIface from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.carriers"]
 
-def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers
+def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels
 def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces
 load_network_records redSources : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.redSources"]
 
@@ -272,18 +272,18 @@ load_network_records grayIfaces : List Nat from "../../data/evidence/spec002-car
 
 load_network_records blackIfaces : List Nat from "../../data/evidence/spec002-carrier-fields/TunnelMatrix_Configs.json" ["TDN.Deployments.PairingMacsecMacsecStandalone.blackIfaces"]
 
-lemma mac_configuration_checked : ∀ iface ∈ macIfaces,
+lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,
     iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧
     iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧
     ∃ association, iface.transmitAssociation = some association := by
-  simp [macIfaces]
+  simp [macsecPorts]
 
-lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by
-  unfold macIfaces; native_decide
+lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by
+  unfold macsecPorts; native_decide
 
-theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
-    (member : iface ∈ macIfaces) :
+theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)
+    (member : iface ∈ macsecPorts) :
     ∃ association, ∀ body, fullMACsecTransmit iface association body := by
   obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member
   refine ⟨association, fun body => ⟨installed, ?_⟩⟩
@@ -291,7 +291,7 @@ theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)
     association.keyGeneration body
 
 theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish) :
+    (run : (DeviceDatapath.lts config).MTr start actions finish) :
     finish.frame.payload = start.frame.payload ∧ finish.frame.originDomain = start.frame.originDomain :=
   all_traces_preserve_payload config run
 end TDN.Deployments.PairingMacsecMacsecStandalone

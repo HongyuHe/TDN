@@ -10,12 +10,12 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_
 set_option maxRecDepth 100000
 set_option synthInstance.maxSize 8192
 
-instance instDecidableSharedGrayPeer (base : Deployment) : DecidableRel (deployment base).intendedPeer := by
+instance instDecidableSharedGrayPeer (base : MscNetwork) : DecidableRel (deployment base).intendedPeer := by
   change DecidableRel (fun source destination => ∃ tunnel ∈ records.tunnels,
     tunnel.sender = source ∧ tunnel.receiver = destination)
   infer_instance
 
-instance instDecidableSharedGraySource (base : Deployment) (name : String) :
+instance instDecidableSharedGraySource (base : MscNetwork) (name : String) :
     DecidablePred ((deployment base).reachableSource name) := by
   intro address
   change Decidable (records.reachableSource name address)
@@ -25,39 +25,39 @@ instance instDecidableSharedGraySource (base : Deployment) (name : String) :
     exact decidable_of_iff (reachableSourceFromSelected name address)
       (reachable_source_from_selected_iff name address hint found)
 
-lemma gray_core_pairs_checked (base : Deployment) :
+lemma gray_core_pairs_checked (base : MscNetwork) :
     ∀ record ∈ records.pairs, record.Bound (deployment base) := by
   unfold_check_parameters; native_decide
 
-lemma gray_core_unique_devices_checked (base : Deployment) :
+lemma gray_core_unique_devices_checked (base : MscNetwork) :
     ∀ first ∈ (deployment base).devices, ∀ second ∈ (deployment base).devices, first.id = second.id → first = second := by
   unfold_check_parameters; native_decide
 
-lemma gray_core_observations_checked (base : Deployment) :
+lemma gray_core_observations_checked (base : MscNetwork) :
     GrayIPsecObservationChecks (deployment base) := by
   unfold_check_parameters; native_decide
 
-lemma gray_core_revocation_checked (base : Deployment) :
+lemma gray_core_revocation_checked (base : MscNetwork) :
     GrayRevocationServiceAbsent (deployment base) := by
   unfold_check_parameters; native_decide
 
-lemma gray_core_inner_mechanisms_checked (base : Deployment) :
+lemma gray_core_inner_mechanisms_checked (base : MscNetwork) :
     ∀ tunnel ∈ (deployment base).tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec := by
   unfold_check_parameters; native_decide
 
-lemma gray_core_address_coverage_checked (base : Deployment) :
+lemma gray_core_address_coverage_checked (base : MscNetwork) :
     InnerIPsecAddressCoverage (deployment base) records.pairs := by
   unfold_check_parameters; native_decide
 
-lemma gray_core_native_names_checked (base : Deployment) :
+lemma gray_core_native_names_checked (base : MscNetwork) :
     DeviceNamesUniqueByComponent records.inventory := by
   native_decide
 
-lemma gray_core_address_bounds_checked (base : Deployment) :
+lemma gray_core_address_bounds_checked (base : MscNetwork) :
     ∀ record ∈ records.pairs, 0 < record.endpoints.sourceAddress ∧ record.endpoints.sourceAddress < 2^32 ∧ record.endpoints.destinationAddress < 2^32 := by
   native_decide
 
-lemma gray_core_control_inventory_checked (base : Deployment) :
+lemma gray_core_control_inventory_checked (base : MscNetwork) :
     GrayControlInventoryDisjoint (deployment base) controls := by
   unfold_check_parameters; native_decide
 

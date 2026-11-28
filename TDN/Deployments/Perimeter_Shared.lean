@@ -9,19 +9,18 @@ set_option synthInstance.maxSize 16384
 namespace TDN.Deployments.Perimeter_Shared
 open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_DeviceModel
 
-theorem complete_native_boundary_policy (base : Deployment) :
-    boundary_interface_filtering (deployment base) true
+theorem complete_native_boundary_policy (base : MscNetwork)
+    (wellFormed : (deployment base).WellFormed) :
+    boundary_interface_filtering (deployment base).architecture true
       (fun name => firewallInternal.contains name) (localOuter firewalls) := by
-  have workstations := gray_workstation_role_is_empty (deployment base) no_workstations rfl
   have address := address_inventory_from_checked_records (deployment base)
-    (address_inventory_checked base) workstations
-  have coherent : (deployment base).ProcessingCoherent :=
+    (address_inventory_checked base)
+  have coherent : (deployment base).ProcessingWellFormed :=
     records.processing_coherent_from_structure base (device_structure_checked base)
       interface_iface_selection_checked device_program_atoms_checked
-  have udp : (deployment base).UDPBindingsCoherent := by unfold_check_parameters; native_decide
-  have indices := device_policies_have_checked_indices (deployment base) records.inventory
-    records.ifaceIndex rfl interface_ids_unique
-  apply device_boundary_interface_filtering_from_checks (deployment base) rfl records.inventory rfl
+  have udp : (deployment base).UDPBindingsWellFormed := by unfold_check_parameters; native_decide
+  have indices := device_policies_have_checked_indices (deployment base) interface_ids_unique coherent.1
+  apply device_boundary_interface_filtering_from_checks (deployment base) wellFormed records.inventory rfl
     ⟨fun _ => 64, fun _ => 64⟩ rfl
     (by intro iface; exact ⟨by change 64 ≤ 255; native_decide, by change 64 ≤ 255; native_decide⟩)
     true (fun name => firewallInternal.contains name) (localOuter firewalls) redEndpoints peers controls

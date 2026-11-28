@@ -79,7 +79,7 @@ lemma link_checks1 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.links,
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.links, domainIfaces1, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma switch_checks1 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.switches, allowedRecord 1 (ifaceAt domainIfaces1 edge.1) = true → ((ifaceAt domainIfaces1 edge.1).stack = (ifaceAt domainIfaces1 edge.2).stack ∧ (deviceAt taggedDevices (ifaceAt domainIfaces1 edge.1).owner).ingressPolicies = []) ∧ allowedRecord 1 (ifaceAt domainIfaces1 edge.2) = true := by
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.switches, domainIfaces1, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
-lemma forward_default_checks1 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardFallback = .deny := by
+lemma forward_default_checks1 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardDefaultPolicy = .deny := by
   (try simp only [domainIfaces1, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma forward_checks1 : TableDrivenDomainForwardChecks taggedDevices domainIfaces1 (allowedRecord 1) := by
   (try simp only [TableDrivenDomainForwardChecks, domainIfaces1, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
@@ -114,7 +114,7 @@ lemma link_checks2 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.links,
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.links, domainIfaces2, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma switch_checks2 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.switches, allowedRecord 2 (ifaceAt domainIfaces2 edge.1) = true → ((ifaceAt domainIfaces2 edge.1).stack = (ifaceAt domainIfaces2 edge.2).stack ∧ (deviceAt taggedDevices (ifaceAt domainIfaces2 edge.1).owner).ingressPolicies = []) ∧ allowedRecord 2 (ifaceAt domainIfaces2 edge.2) = true := by
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.switches, domainIfaces2, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
-lemma forward_default_checks2 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardFallback = .deny := by
+lemma forward_default_checks2 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardDefaultPolicy = .deny := by
   (try simp only [domainIfaces2, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma forward_checks2 : TableDrivenDomainForwardChecks taggedDevices domainIfaces2 (allowedRecord 2) := by
   (try simp only [TableDrivenDomainForwardChecks, domainIfaces2, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
@@ -149,7 +149,7 @@ lemma link_checks3 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.links,
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.links, domainIfaces3, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma switch_checks3 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.switches, allowedRecord 3 (ifaceAt domainIfaces3 edge.1) = true → ((ifaceAt domainIfaces3 edge.1).stack = (ifaceAt domainIfaces3 edge.2).stack ∧ (deviceAt taggedDevices (ifaceAt domainIfaces3 edge.1).owner).ingressPolicies = []) ∧ allowedRecord 3 (ifaceAt domainIfaces3 edge.2) = true := by
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.switches, domainIfaces3, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
-lemma forward_default_checks3 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardFallback = .deny := by
+lemma forward_default_checks3 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardDefaultPolicy = .deny := by
   (try simp only [domainIfaces3, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma forward_checks3 : TableDrivenDomainForwardChecks taggedDevices domainIfaces3 (allowedRecord 3) := by
   (try simp only [TableDrivenDomainForwardChecks, domainIfaces3, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
@@ -184,7 +184,7 @@ lemma link_checks4 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.links,
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.links, domainIfaces4, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma switch_checks4 : ∀ edge ∈ TDN.Deployments.ProfileShared_DataPlane.switches, allowedRecord 4 (ifaceAt domainIfaces4 edge.1) = true → ((ifaceAt domainIfaces4 edge.1).stack = (ifaceAt domainIfaces4 edge.2).stack ∧ (deviceAt taggedDevices (ifaceAt domainIfaces4 edge.1).owner).ingressPolicies = []) ∧ allowedRecord 4 (ifaceAt domainIfaces4 edge.2) = true := by
   (try simp only [TDN.Deployments.ProfileShared_DataPlane.switches, domainIfaces4, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
-lemma forward_default_checks4 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardFallback = .deny := by
+lemma forward_default_checks4 : ∀ d ∈ ({} : DeviceData) :: taggedDevices, d.forwardDefaultPolicy = .deny := by
   (try simp only [domainIfaces4, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
 lemma forward_checks4 : TableDrivenDomainForwardChecks taggedDevices domainIfaces4 (allowedRecord 4) := by
   (try simp only [TableDrivenDomainForwardChecks, domainIfaces4, withEncapStackAnnotations, stackFor, allowedRecord, taggedDevices, ownerTag, ownerDomain, TDN.Deployments.ProfileShared_DataPlane.ifaces, TDN.Deployments.ProfileShared_DataPlane.devices]); all_goals native_decide
@@ -210,27 +210,24 @@ lemma recipient_checks4 : ∀ p, domainAllowed4 p → config.ifaceSecurityDomain
 
 lemma source_domains_checked : ∀ p ∈ redSources, config.ifaceSecurityDomain p ∈ domains.map some := by
   (try simp only [redSources, TDN.Deployments.ProfileShared_DataPlane.redSources, config, dataPlaneModelFromRecords, taggedDevices, ownerTag, ownerDomain, domains, TDN.Deployments.ProfileShared_DataPlane.devices, TDN.Deployments.ProfileShared_DataPlane.ifaces]); all_goals native_decide
-theorem snapshot_rg008_ipv4_esp_delivery : Requirements.plaintext_delivery_preserves_security_enclave config redSources := by
-  intro start finish actions sourceDomain destinationDomain origin sourceLevel run delivered recipientLevel
-  have member : some sourceDomain ∈ domains.map some := by
-    rw [← sourceLevel]
-    exact source_domains_checked start.iface origin.1
-  have domainMember : sourceDomain ∈ domains := by simpa using member
-  simp only [domains, List.mem_cons, List.not_mem_nil, or_false] at domainMember
-  rcases domainMember with rfl | rfl | rfl | rfl
-  · exact Requirements.delivered_domain_from_local_checks config domainLayout1 domainAllowed1 redSources 1
-      local_domain_conditions1 source_checks1 recipient_checks1 origin sourceLevel run delivered recipientLevel
-  · exact Requirements.delivered_domain_from_local_checks config domainLayout2 domainAllowed2 redSources 2
-      local_domain_conditions2 source_checks2 recipient_checks2 origin sourceLevel run delivered recipientLevel
-  · exact Requirements.delivered_domain_from_local_checks config domainLayout3 domainAllowed3 redSources 3
-      local_domain_conditions3 source_checks3 recipient_checks3 origin sourceLevel run delivered recipientLevel
-  · exact Requirements.delivered_domain_from_local_checks config domainLayout4 domainAllowed4 redSources 4
-      local_domain_conditions4 source_checks4 recipient_checks4 origin sourceLevel run delivered recipientLevel
+lemma checked_enclave_interfaces (domain : Nat) (member : domain ∈ domains) :
+    Nonempty (Requirements.EnclaveInterfaceChecks config redSources domain) := by
+  simp only [domains, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl
+  · exact ⟨⟨domainLayout1, domainAllowed1, local_domain_conditions1, source_checks1, recipient_checks1⟩⟩
+  · exact ⟨⟨domainLayout2, domainAllowed2, local_domain_conditions2, source_checks2, recipient_checks2⟩⟩
+  · exact ⟨⟨domainLayout3, domainAllowed3, local_domain_conditions3, source_checks3, recipient_checks3⟩⟩
+  · exact ⟨⟨domainLayout4, domainAllowed4, local_domain_conditions4, source_checks4, recipient_checks4⟩⟩
 
-theorem snapshot_rg008_full_label_delivery {start finish : DataPlaneForwarding.ForwardingState} {actions : List DataPlaneForwarding.ForwardingAction} {source recipient : Nat}
-    (origin : Requirements.RedPayloadOrigin config redSources start) (sourceLevel : config.ifaceSecurityDomain start.iface = some source)
-    (run : (lts config).MTr start actions finish) (delivered : finish.datapathStage = .delivered)
-    (recipientLevel : config.ifaceSecurityDomain finish.iface = some recipient) : fullLevel source = fullLevel recipient :=
+theorem snapshot_rg008_ipv4_esp_delivery : Requirements.enclave_delivery_on_ipsec_network config redSources :=
+  Requirements.enclave_delivery_of_checked_interfaces source_domains_checked checked_enclave_interfaces
+
+theorem snapshot_rg008_full_label_delivery {start finish : MultiProtocolForwarding.TunnelForwardingState}
+    {actions : List MultiProtocolForwarding.TunnelForwardingAction} {source recipient : Nat}
+    (origin : Requirements.MultiProtocolRedOrigin redSources start) (sourceLevel : config.ifaceSecurityDomain start.iface = some source)
+    (run : MultiProtocolForwarding.ForwardsAlongTrace (MultiProtocolForwarding.ipsecOnly config) start actions finish)
+    (delivered : finish.datapathStage = .delivered) (recipientLevel : config.ifaceSecurityDomain finish.iface = some recipient) :
+    fullLevel source = fullLevel recipient :=
   congrArg fullLevel (snapshot_rg008_ipv4_esp_delivery start finish actions source recipient origin sourceLevel run delivered recipientLevel)
 
 def expectedEncapStack : Nat → List Nat := domainLayout1

@@ -37,7 +37,7 @@ def sourceNetwork (state : State records.inventory.ifaces) : String :=
 lemma per_step_network_labels (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (first : State records.inventory.ifaces) (action : Action records.inventory.ifaces)
     (last : State records.inventory.ifaces) (safe : FlowInvariant primitive first)
-    (run : (interpretedForwarding primitive).system.Tr first action last) :
+    (run : (interpretedForwarding primitive).lts.Tr first action last) :
     FlowInvariant primitive last ∧ sourceNetwork last = sourceNetwork first ∧
     ∀ event ∈ (interpretedForwarding primitive).events action,
       ConnectivityEvent redNetworks (sourceNetwork first) event := by
@@ -52,14 +52,14 @@ lemma per_step_network_labels (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial
   let chosen := contextFor first.deviceState.frame.originDomain
   have included : chosen ∈ contexts := safe.1
   have name := ids chosen included
-  have origin := (MultiProtocolForwarding.step_preserves_payload run.2.2.2.1).2
+  have origin := (MultiProtocolForwarding.step_preserves_payload (run.2.2.2.1)).2
   refine ⟨shared_step_preserves_flow primitive safe run, ?_, ?_⟩
   · simp only [sourceNetwork, origin]
   · apply checked_ipsec_step_events (deviceBinding primitive) records.inventory.ifaces
       (interpretedDeployment primitive) redNetworks expectedEncapStack chosen run
-    · change PayloadOrigin.red (redNetwork first.deviceState.frame.originDomain) = _
+    · change PayloadOrigin.protectedNetwork (redNetwork first.deviceState.frame.originDomain) = _
       rw [← safe.2.1]
-      exact congrArg PayloadOrigin.red name
+      exact congrArg PayloadOrigin.protectedNetwork name
     · exact safe.2.2
     · intro domain recipient side
       apply owners chosen included first.deviceState.iface first.ifacePresent side domain
@@ -80,10 +80,10 @@ lemma capture_matches_context (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial
     rfl, rfl, configured_network_demands, rfl, placement, technical⟩
 
 theorem snapshot_rg008_shared_scoped_connectivity (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    scoped_security_level_connectivity (labelDeployment primitive) (interpretedForwarding primitive)
+    red_network_connectivity (labelDeployment primitive) (interpretedForwarding primitive)
       authenticated installed requiredPairs (unclassifiedNetworkIds redNetworks) :=
-  scoped_connectivity_from_forwarding _ _ _ _ _ _ sourceNetwork (FlowInvariant primitive)
-    (labeled_forwarding_coverage primitive) checked_dedicated_networks.1 checked_dedicated_networks.2
+  red_network_connectivity_from_forwarding _ _ _ _ _ _ sourceNetwork (FlowInvariant primitive)
+    (labeled_network_well_formed primitive) (labeled_forwarding_coverage primitive) checked_dedicated_networks.1 checked_dedicated_networks.2
     checked_peer_inventory.2.2.2 (initial_flow_invariant primitive) (per_step_network_labels primitive)
     (required_pairs_have_forwarding_traces primitive) rfl
 

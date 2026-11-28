@@ -8,7 +8,7 @@ def encodeSourceEthernet (header : LayeredFrame.EthernetHeader) (payload : List 
     transportHeader := [], fragments := [] }
 
 @[simp] lemma source_ethernet_mtu_bytes (header : LayeredFrame.EthernetHeader) (payload : List UInt8) :
-    (encodeSourceEthernet header payload).MtuBytes = payload.length := rfl
+    (encodeSourceEthernet header payload).mtuPayloadBytes = payload.length := rfl
 
 theorem source_ethernet_datagram_decodes (request : Request) (header : LayeredFrame.EthernetHeader)
     (payload : List UInt8) (body : request.body = .ethernet header) (valid : request.TemplateValid) :
@@ -30,7 +30,7 @@ theorem source_ethernet_whole_datagram_valid (request : Request) (header : Layer
     (encodeSourceEthernet header request.application).asWhole.ValidFor request mtu := by
   obtain ⟨decoded, headerFrom, rawLength⟩ :=
     source_ethernet_datagram_decodes request header request.application body valid
-  have packetFits : (encodeSourceEthernet header request.application).MtuBytes ≤ mtu := fits
+  have packetFits : (encodeSourceEthernet header request.application).mtuPayloadBytes ≤ mtu := fits
   refine ⟨decoded, headerFrom,
     EncodedDatagram.whole_packet_reassembles _ mtu decoded packetFits, ?_, ?_, ?_⟩
   · rw [EncodedDatagram.as_whole_raw, rawLength]

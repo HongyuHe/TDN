@@ -1,4 +1,4 @@
-import TDN.Import.CompiledDecide
+import TDN.Deployments.DeviceCheckDefaults
 import TDN.Deployments.Perimeter_SharedData
 import TDN.Requirements.PerimeterDeviceAclChecks
 
@@ -9,7 +9,7 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_
 
 set_option maxRecDepth 1000000
 
-lemma encryption_rules_checked (base : Deployment) :
+lemma encryption_rules_checked (base : MscNetwork) :
     ∀ interface ∈ (deployment base).interfaces,
       ∀ device ∈ (deployment base).devices, interface.device = device.id →
         (CryptographicBoundary device interface →
@@ -18,6 +18,6 @@ lemma encryption_rules_checked (base : Deployment) :
           BoundaryPeerChecks (deployment base) records.inventory interface peers) ∧
         ((device.layer = some .inner ∧ interface.zone = .red) →
           BoundaryRedChecks (deployment base) records.inventory interface redEndpoints) := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
 end TDN.Deployments.Perimeter_Shared

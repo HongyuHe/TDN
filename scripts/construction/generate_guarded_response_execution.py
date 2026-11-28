@@ -31,7 +31,7 @@ def main():
         "  ⟨devices, ifaces, routes, links, switches, responseSourceGuards⟩",
         "",
         "lemma response_default_checks : ∀ guard ∈ responseSourceGuards,",
-        "    (deviceAt devices guard.1).outputFallback = .deny := by native_decide",
+        "    (deviceAt devices guard.1).outputDefaultPolicy = .deny := by native_decide",
         "",
         "",
         "theorem gateway_response_traces_keep_stack",

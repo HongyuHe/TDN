@@ -3,28 +3,28 @@ import TDN.Requirements.MscComplianceSchema
 namespace TDN.Requirements.DeriveDataPlaneFromDeviceRecords
 open Compliance
 
-lemma non_ethernet_has_no_link_operation (d : Deployment) (interface : String)
+lemma non_ethernet_has_no_link_operation (net : MscNetwork) (interface : String)
     (direction : Direction) (traffic : Traffic)
     (notEthernet : traffic.packet.protocol ≠ "ethernet") :
-    ¬ d.LinkOperation interface direction traffic := by
+    ¬ net.LinkOperation interface direction traffic := by
   rintro ⟨⟨inventory, _, iface, _, _, operation⟩, _⟩
   rcases operation with ethernet | mka | macsec
   · exact notEthernet ethernet.1.1
   · exact notEthernet mka.1.1.1
   · exact notEthernet macsec.1.1.1
 
-lemma ip_acceptance_has_policy (d : Deployment) (interface : String)
+lemma ip_acceptance_has_policy (net : MscNetwork) (interface : String)
     (direction : Direction) (traffic : Traffic)
     (notEthernet : traffic.packet.protocol ≠ "ethernet")
-    (accepted : d.PermitsOnInterface interface direction traffic) :
-    ∃ policy ∈ d.policies,
+    (accepted : net.PermitsOnInterface interface direction traffic) :
+    ∃ policy ∈ net.policies,
       policy.interface = interface ∧ policy.direction = direction ∧ policy.PermitsTraffic traffic := by
   obtain ⟨hook, _, _, accepted⟩ := accepted
   by_cases link : hook = .link
   · subst hook
-    have operation : d.LinkOperation interface direction traffic := accepted
+    have operation : net.LinkOperation interface direction traffic := accepted
     exact False.elim
-      (non_ethernet_has_no_link_operation d interface direction traffic notEthernet operation)
+      (non_ethernet_has_no_link_operation net interface direction traffic notEthernet operation)
   · simp only [link, ↓reduceIte] at accepted
     obtain ⟨policy, member, iface, direction, _, _, admits⟩ := accepted
     exact ⟨policy, member, iface, direction, admits⟩
@@ -51,29 +51,30 @@ namespace TDN.Requirements.DeriveDataPlaneFromDeviceRecords
 open Compliance
 
 def RoutedIface (inventory : PacketProcessing.Inventory) (iface : Nat) : Prop :=
-  (∀ mac ∈ inventory.configuration.macIfaces, mac.physicalIface ≠ iface) ∧
+  (∀ mac ∈ inventory.configuration.macsecPorts, mac.commonPort ≠ iface) ∧
   (∀ next ∈ inventory.ifaces,
     ¬ inventory.configuration.bridge iface next ∧ ¬ inventory.configuration.bridge next iface) ∧
-  (∀ carrier ∈ inventory.configuration.carriers, carrier.virtualIface ≠ iface) ∧
+  (∀ l2Tunnel ∈ inventory.configuration.l2Tunnels, l2Tunnel.virtualIface ≠ iface) ∧
   (∀ endpoint ∈ inventory.mkaPeers,
     endpoint.sourceIface ≠ iface ∧ endpoint.destinationIface ≠ iface)
 
-lemma routed_iface_has_no_link_operation (d : Deployment) (inventory : PacketProcessing.Inventory)
-    (present : d.processing = some inventory) (interface : String)
+lemma routed_iface_has_no_link_operation (net : MscNetwork) (inventory : PacketProcessing.Inventory)
+    (present : net.processing = inventory) (interface : String)
     (ifaces : ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface → RoutedIface inventory iface)
     (direction : Direction) (traffic : Traffic) :
-    ¬ d.LinkOperation interface direction traffic := by
+    ¬ net.LinkOperation interface direction traffic := by
   rintro ⟨⟨actual, same, iface, member, name, operation⟩, _⟩
-  have equal : actual = inventory := Option.some.inj (same.symm.trans present)
+  have equal : actual = inventory := same.symm.trans present
+  clear same
   subst actual
-  obtain ⟨macs, bridges, carriers, mkaPeers⟩ := ifaces iface member name
+  obtain ⟨macs, bridges, l2Tunnels, mkaPeers⟩ := ifaces iface member name
   rcases operation with ethernet | mka | macsec
-  · rcases ethernet.2 with ⟨next, nextMember, bridge⟩ | ⟨carrier, carrierMember, virtual⟩ |
+  · rcases ethernet.2 with ⟨next, nextMember, bridge⟩ | ⟨l2Tunnel, l2TunnelMember, virtual⟩ |
         ⟨mac, macMember, physical⟩
     · cases direction with
       | inbound => exact (bridges next nextMember).1 bridge
       | outbound => exact (bridges next nextMember).2 bridge
-    · exact carriers carrier carrierMember virtual
+    · exact l2Tunnels l2Tunnel l2TunnelMember virtual
     · exact macs mac macMember physical
   · obtain ⟨endpoint, endpointMember, side, _⟩ := mka.2
     cases direction with
@@ -90,7 +91,7 @@ instance (atom : PacketPolicy.MatchCondition) : Decidable (IPProtocolAtom atom) 
   cases atom <;> unfold IPProtocolAtom <;> infer_instance
 
 def RuleIPGuard (rule : PacketPolicy.PacketAclRule) : Prop :=
-  ∃ atom ∈ rule.atoms, IPProtocolAtom atom
+  ∃ atom ∈ rule.matchConditions, IPProtocolAtom atom
 
 instance (rule : PacketPolicy.PacketAclRule) : Decidable (RuleIPGuard rule) := by
   unfold RuleIPGuard
@@ -100,26 +101,26 @@ lemma ip_rule_cannot_match_ethernet (rule : PacketPolicy.PacketAclRule) (packet 
     (guard : RuleIPGuard rule) (matched : rule.toFilter.accepts packet = true) :
     packet.protocol ≠ "ethernet" := by
   obtain ⟨atom, present, guarded⟩ := guard
-  have atomMatches := PacketPolicy.matching_atom matched present
+  have atomMatches := PacketPolicy.matching_condition matched present
   cases atom <;> simp only [IPProtocolAtom] at guarded
   case protocol name =>
     change packet.protocol = name at atomMatches
     exact atomMatches ▸ guarded
 
-lemma routed_acceptance_has_ip_policy (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
+lemma routed_acceptance_has_ip_policy (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
     (interface : String) (direction : Direction) (traffic : Traffic)
     (ifaces : ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface → RoutedIface inventory iface)
-    (fallback : ∀ policy ∈ d.policies, policy.defaultVerdict = .deny)
-    (guards : ∀ policy ∈ d.policies, ∀ rule ∈ policy.rules,
+    (fallback : ∀ policy ∈ net.policies, policy.defaultVerdict = .deny)
+    (guards : ∀ policy ∈ net.policies, ∀ rule ∈ policy.rules,
       rule.verdict = .allow → RuleIPGuard rule)
-    (accepted : d.PermitsOnInterface interface direction traffic) :
-    traffic.packet.protocol ≠ "ethernet" ∧ ∃ policy ∈ d.policies,
+    (accepted : net.PermitsOnInterface interface direction traffic) :
+    traffic.packet.protocol ≠ "ethernet" ∧ ∃ policy ∈ net.policies,
       policy.interface = interface ∧ policy.direction = direction ∧ policy.PermitsTraffic traffic := by
   obtain ⟨hook, _, _, admission⟩ := accepted
   by_cases link : hook = .link
   · subst hook
-    exact False.elim (routed_iface_has_no_link_operation d inventory present
+    exact False.elim (routed_iface_has_no_link_operation net inventory present
       interface ifaces direction traffic admission)
   · simp only [link, ↓reduceIte] at admission
     obtain ⟨policy, member, name, direction, _, _, admits⟩ := admission
@@ -139,17 +140,17 @@ end TDN.Requirements.DeriveDataPlaneFromDeviceRecords
 namespace TDN.Requirements.DeriveDataPlaneFromDeviceRecords
 open Compliance
 
-lemma routed_acceptance_has_policy (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
+lemma routed_acceptance_has_policy (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
     (interface : String) (direction : Direction) (traffic : Traffic)
     (ifaces : ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface → RoutedIface inventory iface)
-    (accepted : d.PermitsOnInterface interface direction traffic) :
-    ∃ policy ∈ d.policies, policy.interface = interface ∧
+    (accepted : net.PermitsOnInterface interface direction traffic) :
+    ∃ policy ∈ net.policies, policy.interface = interface ∧
       policy.direction = direction ∧ policy.PermitsTraffic traffic := by
   obtain ⟨hook, _, _, admission⟩ := accepted
   by_cases link : hook = .link
   · subst hook
-    exact False.elim (routed_iface_has_no_link_operation d inventory present
+    exact False.elim (routed_iface_has_no_link_operation net inventory present
       interface ifaces direction traffic admission)
   · simp only [link, ↓reduceIte] at admission
     obtain ⟨policy, member, name, direction, _, _, admits⟩ := admission

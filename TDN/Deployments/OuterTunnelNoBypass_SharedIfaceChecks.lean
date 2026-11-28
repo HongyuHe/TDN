@@ -16,8 +16,13 @@ def interpretedForwarding (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :=
 lemma interpreted_forwarding_same (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     interpretedForwarding primitive = redForwarding primitive := by rfl
 
+lemma interpreted_network_well_formed (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
+    (interpretedDeployment primitive).WellFormed :=
+  well_formed_with_associated_ip_tunnels _ (OuterTunnelNoBypass_SharedNetwork.network_well_formed
+    material primitive wireParameters baseDeployment)
+
 theorem interpreted_deployment_covered (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    (interpretedForwarding primitive).CoversDeployment (interpretedDeployment primitive) :=
+    (interpretedForwarding primitive).AlignWith (interpretedDeployment primitive) :=
   coverage_with_associated_ip_tunnels (redForwarding primitive) (deployment primitive) (deployment_covered primitive)
 
 def capturedConfiguration := directionalConfiguration records installations
@@ -88,7 +93,7 @@ lemma external_iface_owner : ∀ iface ∈ externalIfaces, OuterOwner (capturedC
     capturedConfiguration.ip.interfaceName iface = "black" := by native_decide
 
 lemma protected_forward_chains : ∀ owner ∈ outerOwners,
-    (DataPlaneForwarding.deviceAt records.nativeDevices owner).forwardFallback = .deny ∧
+    (DataPlaneForwarding.deviceAt records.nativeDevices owner).forwardDefaultPolicy = .deny ∧
     ∀ rule ∈ (DataPlaneForwarding.deviceAt records.nativeDevices owner).forwardRules,
       rule.verdict = .allow → ∃ inside ∈ ["gray", "gray2", "gray3", "gray4"],
         inside ≠ "black" ∧ PacketPolicy.RequiresIpsecPolicyMatch rule inside "black" := by native_decide
@@ -102,14 +107,14 @@ lemma outer_forward_chain (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) (i
   obtain ⟨inside, listed, different, guarded⟩ := checked.2 rule member allow
   exact ⟨inside, different, guarded⟩
 
-lemma source_encap_stacks : ∀ iface network, sourceEntry entries iface = some network → expectedEncapStack iface = [] := by
+lemma source_encap_stacks : ∀ iface network, ingressEnclave entries iface = some network → expectedEncapStack iface = [] := by
   have checked : ∀ entry ∈ entries, expectedEncapStack entry.iface = [] := by native_decide
   intro iface network selected
   obtain ⟨entry, member, same, _⟩ := source_entry_is_recorded entries iface network selected
   rw [← same]
   exact checked entry member
 
-lemma source_receive_components : ∀ payload iface network, sourceEntry entries iface = some network →
+lemma source_receive_components : ∀ payload iface network, ingressEnclave entries iface = some network →
     receiveComponent payload (records.ifaceName iface) = none := by
   have checked : ∀ entry ∈ entries, receiveComponent ⟨0,0⟩ (records.ifaceName entry.iface) = none := by native_decide
   intro payload iface network selected
@@ -147,7 +152,7 @@ lemma inbound_tunnel_bindings : ∀ iface ∈ externalIfaces,
     ∀ policy ∈ capturedConfiguration.ip.ingressPolicies iface,
     ∀ association ∈ capturedConfiguration.ip.ingressSAs iface,
     DataPlaneForwarding.saMatchesPolicy association policy →
-    ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.seal association) ∧
+    ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.saTuple association) ∧
       tunnel.layer = .outer ∧ tunnel.receiver = records.componentName (capturedConfiguration.ip.owner iface) := by native_decide
 
 lemma route_egress_ifaces_present :
@@ -162,7 +167,7 @@ lemma iface_outbound_tunnel_bindings : ∀ iface ∈ records.inventory.ifaces,
     ∀ association ∈ capturedConfiguration.ip.egressSAs iface,
     DataPlaneForwarding.saMatchesPolicy association policy →
       ∃ tunnel ∈ declaredTunnels, tunnel.layer = .outer ∧ tunnel.sender = interface.device ∧
-        tunnel.id = ipsecTunnel records (policy.seal association) := by native_decide
+        tunnel.id = ipsecTunnel records (policy.saTuple association) := by native_decide
 
 lemma outbound_tunnel_bindings : ∀ route ∈ records.routes,
     ∀ policy ∈ capturedConfiguration.ip.egressPolicies route.egress,
@@ -171,7 +176,7 @@ lemma outbound_tunnel_bindings : ∀ route ∈ records.routes,
     route.destPrefixLow ≤ association.receiver → association.receiver ≤ route.destPrefixHigh →
     ∀ interface ∈ records.interfaces, interface.id = records.ifaceName route.egress → OuterDevice interface.device →
       ∃ tunnel ∈ declaredTunnels, tunnel.layer = .outer ∧ tunnel.sender = interface.device ∧
-        tunnel.id = ipsecTunnel records (policy.seal association) := by
+        tunnel.id = ipsecTunnel records (policy.saTuple association) := by
   intro route member policy policyMember association associationMember matching _ _ interface listed name outer
   exact iface_outbound_tunnel_bindings route.egress (route_egress_ifaces_present route member)
     interface listed name outer policy policyMember association associationMember matching
@@ -179,7 +184,7 @@ lemma outbound_tunnel_bindings : ∀ route ∈ records.routes,
 lemma external_receive_components : ∀ interface ∈ records.interfaces, OuterDevice interface.device →
     interface.zone = .black → receiveComponent ⟨0,0⟩ interface.id = some interface.device := by native_decide
 
-lemma source_not_outer_gray : ∀ iface network, sourceEntry entries iface = some network →
+lemma source_not_outer_gray : ∀ iface network, ingressEnclave entries iface = some network →
     ∀ interface ∈ records.interfaces, interface.id = records.ifaceName iface →
       OuterDevice interface.device → interface.zone ≠ .gray := by
   have checked : ∀ entry ∈ entries, ∀ interface ∈ records.interfaces,
@@ -192,7 +197,7 @@ lemma source_not_outer_gray : ∀ iface network, sourceEntry entries iface = som
 lemma configured_layer_bindings : ∀ device ∈ records.nativeDevices, ∀ policy ∈ device.egressPolicies,
     ∀ record ∈ installations, record.installation.direction = .outbound →
     DataPlaneForwarding.saMatchesPolicy record.installation.association policy →
-    ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.seal record.installation.association) ∧
+    ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.saTuple record.installation.association) ∧
       protectionLayerTag tunnel.layer = policy.tag := by native_decide
 
 lemma tunnel_layer_names_unique : ∀ first ∈ declaredTunnels, ∀ second ∈ declaredTunnels,

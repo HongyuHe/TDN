@@ -1,16 +1,17 @@
 {
   "schema_version": "1.0",
-  "scope": "Roles inherit the CSfC requirements of their parent roles. The page distinguishes active proof targets from catalog requirements and shows the relevant Lean conditions for each.",
+  "scope": "Roles inherit the CSfC requirements of their parent roles. The page distinguishes active proof targets from catalog requirements and shows the relevant Lean conditions for each. The nine selected requirements that take an MSC network first check that references and labels agree with its inventory. RG-034 checks a topology graph. The catalog reads its Inner, Outer and firewall roles from the device inventory.",
   "source_hashes": {
-    "TDN/Requirements/MscRequirements.lean": "782bd264d4aa6230cc474a23af6f627edc0ad05b2a2dc87dfc6695fd0bc73bd3",
-    "TDN/Requirements/ScopedMscRequirements.lean": "91f785b65b5c92b6c2e8df7f1d409d02b7d485ff973261f5e4210569b83a52db",
-    "TDN/Requirements/CsfcRoleObligations.lean": "69d1ecd03fe0c7468ca2718c7e04c55fbc184671d120d2833acb5596d6b09c02",
+    "TDN/Requirements/MscRequirements.lean": "95a4cec00f13977ead373bba6f78a3d131204d19b50090236be00b4a272efadd",
+    "TDN/Requirements/MscNetworkRequirements.lean": "68584742cd5600a24a1bee2c3a4bd72e2896b3e927a8fae1b724ee691ed8101e",
+    "TDN/Requirements/CsfcRoleObligations.lean": "149e2daf875fbe9e67c94f1673d48b2a2521956240ebbfcb8704da43ca0df013",
     "TDN/Requirements/CrossEnclavePkiIsolationSpec.lean": "6e896334e989677d5b316dc0eaafe4e5dc38bd39f91c00f05b7479be3711b4f9",
     "TDN/Requirements/MscFirewallWaypointingTheorems.lean": "4a5d9495e62f438633da7529b3260b0fb397affff4159cf9f005550fa0860116",
-    "TDN/Requirements/CsfcRoleObligationRecords.lean": "d0e3084a0a8954f5d473109bb9fc1e6cd29f8f74181242c4229c2aafcc522c52",
+    "TDN/Requirements/CsfcRoleObligationRecords.lean": "a9d69174c39f9a7f4e0b48e391da2fe03789daa5dfac9555d0aa46a543b82f8f",
     "TDN/Requirements/ManagementPlaneRequirements.lean": "74324a00606813bb97ce18efe1b4a7116a2ac1a391294240d78b6f1b4b2a1d24",
-    "TDN/Requirements/TrustedClockSynchronization.lean": "d8bf74ed1da6a895f63e33c3481a53d9c42d1a75210ad05054382cebc2432519",
-    "TDN/Requirements/ExtendedMscRoleSpecs.lean": "50d94518d5087985b09aa3281e507d5bbdd6b077d6ddc6f8be24df9f88faf1bb"
+    "TDN/Requirements/TrustedClockSynchronization.lean": "719d79d6953517fd12306b0283e47f551e4a89f06d690e4afdfa82ab2ae01de9",
+    "TDN/Requirements/ExtendedMscRoleSpecs.lean": "ac50c154a3c4c281739a7d272fe807354793c3c77ce75a03adedbfafdcba4d49",
+    "TDN/Requirements/MscComplianceSchema.lean": "41ad0e8e293cb9d3d08946570a60c88d3b51262861d1d0b0862c8909cacfba00"
   },
   "translations": {
     "RG-001": "The context must contain external confirmations that local and government guidance, CNSS policy, and the duty to report policy conflicts have been met.",
@@ -25,7 +26,7 @@
     "RG-010": "When independently managed operation is selected, recorded management connections must stay off Black. Each IPsec tunnel's two peers must have certificate chains that trust the other's issuer.",
     "RG-011": "When a central management site is declared, certificate-authenticated components need a CA at that site, and Inner and Outer components use distinct CAs. Certificate-authenticated MACsec devices also need an Authentication Server there. Recorded management connections crossing Black use at least two approved encryption layers, and components with management connections have cryptographic separation enabled.",
     "RG-012": "Inner peers at different levels must use separated authentication material, must not authenticate each other, and must have no established tunnel between them. When management is deployed, each peer has management devices and different levels use disjoint management-device sets.",
-    "RG-013": "Every Gray path that crosses the specified security-level boundary must pass through a Gray Firewall. The modeled roles and levels must match the device records. Firewalls and Outer components filter Inner peers by level; Gray management and certificate services have the stated placement and separation conditions. Each Gray Firewall must also lie on an actual Inner-to-Outer path.",
+    "RG-013": "Every Gray path between Inner devices at different levels must pass through a Gray Firewall. The deployment supplies its Gray links and identifies its local CAs. Device and interface records determine the roles and levels used for path and access checks. Gray firewalls and Outer devices filter Inner peers by level. The requirement also checks the placement and separation of Gray management and certificate services and requires an Inner-to-Outer path through each Gray Firewall.",
     "RG-014": "Gray address ranges must be valid and must assign an address to at most one security level. Inner Gray addresses and intended address pairs belong to the recorded level. Outer components and Gray Firewalls accept Inner-peer traffic only for the intended same-level pairs.",
     "RG-015": "An approved carrier wraps the protected MACsec frame before the required Outer encryption or IP transmission. The Inner layer stays encrypted until the remote endpoint. Check the attachments of a standalone encapsulator and assess its applicable component duties separately.",
     "RG-016": "A MACsec device may select clear VLAN tags or XPN only when its recorded supported features contain the corresponding option.",
@@ -46,7 +47,7 @@
     "RG-031": "Outer encryptors must not use a dynamic routing protocol. An Inner routing use must serve its own tunnel lookup or have that same component as both source and destination.",
     "RG-032": "The TRANSEC records must satisfy the selected conditions and agree with actual modeled activation. Public-Internet use, or the selected external-MACsec objective with an Outer Firewall, requires an active installation and its ScheduledCoverGuarantee.",
     "RG-033": "The model must cover the deployment and its packet-sizing inventory. The byte-size model must agree with packet processing and show that the selected sizing avoids further fragmentation. The recorded before-and-after fragmentation profiles must also satisfy the sizing conditions.",
-    "RG-034": "Public Internet counts as untrusted Black transport. Declared attachments must correspond to paths. Internet-connected Outer devices attach through Outer Firewalls; other Outer devices have the specified Black connection. Every Outer-to-untrusted-Black path crosses an Outer Firewall. Each Outer also has the required internal Gray connection to a Gray Firewall or Inner component.",
+    "RG-034": "Public Internet counts as untrusted Black transport. The catalog reads Inner, Outer and firewall roles from inventory. Declared attachments must correspond to paths. Internet-connected Outer devices attach through Outer Firewalls. Other Outer devices have the specified Black connection. Every Outer-to-untrusted-Black path crosses an Outer Firewall. Each Outer also has the required internal Gray connection to a Gray Firewall or Inner component.",
     "RG-035": "Addresses, packet processing, UDP bindings, and interface policies must agree. Admitted traffic at the specified Inner, Outer, and Outer-Firewall boundaries must match the permitted tunnel, service, or approved-control conditions. Outbound Outer traffic must use an intended peer, and Outer-Firewall ingress must use the local Outer address on the appropriate side.",
     "RG-036": "Each component's enabled interfaces must equal its recorded minimum feasible exposure, and every recorded unused interface must be disabled.",
     "RG-037": "An Outer feature that can contact third parties must be disabled when the disabling objective is selected. Otherwise, every packet that feature could emit must be rejected on every relevant outbound interface.",
@@ -452,10 +453,38 @@
         "name": "PhysicalRoleSeparation"
       }
     ],
+    "RG-008": [
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "red_network_connectivity"
+      }
+    ],
     "RG-011": [
       {
         "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
         "name": "CentralManagementConfiguration"
+      }
+    ],
+    "RG-013": [
+      {
+        "path": "TDN/Requirements/MscFirewallWaypointingTheorems.lean",
+        "name": "graph_gray_firewall_waypointing"
+      },
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "GrayTopology"
+      },
+      {
+        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "name": "MscNetwork.grayWorkstation"
+      },
+      {
+        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "name": "MscNetwork.GrayService"
+      },
+      {
+        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "name": "MscNetwork.deviceLevel?"
       }
     ],
     "RG-017": [
@@ -500,10 +529,81 @@
         "name": "EAPAlgorithmConfiguration"
       }
     ],
+    "RG-028": [
+      {
+        "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
+        "name": "MACsecParametersBound"
+      }
+    ],
+    "RG-029": [
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "TraceNoBypass"
+      }
+    ],
+    "RG-030": [
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "TraceNoBypass"
+      }
+    ],
+    "RG-034": [
+      {
+        "path": "TDN/Requirements/MscFirewallWaypointingTheorems.lean",
+        "name": "graph_outer_firewall_placement"
+      },
+      {
+        "path": "TDN/Requirements/CsfcRoleObligations.lean",
+        "name": "ComplianceContext.RequirementGroupSpec",
+        "branch": 34
+      }
+    ],
+    "RG-039": [
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "OuterGrayRestrictions"
+      },
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "OuterPolicyAllowance"
+      },
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "OuterTunnelAllowance"
+      },
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "OuterManagementInitiation"
+      }
+    ],
+    "RG-040": [
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "GrayFirewallRestrictions"
+      },
+      {
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
+        "name": "GrayPolicyAllowance"
+      }
+    ],
     "RG-041": [
       {
         "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
         "name": "ControlServiceConfiguration"
+      }
+    ],
+    "RG-042": [
+      {
+        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
+        "name": "TrustedTimeConfiguration"
+      },
+      {
+        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
+        "name": "TimeConfigurationForClient"
+      },
+      {
+        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
+        "name": "TimeServiceRecord.ValidUse"
       }
     ],
     "RG-043": [
@@ -534,6 +634,12 @@
         "name": "ManagementTransportConfiguration"
       }
     ],
+    "RG-047": [
+      {
+        "path": "TDN/Requirements/ManagementPlaneRequirements.lean",
+        "name": "msc_administrator_authentication"
+      }
+    ],
     "RG-048": [
       {
         "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
@@ -562,72 +668,6 @@
       {
         "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
         "name": "SigningConfiguration"
-      }
-    ],
-    "RG-029": [
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "TraceNoBypass"
-      }
-    ],
-    "RG-030": [
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "TraceNoBypass"
-      }
-    ],
-    "RG-039": [
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "OuterGrayRestrictions"
-      },
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "OuterPolicyAllowance"
-      },
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "OuterTunnelAllowance"
-      },
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "OuterManagementInitiation"
-      }
-    ],
-    "RG-040": [
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "GrayFirewallRestrictions"
-      },
-      {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
-        "name": "GrayPolicyAllowance"
-      }
-    ],
-    "RG-047": [
-      {
-        "path": "TDN/Requirements/ManagementPlaneRequirements.lean",
-        "name": "msc_administrator_authentication"
-      }
-    ],
-    "RG-042": [
-      {
-        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
-        "name": "TrustedTimeConfiguration"
-      },
-      {
-        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
-        "name": "TimeConfigurationForClient"
-      },
-      {
-        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
-        "name": "TimeServiceRecord.ValidUse"
-      }
-    ],
-    "RG-028": [
-      {
-        "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
-        "name": "MACsecParametersBound"
       }
     ]
   }

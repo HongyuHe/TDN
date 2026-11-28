@@ -68,8 +68,8 @@ theorem source_ip_fragmented_datagram_valid (request : Request) (packet : Packet
     refine ⟨?_, ?_⟩
     · intro df
       subst dontFragment
-      change (encodeFragmentedSourceDatagram request packet payload mtu).MtuBytes ≤ mtu
-      simp only [EncodedDatagram.MtuBytes, preserved.1]
+      change (encodeFragmentedSourceDatagram request packet payload mtu).mtuPayloadBytes ≤ mtu
+      simp only [EncodedDatagram.mtuPayloadBytes, preserved.1]
       rw [raw, rawLength]
       exact dfFits mode
     · simp only [preserved.1]

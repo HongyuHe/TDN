@@ -11,7 +11,7 @@ private lemma a2_cannot_deliver_to_b3 (primitive : ESPWire.GCMPrimitive IpsecKey
   have labels : ∀ a ∈ redNetworks, ∀ b ∈ redNetworks,
       a.id = "V31F_I_A2/red-network" → b.id = "V31F_I_B3/red-network" →
       a.level.classification = b.level.classification ∧ a.level.dissemination ≠ b.level.dissemination := by native_decide
-  have safe := (snapshot_rg008_shared_scoped_connectivity primitive).2.2.2.2.1
+  obtain ⟨_, _, _, _, _, safe, _⟩ := snapshot_rg008_shared_scoped_connectivity primitive
   intro start actions finish initial run payload layers order
   obtain ⟨a, listedA, b, listedB, source, destination, same⟩ :=
     safe start actions finish initial run payload _ _ layers order
@@ -28,12 +28,13 @@ example : unclassifiedNetworkIds redNetworks =
     ["V31F_I_A4/red-network", "V31F_I_B4/red-network"] := by native_decide
 
 example (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    ¬ scoped_security_level_connectivity (labelDeployment primitive) (interpretedForwarding primitive)
+    ¬ red_network_connectivity (labelDeployment primitive) (interpretedForwarding primitive)
       (("V31F_I_A2", "V31F_I_B3") :: authenticated) installed requiredPairs
       (unclassifiedNetworkIds redNetworks) := by
   intro wrong
+  obtain ⟨_, _, _, _, peerLevels, _⟩ := wrong
   obtain ⟨first, listedF, last, listedL, firstId, lastId, _, _, levels⟩ :=
-    wrong.2.2.2.1 ("V31F_I_A2", "V31F_I_B3") (by simp)
+    peerLevels ("V31F_I_A2", "V31F_I_B3") (by simp)
   have separated : ∀ a ∈ devices, ∀ b ∈ devices, a.id = "V31F_I_A2" →
       b.id = "V31F_I_B3" → a.level ≠ b.level := by native_decide
   exact separated first listedF last listedL firstId lastId levels
@@ -79,7 +80,7 @@ example (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
   have allowed : (binding (deviceBinding primitive) records.inventory.ifaces).SourceRequestAllowed
       (interpretedDeployment primitive) a2ToB3Request := by
     refine ⟨Or.inl ⟨a2ToB3Header, rfl⟩, rfl, ?_⟩
-    change sourceEntry entries 105 = some (redNetwork 2) ∧ ∃ network ∈ networks, network.id = redNetwork 2
+    change ingressEnclave entries 105 = some (redNetwork 2) ∧ ∃ network ∈ networks, network.id = redNetwork 2
     native_decide
   have emitted : (deviceBinding primitive).sourceProcessing.process a2ToB3Request = .emitted [a2ToB3Datagram] := by
     change PacketSource.processSource (sourceMtu roles 105) a2ToB3Request = _

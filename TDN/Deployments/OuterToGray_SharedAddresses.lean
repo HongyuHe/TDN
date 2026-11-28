@@ -5,7 +5,7 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel
 
 set_option maxRecDepth 1000000
 
-lemma address_inventory_checked (base : Deployment) :
+lemma address_inventory_checked (base : MscNetwork) :
     addressRecordsChecked (records.deployment base) = true := by rfl
 
 end TDN.Deployments.OuterToGray_Shared

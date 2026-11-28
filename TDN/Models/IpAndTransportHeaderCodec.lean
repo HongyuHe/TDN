@@ -3,18 +3,18 @@ import TDN.Models.BigEndianByteCodec
 namespace TDN.PacketSource
 
 def encodeIPv4Header (packet : PacketPolicy.Packet) (dataBytes identity flags : Nat) : List UInt8 :=
-  encodeUnsigned 1 (64 + packet.ipv4HeaderWords) ++
+  encodeUnsigned 1 (64 + packet.ipv4Ihl) ++
   encodeUnsigned 1 0 ++
-  encodeUnsigned 2 (4 * packet.ipv4HeaderWords + dataBytes) ++
+  encodeUnsigned 2 (4 * packet.ipv4Ihl + dataBytes) ++
   encodeUnsigned 2 identity ++ encodeUnsigned 2 flags ++
   encodeUnsigned 1 packet.hopLimit ++
   encodeUnsigned 1 ((protocolNumber packet.protocol).getD 0) ++
   encodeUnsigned 2 0 ++ encodeUnsigned 4 packet.source ++
-  encodeUnsigned 4 packet.destination ++ List.replicate (4 * packet.ipv4HeaderWords - 20) 0
+  encodeUnsigned 4 packet.destination ++ List.replicate (4 * packet.ipv4Ihl - 20) 0
 
 lemma encoded_ipv4_header_length (packet : PacketPolicy.Packet) (dataBytes identity flags : Nat)
-    (minimum : 5 ≤ packet.ipv4HeaderWords) :
-    (encodeIPv4Header packet dataBytes identity flags).length = 4 * packet.ipv4HeaderWords := by
+    (minimum : 5 ≤ packet.ipv4Ihl) :
+    (encodeIPv4Header packet dataBytes identity flags).length = 4 * packet.ipv4Ihl := by
   simp only [encodeIPv4Header, List.length_append, encode_unsigned_length,
     List.length_replicate]
   omega
@@ -22,8 +22,8 @@ lemma encoded_ipv4_header_length (packet : PacketPolicy.Packet) (dataBytes ident
 theorem encoded_ipv4_header_matches (packet : PacketPolicy.Packet)
     (dataBytes identity flags protocol : Nat)
     (source : packet.source < 2^32) (destination : packet.destination < 2^32)
-    (minimum : 5 ≤ packet.ipv4HeaderWords) (maximum : packet.ipv4HeaderWords ≤ 15)
-    (size : 4 * packet.ipv4HeaderWords + dataBytes < 65536)
+    (minimum : 5 ≤ packet.ipv4Ihl) (maximum : packet.ipv4Ihl ≤ 15)
+    (size : 4 * packet.ipv4Ihl + dataBytes < 65536)
     (hop : packet.hopLimit < 256)
     (protocolValue : protocolNumber packet.protocol = some protocol) (protocolBound : protocol < 256) :
     NetworkHeaderMatches packet (encodeIPv4Header packet dataBytes identity flags) dataBytes := by
@@ -51,7 +51,7 @@ def encodeIPv6Header (packet : PacketPolicy.Packet) (dataBytes : Nat) : List UIn
 theorem encoded_ipv6_header_matches (packet : PacketPolicy.Packet) (dataBytes : Nat)
     (source : 2^128 ≤ packet.source) (sourceLimit : packet.source < 2^129)
     (destination : 2^128 ≤ packet.destination) (destinationLimit : packet.destination < 2^129)
-    (words : packet.ipv4HeaderWords = 0) (size : dataBytes < 65536)
+    (words : packet.ipv4Ihl = 0) (size : dataBytes < 65536)
     (hop : packet.hopLimit < 256)
     (protocolValue : protocolNumber packet.protocol = some packet.ipv6NextHeader)
     (protocolBound : packet.ipv6NextHeader < 256) :

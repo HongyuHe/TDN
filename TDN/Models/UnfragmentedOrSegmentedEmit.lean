@@ -18,7 +18,7 @@ def EncodedDatagram.asWhole (datagram : EncodedDatagram) : EncodedDatagram :=
     datagram.asWhole.Raw = datagram.Raw := rfl
 
 @[simp] lemma EncodedDatagram.as_whole_mtu_bytes (datagram : EncodedDatagram) :
-    datagram.asWhole.MtuBytes = datagram.MtuBytes := rfl
+    datagram.asWhole.mtuPayloadBytes = datagram.mtuPayloadBytes := rfl
 
 @[simp] lemma EncodedDatagram.as_whole_decoded (datagram : EncodedDatagram) :
     datagram.asWhole.Decoded ↔ datagram.Decoded := by
@@ -32,9 +32,9 @@ def EncodedDatagram.asWhole (datagram : EncodedDatagram) : EncodedDatagram :=
     datagram.asWhole.fragments.length = 1 := rfl
 
 lemma EncodedDatagram.whole_fragment_mtu_bytes (datagram : EncodedDatagram) :
-    datagram.wholeFragment.MtuBytes datagram.body = datagram.MtuBytes := by
+    datagram.wholeFragment.mtuPayloadBytes datagram.body = datagram.mtuPayloadBytes := by
   cases body : datagram.body <;>
-    simp [EncodedDatagram.wholeFragment, EncodedFragment.MtuBytes, EncodedDatagram.MtuBytes,
+    simp [EncodedDatagram.wholeFragment, EncodedFragment.mtuPayloadBytes, EncodedDatagram.mtuPayloadBytes,
       EncodedFragment.Raw, EncodedDatagram.Raw, EncodedDatagram.Data, body]
 
 lemma EncodedDatagram.whole_fragment_pieces_valid (datagram : EncodedDatagram) :
@@ -61,12 +61,12 @@ lemma EncodedDatagram.decoded_header_is_unfragmented (datagram : EncodedDatagram
     exact fun ipv4 => (decoded.2.2.2.2 ipv4).2
   | ethernet packet => simp [EncodedDatagram.UnfragmentedHeader, body]
   | ipsec association body => simp [EncodedDatagram.Decoded, body] at decoded
-  | macsec association body => simp [EncodedDatagram.Decoded, body] at decoded
-  | macsecPdu association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.Decoded, body] at decoded
-  | carrier endpoint body => simp [EncodedDatagram.Decoded, body] at decoded
+  | macsecEncrypted association body => simp [EncodedDatagram.Decoded, body] at decoded
+  | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.Decoded, body] at decoded
+  | l2Tunnel endpoint body => simp [EncodedDatagram.Decoded, body] at decoded
 
 theorem EncodedDatagram.whole_packet_reassembles_from_header (datagram : EncodedDatagram) (mtu : Nat)
-    (header : datagram.UnfragmentedHeader) (fits : datagram.MtuBytes ≤ mtu) :
+    (header : datagram.UnfragmentedHeader) (fits : datagram.mtuPayloadBytes ≤ mtu) :
     datagram.asWhole.Reassembles mtu := by
   refine ⟨datagram.whole_fragment_pieces_valid, ?_, ?_⟩
   · intro fragment member
@@ -85,12 +85,12 @@ theorem EncodedDatagram.whole_packet_reassembles_from_header (datagram : Encoded
       exact ⟨rfl, rfl, rfl, header⟩
     | ethernet packet => simp [EncodedDatagram.asWhole, EncodedDatagram.wholeFragment, body]
     | ipsec association contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
-    | macsec association contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
-    | macsecPdu association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
-    | carrier endpoint contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
+    | macsecEncrypted association contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
+    | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
+    | l2Tunnel endpoint contents => simp [EncodedDatagram.UnfragmentedHeader, body] at header
 
 theorem EncodedDatagram.whole_packet_reassembles (datagram : EncodedDatagram) (mtu : Nat)
-    (decoded : datagram.Decoded) (fits : datagram.MtuBytes ≤ mtu) :
+    (decoded : datagram.Decoded) (fits : datagram.mtuPayloadBytes ≤ mtu) :
     datagram.asWhole.Reassembles mtu := by
   refine ⟨datagram.whole_fragment_pieces_valid, ?_, ?_⟩
   · intro fragment member
@@ -110,12 +110,12 @@ theorem EncodedDatagram.whole_packet_reassembles (datagram : EncodedDatagram) (m
     | ethernet header =>
       simp [EncodedDatagram.asWhole, EncodedDatagram.wholeFragment, body]
     | ipsec association body => simp [EncodedDatagram.Decoded, body] at decoded
-    | macsec association body => simp [EncodedDatagram.Decoded, body] at decoded
-    | macsecPdu association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.Decoded, body] at decoded
-    | carrier endpoint body => simp [EncodedDatagram.Decoded, body] at decoded
+    | macsecEncrypted association body => simp [EncodedDatagram.Decoded, body] at decoded
+    | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.Decoded, body] at decoded
+    | l2Tunnel endpoint body => simp [EncodedDatagram.Decoded, body] at decoded
 
 def EncodedDatagram.fragmentOnlyWhenNeeded (datagram : EncodedDatagram) (mtu : Nat) : EncodedDatagram :=
-  if datagram.MtuBytes ≤ mtu then datagram.asWhole else datagram
+  if datagram.mtuPayloadBytes ≤ mtu then datagram.asWhole else datagram
 
 @[simp] lemma EncodedDatagram.needed_fragmentation_preserves_raw (datagram : EncodedDatagram) (mtu : Nat) :
     (datagram.fragmentOnlyWhenNeeded mtu).Raw = datagram.Raw := by
@@ -123,7 +123,7 @@ def EncodedDatagram.fragmentOnlyWhenNeeded (datagram : EncodedDatagram) (mtu : N
   split <;> rfl
 
 lemma EncodedDatagram.fitting_packet_uses_one_fragment (datagram : EncodedDatagram) (mtu : Nat)
-    (fits : datagram.MtuBytes ≤ mtu) :
+    (fits : datagram.mtuPayloadBytes ≤ mtu) :
     (datagram.fragmentOnlyWhenNeeded mtu).fragments.length = 1 := by
   simp [EncodedDatagram.fragmentOnlyWhenNeeded, fits]
 

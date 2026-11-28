@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import re
 
-from requirement_clauses import render as render_clauses
+from requirement_clauses import locate, render as render_clauses
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,10 +21,7 @@ def render():
     register = json.loads((ROOT / f"data/publication/v{version}/register.json").read_text())["groups"]
     profile_summaries = {row["rg_id"]: row["profile_summary"] for row in register if row.get("profile_summary")}
     catalog = json.loads((ROOT / "specs/proof_scope.json").read_text())["groups"]
-    requirements_path = "TDN/Requirements/MscRequirements.lean"
     shared = "TDN/Requirements/CsfcRoleObligations.lean"
-    definitions = {match[1]: i for i, line in enumerate((ROOT / requirements_path).read_text().splitlines(), 1)
-                   if (match := re.match(r"def (\w+)", line))}
     clauses = {}
     in_catalog = False
     for i, line in enumerate((ROOT / shared).read_text().splitlines(), 1):
@@ -37,7 +34,6 @@ def render():
     selected = [row for row in catalog if row["decision"] == "formal"]
     other = [row for row in catalog if row["decision"] != "formal"]
     reviewed = set(verdict["reviewed_RGs"])
-    assert set(definitions) == {g["specification"].split(".")[-1] for g in selected}
     assert set(clauses) == {int(g["id"][3:]) for g in catalog}
     assert {g["id"] for g in selected} == set(verdict["selected_RGs"])
     summary = (f"TDN v{version} selects {len(selected)} of the {len(catalog)} CSfC requirement groups for proof. "
@@ -49,17 +45,46 @@ def render():
         "The [proof scope](proof_scope.json) identifies the selected groups. "
         f"The [review record](../{review}) identifies which proofs passed review. "
         "The [clause guide](requirement_clauses.md) links individual passages to their Lean conditions, examples and assumptions.", "",
+    ]
+    if verdict.get('refactor_validation'):
+        lines += [
+            f"The v{version} implementation retains the recorded requirement interpretations. "
+            f"The [refactor validation](../{verdict['refactor_validation']}) checks the current proof signatures and dependencies. "
+            "The clause guide identifies mappings changed since their independent source review.", "",
+            "## How the packet requirements use transition systems", "",
+        ]
+        def link(name, label):
+            path, line, _ = locate(name)
+            return source_link(path, line, label)
+        lines += [
+            link('TDN.DeviceDatapath.lts', 'DeviceDatapath.lts') + " uses one " +
+            link('TDN.MultiProtocolForwarding.TunnelForwardingState', 'packet state') +
+            " for IP routing, filtering, IPsec, MACsec and Layer 2 forwarding. " +
+            link('TDN.DeviceDatapath.nextStates', 'nextStates') +
+            " enumerates possible successors, and " +
+            link('TDN.DeviceDatapath.mem_nextStates_iff', 'mem_nextStates_iff') +
+            " proves that the executable results are exactly the allowed transitions.", "",
+            link('TDN.Requirements.StandardDataPlaneBridge.lts', 'The standard bridge') +
+            " adds a listed-interface proof and the source record to the device state. "
+            "Each transition preserves the source and checks the device operation and its required key evidence. " +
+            link('TDN.Requirements.StandardDataPlaneBridge.model', 'The model constructor') +
+            " supplies those transitions and their events to " +
+            link('TDN.Compliance.ForwardingModel', 'ForwardingModel') +
+            ". RG-007, RG-008, RG-029 and RG-030 use the resulting executions; their source, configuration and architecture premises remain explicit.", "",
+        ]
+    lines += [
         f"## {len(selected)} proof targets", "",
         "| RG | Requirement | Top-level Lean specification | Proof status |",
         "| --- | --- | --- | --- |",
     ]
     for g in selected:
         name = g["specification"].split(".")[-1]
+        requirements_path, line, _ = locate(g["specification"], clauses=True)
         status = "Complete model proof reviewed" if g["id"] in reviewed else "Supporting proofs only"
         if g["id"] in profile_summaries:
             status += ". " + profile_summaries[g["id"]]
         lines.append(f'| [{g["id"]}](requirement_groups.md#{g["id"].lower()}) | {g["title"]} | '
-                     f'{source_link(requirements_path, definitions[name], name)} | {status} |')
+                     f'{source_link(requirements_path, line, name)} | {status} |')
     lines.extend(["", f"## {len(other)} other catalog requirements", "",
                   "Each group keeps its original CSfC text and its place in the shared catalog. "
                   "RG-008 refers to this catalog when it requires included networks to satisfy their applicable duties. "

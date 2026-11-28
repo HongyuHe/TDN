@@ -16,8 +16,13 @@ def interpretedForwarding (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :=
 lemma interpreted_forwarding_same (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     interpretedForwarding primitive = redForwarding primitive := by rfl
 
+lemma interpreted_network_well_formed (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
+    (interpretedDeployment primitive).WellFormed :=
+  well_formed_with_associated_ip_tunnels _ (OuterTunnelNoBypass_BaselineNetwork.network_well_formed
+    material primitive wireParameters baseDeployment)
+
 theorem interpreted_deployment_covered (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    (interpretedForwarding primitive).CoversDeployment (interpretedDeployment primitive) :=
+    (interpretedForwarding primitive).AlignWith (interpretedDeployment primitive) :=
   coverage_with_associated_ip_tunnels (redForwarding primitive) (deployment primitive) (deployment_covered primitive)
 
 def capturedConfiguration := directionalConfiguration records installations
@@ -88,7 +93,7 @@ lemma gray_iface_owner : ∀ iface ∈ grayIfaces, innerOwner (capturedConfigura
     capturedConfiguration.ip.interfaceName iface = "gray" := by native_decide
 
 lemma protected_forward_chains : ∀ owner ∈ innerOwners,
-    (DataPlaneForwarding.deviceAt records.nativeDevices owner).forwardFallback = .deny ∧
+    (DataPlaneForwarding.deviceAt records.nativeDevices owner).forwardDefaultPolicy = .deny ∧
     ∀ rule ∈ (DataPlaneForwarding.deviceAt records.nativeDevices owner).forwardRules,
       rule.verdict = .allow → PacketPolicy.RequiresIpsecPolicyMatch rule "red" "gray" := by native_decide
 
@@ -97,14 +102,14 @@ lemma inner_forward_chain (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) (i
     ForwardChainRequiresIPsec (configuration primitive) iface "red" "gray" := by
   exact protected_forward_chains _ owner
 
-lemma source_layouts : ∀ iface network, sourceEntry entries iface = some network → expectedStack iface = [] := by
+lemma source_layouts : ∀ iface network, ingressEnclave entries iface = some network → expectedStack iface = [] := by
   have checked : ∀ entry ∈ entries, expectedStack entry.iface = [] := by native_decide
   intro iface network selected
   obtain ⟨entry, member, same, _⟩ := source_entry_is_recorded entries iface network selected
   rw [← same]
   exact checked entry member
 
-lemma source_receive_components : ∀ payload iface network, sourceEntry entries iface = some network →
+lemma source_receive_components : ∀ payload iface network, ingressEnclave entries iface = some network →
     receiveTarget payload (records.ifaceName iface) = none := by
   have checked : ∀ entry ∈ entries, receiveTarget ⟨0,0⟩ (records.ifaceName entry.iface) = none := by native_decide
   intro payload iface network selected
@@ -142,7 +147,7 @@ lemma inbound_tunnel_bindings : ∀ iface ∈ grayIfaces,
     ∀ policy ∈ capturedConfiguration.ip.ingressPolicies iface,
     ∀ association ∈ capturedConfiguration.ip.ingressSAs iface,
     DataPlaneForwarding.saMatchesPolicy association policy →
-    ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.seal association) ∧
+    ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.saTuple association) ∧
       tunnel.layer = .inner ∧ tunnel.receiver = records.componentName (capturedConfiguration.ip.owner iface) := by native_decide
 
 lemma outbound_tunnel_bindings : ∀ route ∈ records.routes,
@@ -152,7 +157,7 @@ lemma outbound_tunnel_bindings : ∀ route ∈ records.routes,
     route.destPrefixLow ≤ association.receiver → association.receiver ≤ route.destPrefixHigh →
     ∀ interface ∈ records.interfaces, interface.id = records.ifaceName route.egress → innerDevice interface.device →
       ∃ tunnel ∈ declaredTunnels, tunnel.layer = .inner ∧ tunnel.sender = interface.device ∧
-        tunnel.id = ipsecTunnel records (policy.seal association) := by native_decide
+        tunnel.id = ipsecTunnel records (policy.saTuple association) := by native_decide
 
 lemma external_receive_components : ∀ interface ∈ records.interfaces, innerDevice interface.device →
     interface.zone = .gray → receiveTarget ⟨0,0⟩ interface.id = some interface.device := by native_decide

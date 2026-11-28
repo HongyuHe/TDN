@@ -90,7 +90,7 @@ def project(bundle, controls, intent=None):
     owners = {i:name for name,i in bundle['deviceIds'].items()}
     records = {'components':components, 'interfaces':interfaces, 'ifaceNames':names,
         'ownerNames':[owners.get(i,'unlisted-device') for i in range(len(bundle['devices']))],
-        'policies':[], 'tunnels':[], 'pairs':[], 'masks':[], 'ipsecSizes':[],
+        'tunnels':[], 'pairs':[], 'masks':[], 'ipsecSizes':[],
         'nativeDevices':bundle['devices'], 'nativeIfaces':bundle['ports'],
         'routes':bundle['routes'], 'links':bundle['links'], 'bridges':bundle['bridges']}
     #* Native policies are constructed inside Lean from the complete captured device rules.

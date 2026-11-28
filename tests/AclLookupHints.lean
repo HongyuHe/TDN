@@ -6,15 +6,15 @@ namespace AclLookupHintTests
 
 def mask : AclFlowSelector :=
   { source := 10, destination := 20, protocol := "esp", ingress := "in", egress := "out",
-    sourcePort := none, destinationPort := none, ipv4HeaderWords := none,
+    sourcePort := none, destinationPort := none, ipv4Ihl := none,
     matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [],
     minimumBytes := 0, maximumBytes := 1400, requestFraming := false, replyFraming := false }
 
-def denyLarge : PacketAclRule := ⟨[.networkBytesRange 1401 65535], .deny⟩
+def denyLarge : PacketAclRule := ⟨[.l3PacketBytesRange 1401 65535], .deny⟩
 def permitOther : PacketAclRule := ⟨[.sourceRange 30 30], .allow⟩
 def permitSelected : PacketAclRule := ⟨[.sourceRange 10 10, .destinationRange 20 20, .protocol "esp"], .allow⟩
 def index : AclRuleIndex := ⟨[denyLarge], .branch (.leaf permitOther) (.leaf permitSelected)⟩
-def hint : AclPermitLookupHint := ⟨[true], [0]⟩
+def hint : AclPermitLookup := ⟨[true], [0]⟩
 
 example : index.Valid := by native_decide
 example : checkAclPermit index mask hint = true := by native_decide

@@ -77,7 +77,8 @@ class ConfigurationRecordTests(unittest.TestCase):
         sources = [ROOT / "TDN.lean", *ROOT.joinpath("TDN").rglob("*.lean")]
         modules = {".".join(path.relative_to(ROOT).with_suffix("").parts) for path in sources}
         tests = (path for path in ROOT.joinpath("tests").rglob("*.lean")
-                 if "runs" not in path.relative_to(ROOT / "tests").parts)
+                 if "runs" not in path.relative_to(ROOT / "tests").parts
+                 and not any(part.startswith(".") for part in path.relative_to(ROOT / "tests").parts))
         for path in [*sources, *tests]:
             for name in re.findall(r"^import (TDN[\w.]*)", path.read_text(), re.M):
                 self.assertNotIn(name, retired, str(path))

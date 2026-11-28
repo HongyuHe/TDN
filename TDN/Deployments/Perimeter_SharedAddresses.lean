@@ -7,7 +7,7 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_
 
 set_option maxRecDepth 1000000
 
-lemma address_inventory_checked (base : Deployment) :
+lemma address_inventory_checked (base : MscNetwork) :
     addressRecordsChecked (deployment base) = true := by rfl
 
 lemma no_workstations : ∀ device ∈ records.components, device.kind ≠ .workstation := by

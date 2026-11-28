@@ -30,9 +30,9 @@ lemma boundary_filter_preserves_frame_and_iface (configuration : TunnelForwardin
     filtered.frame = context.state.frame ∧ filtered.iface = context.state.iface ∧
       filtered.datapathStage = .filtered := by
   rcases step with ⟨_, forward⟩ | ⟨_, output⟩
-  · cases forward
+  · cases_datapath forward
     exact ⟨rfl, rfl, rfl⟩
-  · cases output
+  · cases_datapath output
     exact ⟨rfl, rfl, rfl⟩
 
 lemma boundary_filter_preserves_outbound_annotation (configuration : TunnelForwardingModel)
@@ -42,13 +42,13 @@ lemma boundary_filter_preserves_outbound_annotation (configuration : TunnelForwa
     requestId ∈ (policyHeader configuration filtered context.header).matchedOutboundPolicyIds := by
   have same := (boundary_filter_preserves_frame_and_iface configuration context filtered step).2.1
   rcases step with ⟨hook, _⟩ | ⟨hook, _⟩
-  · simpa only [PacketProcessing.Context.Packet, hook, policyHeader, same] using required
-  · simpa only [PacketProcessing.Context.Packet, hook, policyHeader, same] using required
+  · simpa only [PacketProcessing.Context.Packet, hook, policyHeader, DataPlaneForwarding.DataPlaneModel.aclPacket, same] using required
+  · simpa only [PacketProcessing.Context.Packet, hook, policyHeader, DataPlaneForwarding.DataPlaneModel.aclPacket, same] using required
 
 lemma configured_ipsec_suffix_has_ipsec_boundary_header (configuration : TunnelForwardingModel)
     {filtered encrypted ready : MultiProtocolForwarding.TunnelForwardingState}
-    (protect : MultiProtocolForwarding.TunnelForwardingStep configuration filtered .encryptIPsec encrypted)
-    (route : MultiProtocolForwarding.TunnelForwardingStep configuration encrypted .route ready)
+    (protect : DeviceDatapath.Step configuration filtered .encryptIPsec encrypted)
+    (route : DeviceDatapath.Step configuration encrypted .route ready)
     (header : PacketPolicy.Packet) (visible : configuration.visibleHeader ready.frame = some header) :
     IPsecPacket header := by
   obtain ⟨policy, _, association, _, _, actual, actualVisible, _, _, protocol⟩ :=
@@ -76,7 +76,7 @@ theorem outbound_boundary_ipsec_from_raw_protocol_or_required_transform
       cases suffix with
       | forwardWithoutEncap step datapathStage =>
         have frameSame : ready.frame = filtered.frame := by
-          cases step <;> simp_all
+          cases_datapath step <;> simp_all
         have actualVisible : configuration.visibleHeader ready.frame = some context.header :=
           (congrArg configuration.visibleHeader frameSame).trans filteredVisible
         have same : header = context.header :=
@@ -94,24 +94,24 @@ theorem outbound_boundary_ipsec_from_raw_protocol_or_required_transform
 
 lemma receive_preserves_frame_and_clears_authentication (configuration : TunnelForwardingModel)
     {before after : MultiProtocolForwarding.TunnelForwardingState}
-    (received : MultiProtocolForwarding.TunnelForwardingStep configuration before .receive after) :
-    after.frame = before.frame ∧ after.authenticated = [] := by
-  cases received
+    (received : DeviceDatapath.Step configuration before .receive after) :
+    after.frame = before.frame ∧ after.authenticatedInboundPolicies = [] := by
+  cases_datapath received
   exact ⟨rfl, rfl⟩
 
 lemma coherent_same_body_has_same_ipsec_protocol
     (first second : LayeredFrame.TunnelFrame) (firstHeader secondHeader : PacketPolicy.Packet)
-    (firstCoherent : first.HeadersCoherent) (secondCoherent : second.HeadersCoherent)
+    (firstCoherent : first.HeadersWellFormed) (secondCoherent : second.HeadersWellFormed)
     (body : first.body = second.body)
     (firstVisible : first.visibleHeader = some firstHeader)
     (secondVisible : second.visibleHeader = some secondHeader) :
     IPsecPacket firstHeader ↔ IPsecPacket secondHeader := by
   obtain ⟨nominal, firstBody, firstIdentity⟩ :=
-    LayeredFrame.TunnelFrame.coherent_visible firstCoherent firstHeader firstVisible
+    LayeredFrame.TunnelFrame.well_formed_visible firstCoherent firstHeader firstVisible
   obtain ⟨other, secondBody, secondIdentity⟩ :=
-    LayeredFrame.TunnelFrame.coherent_visible secondCoherent secondHeader secondVisible
+    LayeredFrame.TunnelFrame.well_formed_visible secondCoherent secondHeader secondVisible
   have same : nominal = other := Option.some.inj
-    (firstBody.symm.trans ((congrArg LayeredFrame.Body.visibleHeader body).trans secondBody))
+    (firstBody.symm.trans ((congrArg LayeredFrame.EncapStack.visibleHeader body).trans secondBody))
   subst other
   exact (ipsec_packet_under_header_identity _ _ firstIdentity).trans
     (ipsec_packet_under_header_identity _ _ secondIdentity).symm
@@ -119,7 +119,7 @@ lemma coherent_same_body_has_same_ipsec_protocol
 lemma inbound_annotation_is_native_authentication (configuration : TunnelForwardingModel)
     (context : PacketProcessing.Context)
     (direction : HookDirection context.hook .inbound) :
-    (context.Packet configuration).matchedInboundPolicyIds = context.state.authenticated := by
+    (context.Packet configuration).matchedInboundPolicyIds = context.state.authenticatedInboundPolicies := by
   cases hook : context.hook <;> simp_all [HookDirection, PacketProcessing.Context.Packet, policyHeader]
 
 theorem inbound_boundary_ipsec_from_raw_protocol_or_authentication
@@ -128,7 +128,7 @@ theorem inbound_boundary_ipsec_from_raw_protocol_or_authentication
     (context : PacketProcessing.Context) (iface : Nat) (packet : PacketPolicy.Packet)
     (atHook : context.AtHook configuration)
     (direction : HookDirection context.hook .inbound)
-    (coherent : context.entry.frame.HeadersCoherent)
+    (coherent : context.entry.frame.HeadersWellFormed)
     (view : DeviceBoundaryView configuration context .inbound iface packet)
     (permitted : IPsecPacket (context.Packet configuration) ∨
       (context.Packet configuration).matchedInboundPolicyIds ≠ []) :
@@ -141,7 +141,7 @@ theorem inbound_boundary_ipsec_from_raw_protocol_or_authentication
     have rawProtocol := ipsec_packet_at_context_header configuration context
     have rawAuthentication := inbound_annotation_is_native_authentication configuration context direction
     have entryEncrypted : ∀ entered,
-        MultiProtocolForwarding.TunnelForwardingStep configuration context.entry .decryptIPsec entered →
+        DeviceDatapath.Step configuration context.entry .decryptIPsec entered →
         IPsecPacket header := by
       intro entered decrypted
       obtain ⟨policy, _, association, _, _, actual, actualVisible, _, _, protocol⟩ :=

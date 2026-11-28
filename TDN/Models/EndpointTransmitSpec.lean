@@ -24,7 +24,7 @@ inductive Mode where
 structure Request where
   iface : Nat
   originDomain : Nat
-  body : LayeredFrame.Body
+  body : LayeredFrame.EncapStack
   application : List UInt8
   networkHeaderBytes : Nat
   transportHeaderBytes : Nat
@@ -50,11 +50,11 @@ def Request.TemplateValid (request : Request) : Prop :=
   match request.body with
   | .datagram header =>
       ((header.source < 2^32 ∧ header.destination < 2^32 ∧
-        5 ≤ header.ipv4HeaderWords ∧ header.ipv4HeaderWords ≤ 15 ∧
-        request.networkHeaderBytes = 4 * header.ipv4HeaderWords) ∨
+        5 ≤ header.ipv4Ihl ∧ header.ipv4Ihl ≤ 15 ∧
+        request.networkHeaderBytes = 4 * header.ipv4Ihl) ∨
        (2^128 ≤ header.source ∧ header.source < 2^129 ∧
         2^128 ≤ header.destination ∧ header.destination < 2^129 ∧
-        header.ipv4HeaderWords = 0 ∧ request.networkHeaderBytes = 40)) ∧
+        header.ipv4Ihl = 0 ∧ request.networkHeaderBytes = 40)) ∧
       ((header.protocol = "udp" ∧ request.transportHeaderBytes = 8) ∨
        (header.protocol = "tcp" ∧ 20 ≤ request.transportHeaderBytes ∧
         request.transportHeaderBytes ≤ 60 ∧ request.transportHeaderBytes % 4 = 0) ∨
@@ -89,22 +89,22 @@ def Request.MtuOverhead (request : Request) : Nat :=
   | .ethernet _ => request.transportHeaderBytes
   | _ => request.Overhead
 
-def Request.MtuBytes (request : Request) : Nat :=
+def Request.mtuPayloadBytes (request : Request) : Nat :=
   request.MtuOverhead + request.application.length
 
 def NetworkHeaderMatches (packet : PacketPolicy.Packet) (header : List UInt8)
     (dataBytes : Nat) : Prop :=
   (packet.source < 2^32 ∧ packet.destination < 2^32 ∧
     20 ≤ header.length ∧ header.length ≤ 60 ∧
-    field header 0 1 / 16 = 4 ∧ field header 0 1 % 16 = packet.ipv4HeaderWords ∧
-    header.length = 4 * packet.ipv4HeaderWords ∧
+    field header 0 1 / 16 = 4 ∧ field header 0 1 % 16 = packet.ipv4Ihl ∧
+    header.length = 4 * packet.ipv4Ihl ∧
     field header 2 2 = header.length + dataBytes ∧
     field header 12 4 = packet.source ∧ field header 16 4 = packet.destination ∧
     field header 8 1 = packet.hopLimit ∧
     protocolNumber packet.protocol = some (field header 9 1)) ∨
   (2^128 ≤ packet.source ∧ packet.source < 2^129 ∧
     2^128 ≤ packet.destination ∧ packet.destination < 2^129 ∧
-    field header 0 1 / 16 = 6 ∧ header.length = 40 ∧ packet.ipv4HeaderWords = 0 ∧
+    field header 0 1 / 16 = 6 ∧ header.length = 40 ∧ packet.ipv4Ihl = 0 ∧
     field header 4 2 = dataBytes ∧
     2^128 + field header 8 16 = packet.source ∧
     2^128 + field header 24 16 = packet.destination ∧
@@ -141,7 +141,7 @@ structure EncodedFragment where
 def EncodedFragment.Raw (fragment : EncodedFragment) : List UInt8 :=
   fragment.networkHeader ++ fragment.data
 
-def EncodedFragment.MtuBytes (fragment : EncodedFragment) (body : LayeredFrame.Body) : Nat :=
+def EncodedFragment.mtuPayloadBytes (fragment : EncodedFragment) (body : LayeredFrame.EncapStack) : Nat :=
   match body with
   | .ethernet _ => fragment.data.length
   | _ => fragment.Raw.length
@@ -172,7 +172,7 @@ def EncodedFragment.IPv6Fields (packet : PacketPolicy.Packet) (identity : Nat)
   (fragment.more = true → fragment.data.length % 8 = 0) ∧ fragment.offset % 8 = 0
 
 structure EncodedDatagram where
-  body : LayeredFrame.Body
+  body : LayeredFrame.EncapStack
   application : List UInt8
   networkHeader : List UInt8
   transportHeader : List UInt8
@@ -184,7 +184,7 @@ def EncodedDatagram.Data (datagram : EncodedDatagram) : List UInt8 :=
 def EncodedDatagram.Raw (datagram : EncodedDatagram) : List UInt8 :=
   datagram.networkHeader ++ datagram.Data
 
-def EncodedDatagram.MtuBytes (datagram : EncodedDatagram) : Nat :=
+def EncodedDatagram.mtuPayloadBytes (datagram : EncodedDatagram) : Nat :=
   match datagram.body with
   | .ethernet _ => datagram.Data.length
   | _ => datagram.Raw.length
@@ -193,7 +193,7 @@ def EncodedDatagram.Decoded (datagram : EncodedDatagram) : Prop :=
   match datagram.body with
   | .datagram packet =>
       packet.payloadBytes = some datagram.application ∧
-      packet.networkBytes = some datagram.Raw.length ∧
+      packet.l3PacketBytes = some datagram.Raw.length ∧
       NetworkHeaderMatches packet datagram.networkHeader datagram.Data.length ∧
       TransportHeaderMatches packet datagram.transportHeader datagram.application ∧
       (packet.source < 2^32 → packet.IPv4FragmentOffsetDecoded datagram.networkHeader ∧
@@ -208,7 +208,7 @@ def EncodedDatagram.HeaderFrom (datagram : EncodedDatagram) (request : Request) 
   | .datagram actual, .datagram template =>
       actual = { template with
         payloadBytes := some datagram.application
-        networkBytes := some datagram.Raw.length
+        l3PacketBytes := some datagram.Raw.length
         ipv4FragmentOffset := if template.source < 2^32 then some 0 else none } ∧
       datagram.networkHeader.length = request.networkHeaderBytes ∧
       datagram.transportHeader.length = request.transportHeaderBytes
@@ -221,7 +221,7 @@ def EncodedDatagram.Reassembles (datagram : EncodedDatagram) (mtu : Nat) : Prop 
     (datagram.fragments.map EncodedFragment.AsPiece) ∧
   (∀ fragment ∈ datagram.fragments,
     fragment.more = decide (fragment.offset + fragment.data.length < datagram.Data.length) ∧
-    fragment.MtuBytes datagram.body ≤ mtu) ∧
+    fragment.mtuPayloadBytes datagram.body ≤ mtu) ∧
   match datagram.body with
   | .datagram packet =>
       if datagram.fragments.length = 1 then
@@ -243,7 +243,7 @@ def EncodedDatagram.ValidFor (datagram : EncodedDatagram) (request : Request) (m
   datagram.Raw.length ≤ request.ProtocolLimit ∧
   (request.mode = .stream → datagram.Raw.length ≤ mtu) ∧
   (∀ dontFragment, request.mode = .datagram dontFragment →
-    (dontFragment = true → datagram.MtuBytes ≤ mtu) ∧
+    (dontFragment = true → datagram.mtuPayloadBytes ≤ mtu) ∧
     match datagram.body with
     | .datagram packet => packet.source < 2^32 →
         (field datagram.networkHeader 6 2 / 16384 % 2 = 1 ↔ dontFragment = true)
@@ -271,7 +271,7 @@ def Outcome.Valid (outcome : Outcome) (request : Request) (mtu : Nat) : Prop :=
       request.ProtocolLimit < request.PacketSize
   | .error .mtuExceeded => request.TemplateValid ∧
       ((request.mode = .datagram true) ∨
-        (∃ header, request.body = .ethernet header)) ∧ mtu < request.MtuBytes ∧
+        (∃ header, request.body = .ethernet header)) ∧ mtu < request.mtuPayloadBytes ∧
       request.PacketSize ≤ request.ProtocolLimit
 
 structure Processing where

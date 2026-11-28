@@ -2,9 +2,9 @@
   "schema_version": "1.2",
   "theory": {
     "schema_version": "1.0",
-    "theory_version": "v3.4",
+    "theory_version": "v3.5",
     "source_run": "v3.2-20261111T040601Z-remaining",
-    "mapping_scope": "The ontology lists roles from the CSfC document. Device kind, encryption layer and interface zone have separate meanings in Lean. The ten selected proof targets appear first for each role. Other requirements remain available in the catalog and keep their inherited role associations.",
+    "mapping_scope": "The ontology lists roles from the CSfC document. The snapshot supplies the device and interface inventory. The MSC architecture assigns roles, security levels and zones to those records. The ten selected proof targets appear first for each role.",
     "status_labels": {
       "direct": "Explicit Lean representation",
       "composed": "Combination of Lean fields",
@@ -13,70 +13,70 @@
     },
     "references": {
       "kind": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
         "anchor": "inductive DeviceKind where",
         "label": "DeviceKind",
-        "line": 11
+        "line": 10
       },
       "device": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
         "anchor": "structure Device where",
         "label": "Device",
-        "line": 18
+        "line": 17
       },
       "interface": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
         "anchor": "structure Interface where",
         "label": "Interface",
         "line": 26
       },
       "deployment": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
-        "anchor": "structure Deployment where",
-        "label": "Deployment",
-        "line": 604
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
+        "anchor": "structure MscNetwork where",
+        "label": "MscNetwork",
+        "line": 164
       },
       "ordinary": {
         "path": "TDN/Requirements/MscComplianceSchema.lean",
-        "anchor": "def Deployment.OrdinaryGray",
-        "label": "Deployment.OrdinaryGray",
-        "line": 691
+        "anchor": "def MscNetwork.TransitGray",
+        "label": "MscNetwork.TransitGray",
+        "line": 84
       },
       "service": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Models/NetworkSnapshot.lean",
         "anchor": "inductive ServiceKind where",
         "label": "ServiceKind",
-        "line": 542
+        "line": 29
       },
       "management": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Models/NetworkSnapshot.lean",
         "anchor": "structure ManagementServiceInstance where",
         "label": "ManagementServiceInstance",
-        "line": 590
+        "line": 69
       },
       "management_function": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Models/NetworkSnapshot.lean",
         "anchor": "inductive ManagementServiceFunction where",
         "label": "ManagementServiceFunction",
-        "line": 577
+        "line": 64
       },
       "management_domain": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
-        "anchor": "inductive ManagementDomain where",
-        "label": "ManagementDomain",
-        "line": 582
+        "path": "TDN/Requirements/TrustedClockSynchronization.lean",
+        "anchor": "def ManagementServiceNetwork",
+        "label": "ManagementServiceNetwork",
+        "line": 17
       },
       "authority": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
         "anchor": "structure AuthorityFacts where",
         "label": "AuthorityFacts",
-        "line": 533
+        "line": 110
       },
       "exchange": {
-        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "path": "TDN/Models/NetworkSnapshot.lean",
         "anchor": "structure ManagementExchange where",
         "label": "ManagementExchange",
-        "line": 570
+        "line": 57
       },
       "eap_role": {
         "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
@@ -109,13 +109,13 @@
         "line": 44
       },
       "services": {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def AuthenticationServices",
         "label": "AuthenticationServices",
         "line": 37
       },
       "flow": {
-        "path": "TDN/Requirements/ScopedMscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def Flow.Valid",
         "label": "Flow.Valid",
         "line": 16
@@ -124,19 +124,19 @@
         "path": "TDN/Requirements/CsfcRoleObligations.lean",
         "anchor": "def ComplianceContext.ComponentApplies",
         "label": "ComplianceContext.ComponentApplies",
-        "line": 349
+        "line": 347
       },
       "duties": {
         "path": "TDN/Requirements/CsfcRoleObligations.lean",
         "anchor": "def ComplianceContext.AllApplicableDuties",
         "label": "ComplianceContext.AllApplicableDuties",
-        "line": 419
+        "line": 418
       },
       "rg007": {
-        "path": "TDN/Requirements/MscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def nested_layer_protection",
         "label": "nested_layer_protection",
-        "line": 6
+        "line": 58
       },
       "rg012": {
         "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
@@ -145,10 +145,10 @@
         "line": 14
       },
       "rg013": {
-        "path": "TDN/Requirements/MscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def gray_firewall_path_coverage",
         "label": "gray_firewall_path_coverage",
-        "line": 17
+        "line": 137
       },
       "rg015": {
         "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
@@ -178,7 +178,7 @@
         "path": "TDN/Requirements/CsfcRoleObligations.lean",
         "anchor": "def ComplianceContext.AllApplicableDuties",
         "label": "ComplianceContext.AllApplicableDuties",
-        "line": 419
+        "line": 418
       },
       "credentials": {
         "path": "TDN/Requirements/CrossEnclavePkiIsolationSpec.lean",
@@ -196,7 +196,7 @@
         "path": "TDN/Requirements/TrustedClockSynchronization.lean",
         "anchor": "structure TimeSourceEndpoint where",
         "label": "TimeSourceEndpoint",
-        "line": 40
+        "line": 45
       },
       "external": {
         "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
@@ -247,39 +247,65 @@
         "line": 538
       },
       "rg040": {
-        "path": "TDN/Requirements/MscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def gray_firewall_allowlist",
         "label": "gray_firewall_allowlist",
-        "line": 46
+        "line": 383
       },
       "rg035": {
-        "path": "TDN/Requirements/MscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def boundary_interface_filtering",
         "label": "boundary_interface_filtering",
-        "line": 34
+        "line": 245
       },
       "rg039": {
-        "path": "TDN/Requirements/MscRequirements.lean",
+        "path": "TDN/Requirements/MscNetworkRequirements.lean",
         "anchor": "def outer_gray_interface_policy",
         "label": "outer_gray_interface_policy",
-        "line": 43
+        "line": 341
+      },
+      "snapshot": {
+        "path": "TDN/Models/NetworkSnapshot.lean",
+        "anchor": "structure NetworkSnapshot extends",
+        "label": "NetworkSnapshot",
+        "line": 91
+      },
+      "architecture": {
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
+        "anchor": "structure SecurityArchitecture (snap",
+        "label": "SecurityArchitecture",
+        "line": 143
+      },
+      "interface_lookup": {
+        "path": "TDN/Requirements/SecurityArchitecture.lean",
+        "anchor": "def SecurityArchitecture.ifaceById?",
+        "label": "SecurityArchitecture.ifaceById?",
+        "line": 151
+      },
+      "gray_workstation": {
+        "path": "TDN/Requirements/MscComplianceSchema.lean",
+        "anchor": "def MscNetwork.grayWorkstation",
+        "label": "MscNetwork.grayWorkstation",
+        "line": 63
       }
     },
     "source_hashes": {
       "TDN/Requirements/ManagementPlaneRequirements.lean": "74324a00606813bb97ce18efe1b4a7116a2ac1a391294240d78b6f1b4b2a1d24",
-      "TDN/Requirements/TwoLayerOverlayArchitecture.lean": "3165b3bd57c44ed983b368ddc34dfb00c22b287c204c1e3cc9ff98c1c7f14ab1",
+      "TDN/Requirements/TwoLayerOverlayArchitecture.lean": "6a0a3b73b8fd9e561884e63cb3e163d9a1e1e8a38a91cb99423a8e39aa7b7829",
       "TDN/Requirements/CrossEnclavePkiIsolationSpec.lean": "6e896334e989677d5b316dc0eaafe4e5dc38bd39f91c00f05b7479be3711b4f9",
-      "TDN/Requirements/CsfcRoleObligations.lean": "69d1ecd03fe0c7468ca2718c7e04c55fbc184671d120d2833acb5596d6b09c02",
-      "TDN/Requirements/CsfcRoleObligationRecords.lean": "d0e3084a0a8954f5d473109bb9fc1e6cd29f8f74181242c4229c2aafcc522c52",
-      "TDN/Requirements/MscRequirements.lean": "782bd264d4aa6230cc474a23af6f627edc0ad05b2a2dc87dfc6695fd0bc73bd3",
-      "TDN/Requirements/MscComplianceSchema.lean": "1e00467e3a72d8495db3feffb42049efdacf4e90cd951f78b8a8fa281ac0783b",
-      "TDN/Requirements/ScopedMscRequirements.lean": "91f785b65b5c92b6c2e8df7f1d409d02b7d485ff973261f5e4210569b83a52db",
-      "TDN/Requirements/NamespaceLocalIpOwnership.lean": "ea163cda25f066b84f170283ccd1530cf566cbad6ca9049de64b2cb729d6de55",
+      "TDN/Requirements/CsfcRoleObligations.lean": "149e2daf875fbe9e67c94f1673d48b2a2521956240ebbfcb8704da43ca0df013",
+      "TDN/Requirements/CsfcRoleObligationRecords.lean": "a9d69174c39f9a7f4e0b48e391da2fe03789daa5dfac9555d0aa46a543b82f8f",
+      "TDN/Requirements/MscRequirements.lean": "95a4cec00f13977ead373bba6f78a3d131204d19b50090236be00b4a272efadd",
+      "TDN/Requirements/MscComplianceSchema.lean": "41ad0e8e293cb9d3d08946570a60c88d3b51262861d1d0b0862c8909cacfba00",
+      "TDN/Requirements/MscNetworkRequirements.lean": "68584742cd5600a24a1bee2c3a4bd72e2896b3e927a8fae1b724ee691ed8101e",
+      "TDN/Requirements/NamespaceLocalIpOwnership.lean": "49df7ed1d6190f8923acb163a284be80942bf76b7399cb233d7639855e7c6eee",
       "TDN/Requirements/TunnelMtuAndFragmentationSpec.lean": "29f90c6e9bf76163dc5448fe9978cc4d58b5d3ec35250a004d6c92e1f6ac1cf0",
-      "TDN/Requirements/TrustedClockSynchronization.lean": "d8bf74ed1da6a895f63e33c3481a53d9c42d1a75210ad05054382cebc2432519",
-      "TDN/Requirements/ExtendedMscRoleSpecs.lean": "50d94518d5087985b09aa3281e507d5bbdd6b077d6ddc6f8be24df9f88faf1bb",
+      "TDN/Requirements/TrustedClockSynchronization.lean": "719d79d6953517fd12306b0283e47f551e4a89f06d690e4afdfa82ab2ae01de9",
+      "TDN/Requirements/ExtendedMscRoleSpecs.lean": "ac50c154a3c4c281739a7d272fe807354793c3c77ce75a03adedbfafdcba4d49",
+      "TDN/Requirements/SecurityArchitecture.lean": "3a78d8ffbfeec92b757c70480444e2af265b8d1f3e258e9bb5391de55b9857b7",
+      "TDN/Models/NetworkSnapshot.lean": "18d2cf174cb7882fafc8dbad61d3e8ed6d1db4ac917f91d2633e3780d393fb80",
       "TDN/Requirements/MscFirewallWaypointingTheorems.lean": "4a5d9495e62f438633da7529b3260b0fb397affff4159cf9f005550fa0860116",
-      "data/publication/v3.4/register.json": "a7ac1b456defecf26ca8158af3176e5a8bfe0ad13223b0207af1513a2f040b53"
+      "data/publication/v3.5/register.json": "a7ac1b456defecf26ca8158af3176e5a8bfe0ad13223b0207af1513a2f040b53"
     },
     "interpretations": {
       "V31-007": {
@@ -336,7 +362,7 @@
         "source_path": "data/construction/v3.2-20261031T231942Z/interpretations.md",
         "source_line": 185,
         "source_text": "Affected groups: RG-056 and RG-074. Original pages 21–25, 36 and the SR-14 footnote. Every physical Red egress crosses a CP-conforming MSC solution or AO-approved data-in-transit solution. Crossing an Inner alone is insufficient. Government-certified and CSfC paths may coexist without an unprotected path.\n\nEvery actual redundant solution component retains its fixed applicable CP duties, including Outer Firewalls and selected management components. Ordinary Gray routing infrastructure receives no invented CP security obligation. Standalone encapsulators keep RG-015 duties. Possible failover does not create an automatic availability guarantee. The fixed duty expansion and external assumption boundary remain visible. No whole-group proof completion is claimed.",
-        "summary": "Ordinary Gray routing and switching infrastructure has a narrowly defined exemption from component duties. OrdinaryGray requires the matching kind, no encryption layer or infrastructure flag, at least one Gray interface, and only Gray or local interfaces. Standalone encapsulators retain their applicable duties."
+        "summary": "Gray transit routers and switches has a narrowly defined exemption from component duties. TransitGray requires the matching kind, no encryption layer or infrastructure flag, at least one Gray interface, and only Gray or local interfaces. Standalone encapsulators retain their applicable duties."
       },
       "V31R-033": {
         "title": "RG-033: external interface sizes and optional Inner reduction",
@@ -619,7 +645,7 @@
         "expressions": [
           "Device.kind = .workstation",
           "Interface.zone = .red",
-          "Interface.managementNetwork"
+          "Interface.isManagementNetwork"
         ],
         "references": [
           "kind",
@@ -633,16 +659,17 @@
       },
       "ROLE-gray-aw": {
         "status": "composed",
-        "meaning": "A Gray workstation combines the workstation kind with a Gray management attachment. The deployment also provides the grayWorkstation predicate.",
+        "meaning": "The architecture identifies a Gray workstation from a workstation device and its attached Gray management interface.",
         "expressions": [
           "Device.kind = .workstation",
-          "Deployment.grayWorkstation",
-          "Interface.zone = .gray"
+          "MscNetwork.grayWorkstation",
+          "Interface.zone = .gray",
+          "Interface.isManagementNetwork"
         ],
         "references": [
           "kind",
           "interface",
-          "deployment",
+          "gray_workstation",
           "rg013"
         ],
         "interpretations": [
@@ -667,7 +694,7 @@
         "status": "context",
         "meaning": "Management roles are represented through service instances and component attachments. There is no single management-component device kind.",
         "expressions": [
-          "Deployment.managementServices",
+          "MscNetwork.managementServices",
           "ManagementServiceInstance"
         ],
         "references": [
@@ -682,12 +709,13 @@
         "status": "composed",
         "meaning": "Each management service records its function, hosting device, process, interface, and Red management domain.",
         "expressions": [
-          "ManagementServiceInstance.domain = .red"
+          "ManagementServiceInstance.network = \"red\""
         ],
         "references": [
           "management",
           "management_domain",
-          "management_function"
+          "management_function",
+          "interface_lookup"
         ],
         "interpretations": [
           "V31-012"
@@ -697,12 +725,13 @@
         "status": "composed",
         "meaning": "Each management service records its function, hosting device, process, interface, and Gray management domain.",
         "expressions": [
-          "ManagementServiceInstance.domain = .gray"
+          "ManagementServiceInstance.network = \"gray\""
         ],
         "references": [
           "management",
           "management_domain",
-          "management_function"
+          "management_function",
+          "interface_lookup"
         ],
         "interpretations": [
           "V31-012",
@@ -820,7 +849,7 @@
         "meaning": "Certification Authorities have a dedicated device kind and are associated with authenticated components through key-management records.",
         "expressions": [
           "Device.kind = .certificationAuthority",
-          "Deployment.keyManagementCA"
+          "MscNetwork.keyManagementCA"
         ],
         "references": [
           "kind",
@@ -836,7 +865,7 @@
         "meaning": "The CA serves Inner components through keyManagementCA relations. The component’s encryption layer identifies the CA’s architectural use.",
         "expressions": [
           "Device.kind = .certificationAuthority",
-          "Deployment.keyManagementCA"
+          "MscNetwork.keyManagementCA"
         ],
         "references": [
           "kind",
@@ -853,7 +882,7 @@
         "meaning": "The CA serves Outer components through keyManagementCA relations. The component’s encryption layer identifies the CA’s architectural use.",
         "expressions": [
           "Device.kind = .certificationAuthority",
-          "Deployment.keyManagementCA"
+          "MscNetwork.keyManagementCA"
         ],
         "references": [
           "kind",
@@ -867,7 +896,7 @@
       },
       "ROLE-local-ca": {
         "status": "context",
-        "meaning": "The CA kind and its placement can be recorded. GrayTopology separately lists locally run CA nodes for the selected Gray management security-level convention.",
+        "meaning": "The graph input identifies local CAs. Each local CA must be a CA device with a Gray interface in the architecture.",
         "expressions": [
           "DeviceKind.certificationAuthority",
           "GrayTopology.localCA"
@@ -945,7 +974,7 @@
         "expressions": [
           "Device.kind = .keyGenerationSolution",
           "AuthorityFacts.nsaApprovedGenerator",
-          "Deployment.keyManagementGenerator"
+          "MscNetwork.keyManagementGenerator"
         ],
         "references": [
           "kind",
@@ -962,7 +991,7 @@
         "meaning": "The encapsulation role uses EncapsulationUse records and the standaloneEncapsulator predicate. A device kind is available, while the actual specification checks the selected use, attachments and applicable duties.",
         "expressions": [
           "DeviceKind.encapsulator",
-          "Deployment.standaloneEncapsulator",
+          "MscNetwork.standaloneEncapsulator",
           "EncapsulationUse"
         ],
         "references": [
@@ -980,7 +1009,7 @@
         "status": "context",
         "meaning": "The model distinguishes ordinary Gray routers and screening routers. General packet routing is represented by processing records; there is no unrestricted router DeviceKind.",
         "expressions": [
-          "DeviceKind.ordinaryGrayRouter",
+          "DeviceKind.transitGrayRouter",
           "DeviceKind.screeningRouter"
         ],
         "references": [
@@ -994,8 +1023,8 @@
         "status": "composed",
         "meaning": "An ordinary Gray router has the router kind, no encryption layer and no infrastructure flag. It has at least one Gray interface; every other interface is Gray or local. Local includes device-internal interfaces such as loopback.",
         "expressions": [
-          "Device.kind = .ordinaryGrayRouter",
-          "Deployment.OrdinaryGray"
+          "Device.kind = .transitGrayRouter",
+          "MscNetwork.TransitGray"
         ],
         "references": [
           "kind",
@@ -1030,8 +1059,8 @@
         "status": "context",
         "meaning": "An ordinary Gray switch has a dedicated kind, no encryption layer and no infrastructure flag. It has at least one Gray interface and only Gray or local interfaces. Other switching behavior is represented through packet-processing records.",
         "expressions": [
-          "DeviceKind.ordinaryGraySwitch",
-          "Deployment.OrdinaryGray"
+          "DeviceKind.transitGraySwitch",
+          "MscNetwork.TransitGray"
         ],
         "references": [
           "kind",
@@ -1301,7 +1330,7 @@
         "status": "direct",
         "meaning": "The device record has an infrastructure flag. Flow.Valid requires both encryption endpoints to carry that flag.",
         "expressions": [
-          "Device.infrastructure"
+          "Device.isInfrastructure"
         ],
         "references": [
           "device",
@@ -1313,11 +1342,13 @@
       },
       "ROLE-network-device": {
         "status": "context",
-        "meaning": "Device is the general inventory record for all modeled device kinds. Source role membership beyond that inventory remains contextual.",
+        "meaning": "The snapshot records each device’s ID, site and reported kind. The MSC architecture attaches its encryption layer, security level and infrastructure role to that inventory.",
         "expressions": [
           "Device"
         ],
         "references": [
+          "snapshot",
+          "architecture",
           "device"
         ],
         "interpretations": []
@@ -1326,8 +1357,8 @@
         "status": "composed",
         "meaning": "Key management combines CA and key-generation device records, service functions, and component-to-service relations.",
         "expressions": [
-          "Deployment.keyManagementCA",
-          "Deployment.keyManagementGenerator",
+          "MscNetwork.keyManagementCA",
+          "MscNetwork.keyManagementGenerator",
           "ManagementServiceFunction.certification",
           "ManagementServiceFunction.keyGeneration"
         ],
@@ -1397,10 +1428,10 @@
         "interpretations": []
       }
     },
-    "refactoring_version": "v3.4"
+    "refactoring_version": "v3.5"
   },
   "obligations": {
-    "scope": "Roles inherit the CSfC requirements of their parent roles. The page distinguishes active proof targets from catalog requirements and shows the relevant Lean conditions for each.",
+    "scope": "Roles inherit the CSfC requirements of their parent roles. The page distinguishes active proof targets from catalog requirements and shows the relevant Lean conditions for each. The nine selected requirements that take an MSC network first check that references and labels agree with its inventory. RG-034 checks a topology graph. The catalog reads its Inner, Outer and firewall roles from the device inventory.",
     "catalog": {
       "RG-001": {
         "rg_id": "RG-001",
@@ -1412,7 +1443,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 164,
+            "line": 159,
             "label": "ComplianceContext.RequirementGroupSpec, branch 1",
             "code": "| 1 => external [.localPolicyAndUSGovernmentGuidance, .cnssPolicy, .policyConflictsReported]",
             "kind": "match_branch"
@@ -1430,7 +1461,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 165,
+            "line": 160,
             "label": "ComplianceContext.RequirementGroupSpec, branch 2",
             "code": "| 2 => each (fun device record =>\n      records.external.Confirms .evaluatedProductConfiguration\n        (.product device.id record.product record.version device.kind) ∧\n      (record.modified = true → records.external.Confirms\n        .niapModificationDoesNotAlterCertification (.component device.id)))",
             "kind": "match_branch"
@@ -1448,7 +1479,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 170,
+            "line": 165,
             "label": "ComplianceContext.RequirementGroupSpec, branch 3",
             "code": "| 3 => each (fun device record => device.kind ∈\n      [.vpn, .macsec, .grayFirewall, .outerFirewall, .innerFirewall, .authenticationServer, .intrusionPrevention] →\n      records.external.Confirms .componentsListEligibility\n        (.product device.id record.product record.version device.kind))",
             "kind": "match_branch"
@@ -1466,16 +1497,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 174,
+            "line": 169,
             "label": "ComplianceContext.RequirementGroupSpec, branch 4",
-            "code": "| 4 => IndependentComponents records d",
+            "code": "| 4 => IndependentComponents (deviceScope := deviceScope) records net",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 401,
             "label": "IndependentComponents",
-            "code": "def IndependentComponents (records : TechnicalDutyRecords) (d : Deployment) : Prop :=\n  ∀ inner ∈ d.devices, inner.layer = some .inner →\n    ∀ other ∈ d.devices, (d.InScope inner.id ∨ d.InScope other.id) →\n    other.layer = some .outer ∨ other.kind = .grayFirewall →\n    ∀ first ∈ records.components, ∀ second ∈ records.components,\n      first.component = inner.id → second.component = other.id →\n      first.physicalDevice ≠ second.physicalDevice ∧\n      (IndependentManufacturers first second ∨\n        (first.product ≠ second.product ∧ records.external.Confirms\n          .nsaIndependenceApproval (.componentPair inner.id other.id))) ∧\n      (other.layer = some .outer →\n        first.operatingSystemFamily ≠ second.operatingSystemFamily ∧\n        IndependentCryptographicLibraries records first second)",
+            "code": "def IndependentComponents (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=\n  ∀ inner ∈ net.devices, inner.layer = some .inner →\n    ∀ other ∈ net.devices, (InDeviceScope deviceScope inner.id ∨ InDeviceScope deviceScope other.id) →\n    other.layer = some .outer ∨ other.kind = .grayFirewall →\n    ∀ first ∈ records.components, ∀ second ∈ records.components,\n      first.component = inner.id → second.component = other.id →\n      first.physicalDevice ≠ second.physicalDevice ∧\n      (IndependentManufacturers first second ∨\n        (first.product ≠ second.product ∧ records.external.Confirms\n          .nsaIndependenceApproval (.componentPair inner.id other.id))) ∧\n      (other.layer = some .outer →\n        first.operatingSystemFamily ≠ second.operatingSystemFamily ∧\n        IndependentCryptographicLibraries records first second)",
             "kind": "declaration"
           }
         ],
@@ -1491,16 +1522,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 175,
+            "line": 170,
             "label": "ComplianceContext.RequirementGroupSpec, branch 5",
-            "code": "| 5 => PhysicalRoleSeparation records d",
+            "code": "| 5 => PhysicalRoleSeparation (deviceScope := deviceScope) records net",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 415,
             "label": "PhysicalRoleSeparation",
-            "code": "def PhysicalRoleSeparation (records : TechnicalDutyRecords) (d : Deployment) : Prop :=\n  ∀ first ∈ records.components, ∀ second ∈ records.components,\n    first.component ≠ second.component → (d.InScope first.component ∨ d.InScope second.component) →\n    (d.IsLayer first.component .inner ∧ d.IsLayer second.component .outer ∨\n      d.IsDevice first.component .grayFirewall ∧\n        (d.IsLayer second.component .inner ∨ d.IsLayer second.component .outer)) →\n    first.physicalDevice ≠ second.physicalDevice",
+            "code": "def PhysicalRoleSeparation (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=\n  ∀ first ∈ records.components, ∀ second ∈ records.components,\n    first.component ≠ second.component → (InDeviceScope deviceScope first.component ∨ InDeviceScope deviceScope second.component) →\n    (net.IsLayer first.component .inner ∧ net.IsLayer second.component .outer ∨\n      net.IsDevice first.component .grayFirewall ∧\n        (net.IsLayer second.component .inner ∨ net.IsLayer second.component .outer)) →\n    first.physicalDevice ≠ second.physicalDevice",
             "kind": "declaration"
           }
         ],
@@ -1516,7 +1547,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 176,
+            "line": 171,
             "label": "ComplianceContext.RequirementGroupSpec, branch 6",
             "code": "| 6 => each (fun device record =>\n      records.external.Confirms .supplyChainThreatAssessment\n        (.product device.id record.product record.version device.kind) ∧\n      records.external.Confirms .supplyChainMitigation\n        (.product device.id record.product record.version device.kind))",
             "kind": "match_branch"
@@ -1533,17 +1564,10 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 6,
-            "label": "nested_layer_protection",
-            "code": "def nested_layer_protection {S A : Type} (d : Deployment) (model : ForwardingModel S A)\n    (flows : List Flow) (flowOf : S → List A → S → PayloadId → Flow) (independentKeys : String → String → Prop) : Prop :=\n  scoped_nested_layer_protection { d with deviceScope := none } model flows flowOf independentKeys",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
             "line": 58,
-            "label": "scoped_nested_layer_protection",
-            "code": "def scoped_nested_layer_protection {S A : Type} (d : Deployment) (model : ForwardingModel S A)\n    (flows : List Flow) (flowOf : S → List A → S → PayloadId → Flow) (independentKeys : String → String → Prop) : Prop :=\n  model.CoversDeployment d ∧ ArchitectureServices d ∧\n  (∀ flow ∈ flows, flow.Valid d independentKeys) ∧\n  (∀ start actions finish, model.initial start → model.ForwardsAlongTrace start actions finish →\n    let events := model.TraceEvents actions\n    let selectedFlow := flowOf start actions finish\n    (∀ payload network, .inject payload network ∈ events →\n      selectedFlow payload ∈ flows ∧ (selectedFlow payload).sourceNetwork = network) ∧\n    (∀ earlier later payload iface layers trafficClass,\n      events = earlier ++ [.transmit payload iface layers trafficClass] ++ later →\n      model.ProtectedPayload d payload →\n      ∀ interface ∈ d.interfaces, d.InScope interface.device → interface.id = iface →\n      (interface.zone = .gray → selectedFlow payload ∈ flows ∧ layers = [(selectedFlow payload).innerTunnel] ∧\n        .encrypt payload (selectedFlow payload).innerTunnel ∈ earlier) ∧\n      (interface.zone = .black → selectedFlow payload ∈ flows ∧\n        layers = [(selectedFlow payload).outerTunnel, (selectedFlow payload).innerTunnel] ∧\n        Before earlier (.encrypt payload (selectedFlow payload).innerTunnel)\n          (.encrypt payload (selectedFlow payload).outerTunnel))) ∧\n    (∀ payload iface layers trafficClass, .receive payload iface layers trafficClass ∈ events →\n      model.ProtectedPayload d payload →\n      ∀ interface ∈ d.interfaces, d.InScope interface.device → interface.id = iface → interface.zone = .black →\n      selectedFlow payload ∈ flows ∧\n      layers = [(selectedFlow payload).outerTunnel, (selectedFlow payload).innerTunnel]) ∧\n    ∀ earlier later payload network layers,\n      events = earlier ++ [.deliver payload network layers] ++ later →\n      .inject payload (selectedFlow payload).sourceNetwork ∈ earlier → CrossedBlack d earlier payload →\n      selectedFlow payload ∈ flows ∧ network = (selectedFlow payload).destinationNetwork ∧ layers = [] ∧\n      Before earlier (.decrypt payload (selectedFlow payload).outerTunnel)\n        (.decrypt payload (selectedFlow payload).innerTunnel))",
+            "label": "nested_layer_protection",
+            "code": "def nested_layer_protection {S A : Type} {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (model : ForwardingModel S A) (flows : List Flow) (flowOf : S → List A → S → PayloadId → Flow)\n    (independentKeys : String → String → Prop) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  model.AlignWith net ∧ ArchitectureServices net ∧\n  (∀ flow ∈ flows, flow.Valid net independentKeys) ∧\n  (∀ start actions finish, model.initial start → model.ForwardsAlongTrace start actions finish →\n    let events := model.TraceEvents actions\n    let selectedFlow := flowOf start actions finish\n    (∀ payload network, .inject payload network ∈ events →\n      selectedFlow payload ∈ flows ∧ (selectedFlow payload).sourceNetwork = network) ∧\n    (∀ earlier later payload iface layers trafficClass,\n      events = earlier ++ [.transmit payload iface layers trafficClass] ++ later →\n      model.ProtectedPayload net payload →\n      ∀ interface ∈ net.interfaces, interface.id = iface →\n      (interface.zone = .gray → selectedFlow payload ∈ flows ∧ layers = [(selectedFlow payload).innerTunnel] ∧\n        .encrypt payload (selectedFlow payload).innerTunnel ∈ earlier) ∧\n      (interface.zone = .black → selectedFlow payload ∈ flows ∧\n        layers = [(selectedFlow payload).outerTunnel, (selectedFlow payload).innerTunnel] ∧\n        Before earlier (.encrypt payload (selectedFlow payload).innerTunnel)\n          (.encrypt payload (selectedFlow payload).outerTunnel))) ∧\n    (∀ payload iface layers trafficClass, .receive payload iface layers trafficClass ∈ events →\n      model.ProtectedPayload net payload →\n      ∀ interface ∈ net.interfaces, interface.id = iface → interface.zone = .black →\n      selectedFlow payload ∈ flows ∧\n      layers = [(selectedFlow payload).outerTunnel, (selectedFlow payload).innerTunnel]) ∧\n    ∀ earlier later payload network layers,\n      events = earlier ++ [.deliver payload network layers] ++ later →\n      .inject payload (selectedFlow payload).sourceNetwork ∈ earlier → CrossedBlack net earlier payload →\n      selectedFlow payload ∈ flows ∧ network = (selectedFlow payload).destinationNetwork ∧ layers = [] ∧\n      Before earlier (.decrypt payload (selectedFlow payload).outerTunnel)\n        (.decrypt payload (selectedFlow payload).innerTunnel))",
             "kind": "declaration"
           }
         ],
@@ -1559,16 +1583,16 @@
         "references": [
           {
             "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 10,
+            "line": 6,
             "label": "security_level_connectivity",
-            "code": "def security_level_connectivity {S A : Type} (context : ComplianceContext S A) : Prop :=\n  scoped_security_level_connectivity { context.deployment with deviceScope := none } context.model\n    context.authenticatedInnerPairs context.establishedInnerTunnels context.requiredConnectivity\n    context.includedUnclassified ∧\n  (∃ contexts, context ∈ contexts ∧ ReferencesClosed contexts) ∧\n  ∀ network ∈ context.includedUnclassified, context.AllApplicableDuties (.enclaveNetwork network)",
+            "code": "def security_level_connectivity {S A : Type} (context : ComplianceContext S A) : Prop :=\n  red_network_connectivity context.deployment context.model\n    context.authenticatedInnerPairs context.establishedInnerTunnels context.requiredConnectivity\n    context.includedUnclassified ∧\n  (∃ contexts, context ∈ contexts ∧ ReferencesClosed contexts) ∧\n  ∀ network ∈ context.includedUnclassified, context.AllApplicableDuties (.enclaveNetwork network)",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 89,
-            "label": "scoped_security_level_connectivity",
-            "code": "def scoped_security_level_connectivity {S A : Type} (d : Deployment)\n    (model : ForwardingModel S A) (authenticatedInnerPairs establishedInnerTunnels : List (String × String))\n    (requiredConnectivity : List (String × String)) (includedUnclassified : List String) : Prop :=\n  model.CoversDeployment d ∧\n  DedicatedInnerAssignments d.networks ∧\n  (∀ network ∈ d.networks, ∀ inner ∈ network.innerComponents,\n    ∃ device ∈ d.devices, device.id = inner ∧ device.layer = some .inner ∧\n      device.level = network.level) ∧\n  (∀ pair ∈ authenticatedInnerPairs ++ establishedInnerTunnels,\n    ∃ first ∈ d.devices, ∃ second ∈ d.devices,\n      first.id = pair.1 ∧ second.id = pair.2 ∧ first.layer = some .inner ∧\n      second.layer = some .inner ∧ first.level = second.level) ∧\n  (model.AllTraces (fun events => ∀ payload source destination layers,\n    Before events (.inject payload source) (.deliver payload destination layers) →\n    ∃ first ∈ d.networks, ∃ second ∈ d.networks,\n      first.id = source ∧ second.id = destination ∧ first.level = second.level)) ∧\n  (∀ pair ∈ requiredConnectivity, ∃ start actions finish payload,\n    model.initial start ∧ model.ForwardsAlongTrace start actions finish ∧\n    Before (model.TraceEvents actions) (.inject payload pair.1) (.deliver payload pair.2 [])) ∧\n  ∀ network ∈ includedUnclassified,\n    (∃ red ∈ d.networks, red.id = network ∧ red.level.classification = \"unclassified\")",
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 92,
+            "label": "red_network_connectivity",
+            "code": "def red_network_connectivity {S A : Type} (net : MscNetwork)\n    (model : ForwardingModel S A) (authenticatedInnerPairs establishedInnerTunnels : List (String × String))\n    (requiredConnectivity : List (String × String)) (includedUnclassified : List String) : Prop :=\n  net.WellFormed ∧\n  model.AlignWith net ∧\n  DedicatedInnerAssignments net.networks ∧\n  (∀ network ∈ net.networks, ∀ inner ∈ network.innerComponents,\n    ∃ device ∈ net.devices, device.id = inner ∧ device.layer = some .inner ∧\n      device.level = network.level) ∧\n  (∀ pair ∈ authenticatedInnerPairs ++ establishedInnerTunnels,\n    ∃ first ∈ net.devices, ∃ second ∈ net.devices,\n      first.id = pair.1 ∧ second.id = pair.2 ∧ first.layer = some .inner ∧\n      second.layer = some .inner ∧ first.level = second.level) ∧\n  (model.AllTraces (fun events => ∀ payload source destination layers,\n    Before events (.inject payload source) (.deliver payload destination layers) →\n    ∃ first ∈ net.networks, ∃ second ∈ net.networks,\n      first.id = source ∧ second.id = destination ∧ first.level = second.level)) ∧\n  (∀ pair ∈ requiredConnectivity, ∃ start actions finish payload,\n    model.initial start ∧ model.ForwardsAlongTrace start actions finish ∧\n    Before (model.TraceEvents actions) (.inject payload pair.1) (.deliver payload pair.2 [])) ∧\n  ∀ network ∈ includedUnclassified,\n    (∃ red ∈ net.networks, red.id = network ∧ red.level.classification = \"unclassified\")",
             "kind": "declaration"
           }
         ],
@@ -1584,7 +1608,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 186,
+            "line": 181,
             "label": "ComplianceContext.RequirementGroupSpec, branch 9",
             "code": "| 9 => external [.trustedRedGrayControl, .grayUnclassifiedDetermination]",
             "kind": "match_branch"
@@ -1602,9 +1626,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 187,
+            "line": 182,
             "label": "ComplianceContext.RequirementGroupSpec, branch 10",
-            "code": "| 10 => (records.independentlyManaged = true →\n      (∀ record ∈ records.components, ∀ connection ∈ record.managementConnections,\n        connection.crossesBlack = false) ∧\n      (∀ tunnel ∈ d.tunnels, tunnel.protocol = .ipsec →\n        ∃ first ∈ records.certificates, ∃ second ∈ records.certificates,\n          first.subject = tunnel.sender ∧ second.subject = tunnel.receiver ∧\n          first.issuer ∈ second.chain ∧ second.issuer ∈ first.chain))",
+            "code": "| 10 => (records.independentlyManaged = true →\n      (∀ record ∈ records.components, ∀ connection ∈ record.managementConnections,\n        connection.crossesBlack = false) ∧\n      (∀ tunnel ∈ net.tunnels, tunnel.protocol = .ipsec →\n        ∃ first ∈ records.certificates, ∃ second ∈ records.certificates,\n          first.subject = tunnel.sender ∧ second.subject = tunnel.receiver ∧\n          first.issuer ∈ second.chain ∧ second.issuer ∈ first.chain))",
             "kind": "match_branch"
           }
         ],
@@ -1620,16 +1644,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 194,
+            "line": 189,
             "label": "ComplianceContext.RequirementGroupSpec, branch 11",
-            "code": "| 11 => CentralManagementConfiguration records d",
+            "code": "| 11 => CentralManagementConfiguration records net",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 455,
             "label": "CentralManagementConfiguration",
-            "code": "def CentralManagementConfiguration (records : TechnicalDutyRecords) (d : Deployment) : Prop :=\n  ∀ site, d.centralManagementSite = some site →\n    (∀ component ∈ d.devices, d.certificateAuthenticated component.id = true →\n      ∃ authority ∈ d.devices, authority.kind = .certificationAuthority ∧\n        authority.site = site ∧ d.keyManagementCA component.id authority.id) ∧\n    (∀ first ∈ d.devices, ∀ second ∈ d.devices,\n      first.layer = some .inner → second.layer = some .outer →\n      d.certificateAuthenticated first.id = true → d.certificateAuthenticated second.id = true →\n      ∀ firstCA secondCA, d.keyManagementCA first.id firstCA →\n        d.keyManagementCA second.id secondCA → firstCA ≠ secondCA) ∧\n    (∀ component ∈ d.devices, component.kind = .macsec →\n      d.certificateAuthenticated component.id = true →\n      ∃ server ∈ d.devices, server.kind = .authenticationServer ∧ server.site = site) ∧\n    (∀ record ∈ records.components, ∀ connection ∈ record.managementConnections,\n      connection.crossesBlack = true → 2 ≤ connection.approvedEncryptionLayers) ∧\n    (∀ record ∈ records.components, record.managementConnections ≠ [] →\n      record.managementCryptographicSeparated = true)",
+            "code": "def CentralManagementConfiguration (records : TechnicalDutyRecords) (net : MscNetwork) : Prop :=\n  ∀ site, net.centralManagementSite = some site →\n    (∀ component ∈ net.devices, net.isCertificateAuthenticated component.id = true →\n      ∃ authority ∈ net.devices, authority.kind = .certificationAuthority ∧\n        authority.site = site ∧ net.keyManagementCA component.id authority.id) ∧\n    (∀ first ∈ net.devices, ∀ second ∈ net.devices,\n      first.layer = some .inner → second.layer = some .outer →\n      net.isCertificateAuthenticated first.id = true → net.isCertificateAuthenticated second.id = true →\n      ∀ firstCA secondCA, net.keyManagementCA first.id firstCA →\n        net.keyManagementCA second.id secondCA → firstCA ≠ secondCA) ∧\n    (∀ component ∈ net.devices, component.kind = .macsec →\n      net.isCertificateAuthenticated component.id = true →\n      ∃ server ∈ net.devices, server.kind = .authenticationServer ∧ server.site = site) ∧\n    (∀ record ∈ records.components, ∀ connection ∈ record.managementConnections,\n      connection.crossesBlack = true → 2 ≤ connection.approvedEncryptionLayers) ∧\n    (∀ record ∈ records.components, record.managementConnections ≠ [] →\n      record.managementCryptographicSeparated = true)",
             "kind": "declaration"
           }
         ],
@@ -1645,7 +1669,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 195,
+            "line": 190,
             "label": "ComplianceContext.RequirementGroupSpec, branch 12",
             "code": "| 12 => match subject with\n    | .deviceComponent component => context.ComponentSeparation component\n    | _ => RoleCatalog.security_level_key_and_management_separation context.records.managementDeployed\n      context.peers context.establishedTunnel",
             "kind": "match_branch"
@@ -1656,23 +1680,16 @@
       "RG-013": {
         "rg_id": "RG-013",
         "title": "Gray Firewalls on all paths needing level separation",
-        "translation": "Every Gray path that crosses the specified security-level boundary must pass through a Gray Firewall. The modeled roles and levels must match the device records. Firewalls and Outer components filter Inner peers by level; Gray management and certificate services have the stated placement and separation conditions. Each Gray Firewall must also lie on an actual Inner-to-Outer path.",
+        "translation": "Every Gray path between Inner devices at different levels must pass through a Gray Firewall. The deployment supplies its Gray links and identifies its local CAs. Device and interface records determine the roles and levels used for path and access checks. Gray firewalls and Outer devices filter Inner peers by level. The requirement also checks the placement and separation of Gray management and certificate services and requires an Inner-to-Outer path through each Gray Firewall.",
         "status": "Complete model proof reviewed",
         "proof_target": true,
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 17,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 137,
             "label": "gray_firewall_path_coverage",
-            "code": "def gray_firewall_path_coverage (d : Deployment) (topology : GrayTopology) : Prop :=\n  scoped_gray_firewall_path_coverage { d with deviceScope := none } topology",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 138,
-            "label": "scoped_gray_firewall_path_coverage",
-            "code": "def scoped_gray_firewall_path_coverage (d : Deployment) (topology : GrayTopology) : Prop :=\n  d.AddressInventoryCoherent ∧\n  (∀ node, topology.inner node ↔ d.IsLayer node .inner) ∧\n  (∀ node, topology.grayFirewall node ↔ d.IsDevice node .grayFirewall) ∧\n  (∀ node, topology.outer node ↔ d.IsLayer node .outer) ∧\n  (∀ node, topology.workstation node ↔ d.grayWorkstation node) ∧\n  (∀ node, topology.localCA node → topology.certificationAuthority node) ∧\n  (∀ node, topology.certificationAuthority node ↔\n    d.IsDevice node .certificationAuthority ∧\n      ∃ interface ∈ d.interfaces, interface.device = node ∧ interface.zone = .gray) ∧\n  (∀ node, topology.revocationService node ↔\n    d.IsDevice node .revocationService ∧\n      ∃ interface ∈ d.interfaces, interface.device = node ∧ interface.zone = .gray) ∧\n  (∀ device ∈ d.devices, d.InScope device.id → topology.level device.id = device.level) ∧\n  TDN.Requirements.graph_gray_firewall_waypointing topology.edge topology.grayFirewall topology.inner\n    (GrayManagement topology) topology.level topology.highest topology.dominates\n    (FiltersIntendedPeers d) d.authority.protectsAsClassified ∧\n  (∀ service component,\n    (topology.workstation service ∨ topology.certificationAuthority service ∨\n      topology.revocationService service) → topology.inner component →\n    topology.level service ≠ topology.level component →\n    ¬ Waypointing.ReachableWithoutWaypoint topology.edge topology.grayFirewall service component) ∧\n  (∀ outer, topology.outer outer → FiltersIntendedPeers d outer) ∧\n  (∀ firewall, topology.grayFirewall firewall → ∀ interface ∈ d.interfaces, d.InScope interface.device →\n    interface.device = firewall → ∀ direction traffic,\n      d.PermitsOnInterface interface.id direction traffic →\n      ∀ manager component, GrayManagement topology manager → topology.inner component →\n        topology.level component ≠ topology.highest →\n        ¬ ((traffic.sourceDevice = some manager ∧ traffic.destinationDevice = some component) ∨\n          (traffic.sourceDevice = some component ∧ traffic.destinationDevice = some manager))) ∧\n  ∀ firewall, topology.grayFirewall firewall → ∃ outer inner,\n    topology.outer outer ∧ topology.inner inner ∧\n    Waypointing.ReachableByLinks topology.edge inner firewall ∧\n    Waypointing.ReachableByLinks topology.edge firewall outer",
+            "code": "def gray_firewall_path_coverage {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (topology : GrayTopology) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  net.AddressInventoryWellFormed ∧\n  (∀ node, topology.localCA node → net.GrayService node .certificationAuthority) ∧\n  TDN.Requirements.graph_gray_firewall_waypointing topology.edge\n    (fun node => net.IsDevice node .grayFirewall) (fun node => net.IsLayer node .inner)\n    (GrayManagement net topology) net.deviceLevel? (some topology.highest) (Option.Rel topology.dominates)\n    (FiltersIntendedPeers net) net.authority.protectsAsClassified ∧\n  (∀ service component,\n    (net.grayWorkstation service ∨ net.GrayService service .certificationAuthority ∨\n      net.GrayService service .revocationService) → net.IsLayer component .inner →\n    net.deviceLevel? service ≠ net.deviceLevel? component →\n    ¬ Waypointing.ReachableWithoutWaypoint topology.edge (fun node => net.IsDevice node .grayFirewall) service component) ∧\n  (∀ outer, net.IsLayer outer .outer → FiltersIntendedPeers net outer) ∧\n  (∀ firewall, net.IsDevice firewall .grayFirewall → ∀ interface ∈ net.interfaces,\n    interface.device = firewall → ∀ direction traffic,\n      net.PermitsOnInterface interface.id direction traffic →\n      ∀ manager component, GrayManagement net topology manager → net.IsLayer component .inner →\n        net.deviceLevel? component ≠ some topology.highest →\n        ¬ ((traffic.sourceDevice = some manager ∧ traffic.destinationDevice = some component) ∨\n          (traffic.sourceDevice = some component ∧ traffic.destinationDevice = some manager))) ∧\n  ∀ firewall, net.IsDevice firewall .grayFirewall → ∃ outer inner,\n    net.IsLayer outer .outer ∧ net.IsLayer inner .inner ∧\n    Waypointing.ReachableByLinks topology.edge inner firewall ∧\n    Waypointing.ReachableByLinks topology.edge firewall outer",
             "kind": "declaration"
           },
           {
@@ -1680,6 +1697,34 @@
             "line": 90,
             "label": "graph_gray_firewall_waypointing",
             "code": "def graph_gray_firewall_waypointing {Node Label : Type}\n    (grayEdge : Node → Node → Prop) (grayFirewall inner management : Node → Prop)\n    (level : Node → Label) (highest : Label) (dominates : Label → Label → Prop)\n    (filtersIntendedSameLevel physicallyProtected : Node → Prop) : Prop :=\n  (∀ a b, inner a → inner b → level a ≠ level b →\n    ¬ Waypointing.ReachableWithoutWaypoint grayEdge grayFirewall a b) ∧\n  (∀ administrator component, management administrator → inner component →\n    level component ≠ highest →\n      ¬ Waypointing.ReachableWithoutWaypoint grayEdge grayFirewall administrator component) ∧\n  (∀ administrator, management administrator → level administrator = highest) ∧\n  (∀ component, inner component → dominates highest (level component)) ∧\n  (∀ firewall, grayFirewall firewall →\n    filtersIntendedSameLevel firewall ∧ physicallyProtected firewall) ∧\n  ((∃ a b, inner a ∧ inner b ∧ level a ≠ level b) → ∃ firewall, grayFirewall firewall)",
+            "kind": "declaration"
+          },
+          {
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 117,
+            "label": "GrayTopology",
+            "code": "structure GrayTopology where\n  edge : String → String → Prop\n  localCA : String → Prop\n  highest : SecurityLevel\n  dominates : SecurityLevel → SecurityLevel → Prop",
+            "kind": "declaration"
+          },
+          {
+            "path": "TDN/Requirements/MscComplianceSchema.lean",
+            "line": 63,
+            "label": "MscNetwork.grayWorkstation",
+            "code": "def MscNetwork.grayWorkstation (net : MscNetwork) (id : String) : Prop :=\n  net.IsDevice id .workstation ∧\n    ∃ iface ∈ net.interfaces, iface.device = id ∧ iface.zone = .gray ∧ iface.isManagementNetwork = true",
+            "kind": "declaration"
+          },
+          {
+            "path": "TDN/Requirements/MscComplianceSchema.lean",
+            "line": 67,
+            "label": "MscNetwork.GrayService",
+            "code": "def MscNetwork.GrayService (net : MscNetwork) (id : String) (kind : DeviceKind) : Prop :=\n  net.IsDevice id kind ∧ ∃ iface ∈ net.interfaces, iface.device = id ∧ iface.zone = .gray",
+            "kind": "declaration"
+          },
+          {
+            "path": "TDN/Requirements/MscComplianceSchema.lean",
+            "line": 70,
+            "label": "MscNetwork.deviceLevel?",
+            "code": "def MscNetwork.deviceLevel? (net : MscNetwork) (id : String) : Option SecurityLevel :=\n  (net.architecture.deviceById? id).map Device.level",
             "kind": "declaration"
           }
         ],
@@ -1695,9 +1740,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 200,
+            "line": 195,
             "label": "ComplianceContext.RequirementGroupSpec, branch 14",
-            "code": "| 14 => RoleCatalog.gray_addressing_for_level_filtering d context.addressRanges context.intendedAddressPairs",
+            "code": "| 14 => RoleCatalog.gray_addressing_for_level_filtering (deviceScope := deviceScope) net context.addressRanges context.intendedAddressPairs",
             "kind": "match_branch"
           }
         ],
@@ -1713,9 +1758,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 201,
+            "line": 196,
             "label": "ComplianceContext.RequirementGroupSpec, branch 15",
-            "code": "| 15 => macsec_encapsulation_over_ip d model context.encapsulations context.crossesIP",
+            "code": "| 15 => macsec_encapsulation_over_ip (deviceScope := deviceScope) net model context.encapsulations context.crossesIP",
             "kind": "match_branch"
           }
         ],
@@ -1731,7 +1776,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 202,
+            "line": 197,
             "label": "ComplianceContext.RequirementGroupSpec, branch 16",
             "code": "| 16 => each (fun device record => device.kind = .macsec →\n      (record.optionalClearVLAN = true → \"clear-vlan\" ∈ record.supportedFeatures) ∧\n      (record.optionalXPN = true → \"xpn\" ∈ record.supportedFeatures))",
             "kind": "match_branch"
@@ -1749,16 +1794,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 205,
+            "line": 200,
             "label": "ComplianceContext.RequirementGroupSpec, branch 17",
-            "code": "| 17 => MutuallyAuthenticatedTunnels records d",
+            "code": "| 17 => MutuallyAuthenticatedTunnels (deviceScope := deviceScope) records net",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 444,
             "label": "MutuallyAuthenticatedTunnels",
-            "code": "def MutuallyAuthenticatedTunnels (records : TechnicalDutyRecords) (d : Deployment) : Prop :=\n  ∀ tunnel ∈ d.tunnels, (d.InScope tunnel.sender ∨ d.InScope tunnel.receiver) →\n    ∃ first ∈ records.authentications, ∃ second ∈ records.authentications,\n      first.input.verifier = tunnel.sender ∧ first.input.claimant = tunnel.receiver ∧\n      second.input.verifier = tunnel.receiver ∧ second.input.claimant = tunnel.sender ∧\n      first.association = tunnel.id ∧ second.association = tunnel.id ∧\n      match tunnel.protocol with\n      | .ipsec => AuthenticatedCertificate records first ∧ AuthenticatedCertificate records second\n      | .macsec => AuthenticatedSharedKey records first tunnel.keyContext ∧\n          AuthenticatedSharedKey records second tunnel.keyContext",
+            "code": "def MutuallyAuthenticatedTunnels (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=\n  ∀ tunnel ∈ net.tunnels, (InDeviceScope deviceScope tunnel.sender ∨ InDeviceScope deviceScope tunnel.receiver) →\n    ∃ first ∈ records.authentications, ∃ second ∈ records.authentications,\n      first.input.verifier = tunnel.sender ∧ first.input.claimant = tunnel.receiver ∧\n      second.input.verifier = tunnel.receiver ∧ second.input.claimant = tunnel.sender ∧\n      first.association = tunnel.id ∧ second.association = tunnel.id ∧\n      match tunnel.protocol with\n      | .ipsec => AuthenticatedCertificate records first ∧ AuthenticatedCertificate records second\n      | .macsec => AuthenticatedSharedKey records first tunnel.keyContext ∧\n          AuthenticatedSharedKey records second tunnel.keyContext",
             "kind": "declaration"
           }
         ],
@@ -1774,7 +1819,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 206,
+            "line": 201,
             "label": "ComplianceContext.RequirementGroupSpec, branch 18",
             "code": "| 18 => each (fun device record =>\n      (device.kind = .vpn → IPsecAlgorithmConfiguration record) ∧\n      (device.kind = .macsec → record.macsecBits = 256 ∧\n        record.macsecAlgorithm ∈ [\"GCM-AES-256\", \"GCM-AES-XPN-256\"]))",
             "kind": "match_branch"
@@ -1799,7 +1844,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 210,
+            "line": 205,
             "label": "ComplianceContext.RequirementGroupSpec, branch 19",
             "code": "| 19 => each (fun device record => device.kind = .vpn → IPsecAlgorithmConfiguration record)",
             "kind": "match_branch"
@@ -1824,7 +1869,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 211,
+            "line": 206,
             "label": "ComplianceContext.RequirementGroupSpec, branch 20",
             "code": "| 20 => each (fun device record => device.kind = .vpn →\n      CertificateIdentityConfiguration records device.id record.removeDefaultCertificatesSelected)",
             "kind": "match_branch"
@@ -1849,9 +1894,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 213,
+            "line": 208,
             "label": "ComplianceContext.RequirementGroupSpec, branch 21",
-            "code": "| 21 => RoleCatalog.vpn_private_key_confinement d model context.privateKeys\n      context.privateKeyObjective context.privateKeyPolicies",
+            "code": "| 21 => RoleCatalog.vpn_private_key_confinement (deviceScope := deviceScope) net model context.privateKeys\n      context.privateKeyObjective context.privateKeyPolicies",
             "kind": "match_branch"
           }
         ],
@@ -1867,7 +1912,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 215,
+            "line": 210,
             "label": "ComplianceContext.RequirementGroupSpec, branch 22",
             "code": "| 22 => each (fun device record => device.kind = .vpn → IPsecModesAndLifetimes record)",
             "kind": "match_branch"
@@ -1892,7 +1937,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 216,
+            "line": 211,
             "label": "ComplianceContext.RequirementGroupSpec, branch 23",
             "code": "| 23 => each (fun device record => device.kind = .vpn →\n      IPsecModesAndLifetimes record ∧\n      ∀ rekey ∈ records.rekeys, rekey.device = device.id →\n        rekey.authenticatedAt < rekey.rekeyedAt ∧\n        ∃ observation ∈ records.authentications,\n          observation.input.verifier = device.id ∧ observation.input.claimant = rekey.peer ∧\n          observation.association = rekey.association ∧\n          observation.input.time = rekey.authenticatedAt ∧ AuthenticatedCertificate records observation)",
             "kind": "match_branch"
@@ -1917,9 +1962,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 224,
+            "line": 219,
             "label": "ComplianceContext.RequirementGroupSpec, branch 24",
-            "code": "| 24 => RoleCatalog.macsec_authentication_choice_and_as d model context.tlsAuth context.macsecAuthentication",
+            "code": "| 24 => RoleCatalog.macsec_authentication_choice_and_as (deviceScope := deviceScope) net model context.tlsAuth context.macsecAuthentication",
             "kind": "match_branch"
           }
         ],
@@ -1935,7 +1980,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 225,
+            "line": 220,
             "label": "ComplianceContext.RequirementGroupSpec, branch 25",
             "code": "| 25 => each (fun device record => device.kind = .macsec →\n      record.keyWrapAlgorithm = \"AES-Key-Wrap\" ∧ record.keyWrapBits = 256 ∧\n      record.macsecBits = 256 ∧ record.macsecAlgorithm ∈ [\"GCM-AES-256\", \"GCM-AES-XPN-256\"])",
             "kind": "match_branch"
@@ -1953,9 +1998,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 228,
+            "line": 223,
             "label": "ComplianceContext.RequirementGroupSpec, branch 26",
-            "code": "| 26 => each (fun device record =>\n      (device.kind = .macsec ∧ d.certificateAuthenticated device.id = true ∨\n        device.kind = .authenticationServer) → EAPAlgorithmConfiguration record)",
+            "code": "| 26 => each (fun device record =>\n      (device.kind = .macsec ∧ net.isCertificateAuthenticated device.id = true ∨\n        device.kind = .authenticationServer) → EAPAlgorithmConfiguration record)",
             "kind": "match_branch"
           },
           {
@@ -1978,9 +2023,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 231,
+            "line": 226,
             "label": "ComplianceContext.RequirementGroupSpec, branch 27",
-            "code": "| 27 => RoleCatalog.macsec_key_generation_and_server d context.macsecKeys context.macsecServers\n      context.provisioning context.eapCAKGeneratedByApprovedKGS",
+            "code": "| 27 => RoleCatalog.macsec_key_generation_and_server (deviceScope := deviceScope) net context.macsecKeys context.macsecServers\n      context.provisioning context.eapCAKGeneratedByApprovedKGS",
             "kind": "match_branch"
           }
         ],
@@ -1996,16 +2041,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 233,
+            "line": 228,
             "label": "ComplianceContext.RequirementGroupSpec, branch 28",
-            "code": "| 28 => RoleCatalog.macsec_protection_parameters d model context.macsecParameters",
+            "code": "| 28 => RoleCatalog.macsec_protection_parameters (deviceScope := deviceScope) net model context.macsecParameters",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
             "line": 462,
             "label": "MACsecParametersBound",
-            "code": "def MACsecParametersBound {S A : Type} (d : Deployment)\n    (model : ForwardingModel S A) (parameters : List MacsecParameters) : Prop :=\n  ∀ parameter ∈ parameters, d.InScope parameter.device →\n    ∀ iface ∈ model.deviceDataPlane.configuration.macIfaces,\n      model.deviceDataPlane.componentName (model.deviceDataPlane.configuration.ip.owner iface.physicalIface) = parameter.device →\n      parameter.mustSecure = (iface.settings.protectFrames && iface.settings.encryptFrames) ∧\n        parameter.confidentialityOffset = iface.settings.confidentialityOffset",
+            "code": "def MACsecParametersBound {S A : Type} (net : MscNetwork)\n    (model : ForwardingModel S A) (parameters : List MacsecParameters) (deviceScope : Option String := none) : Prop :=\n  ∀ parameter ∈ parameters, InDeviceScope deviceScope parameter.device →\n    ∀ iface ∈ model.deviceDataPlane.configuration.macsecPorts,\n      model.deviceDataPlane.componentName (model.deviceDataPlane.configuration.ip.owner iface.commonPort) = parameter.device →\n      parameter.mustSecure = (iface.settings.protectFrames && iface.settings.encryptFrames) ∧\n        parameter.confidentialityOffset = iface.settings.confidentialityOffset",
             "kind": "declaration"
           }
         ],
@@ -2020,24 +2065,17 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 20,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 207,
             "label": "inner_tunnel_no_bypass",
-            "code": "def inner_tunnel_no_bypass {S A : Type} (d : Deployment) (model : ForwardingModel S A)\n    (components : List EncryptionComponentConfiguration)\n    (outboundMACObjective inboundMACObjective : Bool) : Prop :=\n  scoped_inner_tunnel_no_bypass { d with deviceScope := none } model components\n    outboundMACObjective inboundMACObjective",
+            "code": "def inner_tunnel_no_bypass {S A : Type} {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (model : ForwardingModel S A) (components : List EncryptionComponentConfiguration)\n    (outboundMACObjective inboundMACObjective : Bool) (deviceScope : Option String := none) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  ComponentConfigurationCoverage net .inner components deviceScope ∧ LayerNoBypass net model .inner ∧\n  ∀ component ∈ components, InDeviceScope deviceScope component.id →\n    (component.protocol = .ipsec → component.isEspTunnelMode = true ∧ component.hasAssociatedIPTunnel = true) ∧\n    (outboundMACObjective = true → component.outboundMACPolicy = true) ∧\n    (inboundMACObjective = true → component.inboundMACPolicy = true)",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 215,
-            "label": "scoped_inner_tunnel_no_bypass",
-            "code": "def scoped_inner_tunnel_no_bypass {S A : Type} (d : Deployment) (model : ForwardingModel S A)\n    (components : List EncryptionComponentConfiguration)\n    (outboundMACObjective inboundMACObjective : Bool) : Prop :=\n  ComponentConfigurationCoverage d .inner components ∧ LayerNoBypass d model .inner ∧\n  ∀ component ∈ components, d.InScope component.id →\n    (component.protocol = .ipsec → component.espTunnelMode = true ∧ component.associatedIPTunnel = true) ∧\n    (outboundMACObjective = true → component.outboundMACPolicy = true) ∧\n    (inboundMACObjective = true → component.inboundMACPolicy = true)",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 181,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 173,
             "label": "TraceNoBypass",
-            "code": "def TraceNoBypass (d : Deployment) (genuineControl : PayloadId → Prop)\n    (layer : EncryptionLayer) (events : List NetworkEvent) : Prop :=\n  (∀ earlier middle later payload ingress receivedLayers receiveClass egress sentLayers sendClass,\n    events = earlier ++ [.receive payload ingress receivedLayers receiveClass] ++ middle ++\n      [.transmit payload egress sentLayers sendClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ input ∈ d.interfaces, ∀ output ∈ d.interfaces,\n      input.id = ingress → output.id = egress → input.device = output.device →\n      d.IsLayer input.device layer →\n      (input.zone = InternalZone layer → output.zone ≠ InternalZone layer →\n        ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.sender = input.device ∧\n          tunnel.id ∈ sentLayers ∧ .encrypt payload tunnel.id ∈ middle) ∧\n      (input.zone = ExternalZone layer → output.zone = InternalZone layer →\n        ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.receiver = input.device ∧\n          tunnel.id ∈ receivedLayers ∧ .decrypt payload tunnel.id ∈ middle)) ∧\n  ∀ earlier later payload iface layers trafficClass,\n    events = earlier ++ [.transmit payload iface layers trafficClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ interface ∈ d.interfaces, interface.id = iface →\n      d.IsLayer interface.device layer → interface.zone = ExternalZone layer →\n      ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.sender = interface.device ∧\n        tunnel.id ∈ layers ∧ .encrypt payload tunnel.id ∈ earlier",
+            "code": "def TraceNoBypass (net : MscNetwork) (genuineControl : PayloadId → Prop)\n    (layer : EncryptionLayer) (events : List NetworkEvent) : Prop :=\n  (∀ earlier middle later payload ingress receivedLayers receiveClass egress sentLayers sendClass,\n    events = earlier ++ [.receive payload ingress receivedLayers receiveClass] ++ middle ++\n      [.transmit payload egress sentLayers sendClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ input ∈ net.interfaces, ∀ output ∈ net.interfaces,\n      input.id = ingress → output.id = egress → input.device = output.device →\n      net.IsLayer input.device layer →\n      (input.zone = InternalZone layer → output.zone ≠ InternalZone layer →\n        ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.sender = input.device ∧\n          tunnel.id ∈ sentLayers ∧ .encrypt payload tunnel.id ∈ middle) ∧\n      (input.zone = ExternalZone layer → output.zone = InternalZone layer →\n        ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.receiver = input.device ∧\n          tunnel.id ∈ receivedLayers ∧ .decrypt payload tunnel.id ∈ middle)) ∧\n  ∀ earlier later payload iface layers trafficClass,\n    events = earlier ++ [.transmit payload iface layers trafficClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ interface ∈ net.interfaces, interface.id = iface →\n      net.IsLayer interface.device layer → interface.zone = ExternalZone layer →\n      ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.sender = interface.device ∧\n        tunnel.id ∈ layers ∧ .encrypt payload tunnel.id ∈ earlier",
             "kind": "declaration"
           }
         ],
@@ -2052,24 +2090,17 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 26,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 218,
             "label": "outer_tunnel_no_bypass",
-            "code": "def outer_tunnel_no_bypass {S A : Type} (d : Deployment) (model : ForwardingModel S A)\n    (components : List EncryptionComponentConfiguration)\n    (outboundMACObjective inboundMACObjective : Bool) : Prop :=\n  scoped_outer_tunnel_no_bypass { d with deviceScope := none } model components\n    outboundMACObjective inboundMACObjective",
+            "code": "def outer_tunnel_no_bypass {S A : Type} {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (model : ForwardingModel S A) (components : List EncryptionComponentConfiguration)\n    (outboundMACObjective inboundMACObjective : Bool) (deviceScope : Option String := none) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  ComponentConfigurationCoverage net .outer components deviceScope ∧ LayerNoBypass net model .outer ∧\n  (∀ component ∈ components, InDeviceScope deviceScope component.id →\n    (component.protocol = .ipsec → component.isEspTunnelMode = true) ∧\n    (outboundMACObjective = true → component.outboundMACPolicy = true) ∧\n    (inboundMACObjective = true → component.inboundMACPolicy = true)) ∧\n  model.AllTraces (fun events => ∀ payload ingress layers trafficClass,\n    .receive payload ingress layers trafficClass ∈ events → ¬ model.GenuineControl payload →\n    ∀ interface ∈ net.interfaces, InDeviceScope deviceScope interface.device → interface.id = ingress → interface.zone = .gray →\n      net.IsLayer interface.device .outer →\n      ∃ tunnel ∈ net.tunnels, tunnel.layer = .inner ∧ layers = [tunnel.id])",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 224,
-            "label": "scoped_outer_tunnel_no_bypass",
-            "code": "def scoped_outer_tunnel_no_bypass {S A : Type} (d : Deployment) (model : ForwardingModel S A)\n    (components : List EncryptionComponentConfiguration)\n    (outboundMACObjective inboundMACObjective : Bool) : Prop :=\n  ComponentConfigurationCoverage d .outer components ∧ LayerNoBypass d model .outer ∧\n  (∀ component ∈ components, d.InScope component.id →\n    (component.protocol = .ipsec → component.espTunnelMode = true) ∧\n    (outboundMACObjective = true → component.outboundMACPolicy = true) ∧\n    (inboundMACObjective = true → component.inboundMACPolicy = true)) ∧\n  model.AllTraces (fun events => ∀ payload ingress layers trafficClass,\n    .receive payload ingress layers trafficClass ∈ events → ¬ model.GenuineControl payload →\n    ∀ interface ∈ d.interfaces, d.InScope interface.device → interface.id = ingress → interface.zone = .gray →\n      d.IsLayer interface.device .outer →\n      ∃ tunnel ∈ d.tunnels, tunnel.layer = .inner ∧ layers = [tunnel.id])",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 181,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 173,
             "label": "TraceNoBypass",
-            "code": "def TraceNoBypass (d : Deployment) (genuineControl : PayloadId → Prop)\n    (layer : EncryptionLayer) (events : List NetworkEvent) : Prop :=\n  (∀ earlier middle later payload ingress receivedLayers receiveClass egress sentLayers sendClass,\n    events = earlier ++ [.receive payload ingress receivedLayers receiveClass] ++ middle ++\n      [.transmit payload egress sentLayers sendClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ input ∈ d.interfaces, ∀ output ∈ d.interfaces,\n      input.id = ingress → output.id = egress → input.device = output.device →\n      d.IsLayer input.device layer →\n      (input.zone = InternalZone layer → output.zone ≠ InternalZone layer →\n        ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.sender = input.device ∧\n          tunnel.id ∈ sentLayers ∧ .encrypt payload tunnel.id ∈ middle) ∧\n      (input.zone = ExternalZone layer → output.zone = InternalZone layer →\n        ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.receiver = input.device ∧\n          tunnel.id ∈ receivedLayers ∧ .decrypt payload tunnel.id ∈ middle)) ∧\n  ∀ earlier later payload iface layers trafficClass,\n    events = earlier ++ [.transmit payload iface layers trafficClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ interface ∈ d.interfaces, interface.id = iface →\n      d.IsLayer interface.device layer → interface.zone = ExternalZone layer →\n      ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.sender = interface.device ∧\n        tunnel.id ∈ layers ∧ .encrypt payload tunnel.id ∈ earlier",
+            "code": "def TraceNoBypass (net : MscNetwork) (genuineControl : PayloadId → Prop)\n    (layer : EncryptionLayer) (events : List NetworkEvent) : Prop :=\n  (∀ earlier middle later payload ingress receivedLayers receiveClass egress sentLayers sendClass,\n    events = earlier ++ [.receive payload ingress receivedLayers receiveClass] ++ middle ++\n      [.transmit payload egress sentLayers sendClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ input ∈ net.interfaces, ∀ output ∈ net.interfaces,\n      input.id = ingress → output.id = egress → input.device = output.device →\n      net.IsLayer input.device layer →\n      (input.zone = InternalZone layer → output.zone ≠ InternalZone layer →\n        ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.sender = input.device ∧\n          tunnel.id ∈ sentLayers ∧ .encrypt payload tunnel.id ∈ middle) ∧\n      (input.zone = ExternalZone layer → output.zone = InternalZone layer →\n        ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.receiver = input.device ∧\n          tunnel.id ∈ receivedLayers ∧ .decrypt payload tunnel.id ∈ middle)) ∧\n  ∀ earlier later payload iface layers trafficClass,\n    events = earlier ++ [.transmit payload iface layers trafficClass] ++ later →\n    ¬ genuineControl payload →\n    ∀ interface ∈ net.interfaces, interface.id = iface →\n      net.IsLayer interface.device layer → interface.zone = ExternalZone layer →\n      ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.sender = interface.device ∧\n        tunnel.id ∈ layers ∧ .encrypt payload tunnel.id ∈ earlier",
             "kind": "declaration"
           }
         ],
@@ -2085,9 +2116,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 238,
+            "line": 233,
             "label": "ComplianceContext.RequirementGroupSpec, branch 31",
-            "code": "| 31 => ∀ use ∈ records.routing, subject.Contains use.component →\n      (d.IsLayer use.component .outer → use.dynamicProtocol = false) ∧\n      (d.IsLayer use.component .inner → use.ownTunnelLookup = true ∨\n        (use.sourceComponent = use.component ∧ use.destinationComponent = use.component))",
+            "code": "| 31 => ∀ use ∈ records.routing, subject.Contains use.component →\n      (net.IsLayer use.component .outer → use.dynamicProtocol = false) ∧\n      (net.IsLayer use.component .inner → use.ownTunnelLookup = true ∨\n        (use.sourceComponent = use.component ∧ use.destinationComponent = use.component))",
             "kind": "match_branch"
           }
         ],
@@ -2103,9 +2134,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 242,
+            "line": 237,
             "label": "ComplianceContext.RequirementGroupSpec, branch 32",
-            "code": "| 32 => RoleCatalog.traffic_flow_confidentiality (context.coverInstallations.filter\n      (fun installation => d.deviceScope.isNone || d.deviceScope == some installation.device))",
+            "code": "| 32 => RoleCatalog.traffic_flow_confidentiality (context.coverInstallations.filter\n      (fun installation => deviceScope.isNone || deviceScope == some installation.device))",
             "kind": "match_branch"
           }
         ],
@@ -2121,9 +2152,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 244,
+            "line": 239,
             "label": "ComplianceContext.RequirementGroupSpec, branch 33",
-            "code": "| 33 => context.model.CoversDeployment d ∧\n      context.wireSizes.Correspondence context.model context.sizing ∧\n      context.wireSizes.NoFurtherFragmentation context.model context.sizing ∧ PacketSizingInventory d model context.sizing ∧\n      RoleCatalog.packet_size_configuration (context.sizing.filter\n      (fun sizing => d.interfaces.any (fun interface =>\n        interface.id == model.deviceDataPlane.ifaceName sizing.interface &&\n          (d.deviceScope.isNone || d.deviceScope == some interface.device)))) context.fragmentation",
+            "code": "| 33 => net.WellFormed ∧ context.model.AlignWith net ∧\n      context.wireSizes.Correspondence context.model context.sizing ∧\n      context.wireSizes.NoFurtherFragmentation context.model context.sizing ∧\n      PacketSizingInventory (deviceScope := deviceScope) net model context.sizing ∧\n      RoleCatalog.packet_size_configuration (context.sizing.filter\n      (fun sizing => net.interfaces.any (fun interface =>\n        interface.id == model.deviceDataPlane.ifaceName sizing.interface &&\n          (deviceScope.isNone || deviceScope == some interface.device)))) context.fragmentation",
             "kind": "match_branch"
           }
         ],
@@ -2132,14 +2163,14 @@
       "RG-034": {
         "rg_id": "RG-034",
         "title": "Outer Firewall placement for untrusted Black transport",
-        "translation": "Public Internet counts as untrusted Black transport. Declared attachments must correspond to paths. Internet-connected Outer devices attach through Outer Firewalls; other Outer devices have the specified Black connection. Every Outer-to-untrusted-Black path crosses an Outer Firewall. Each Outer also has the required internal Gray connection to a Gray Firewall or Inner component.",
+        "translation": "Public Internet counts as untrusted Black transport. The catalog reads Inner, Outer and firewall roles from inventory. Declared attachments must correspond to paths. Internet-connected Outer devices attach through Outer Firewalls. Other Outer devices have the specified Black connection. Every Outer-to-untrusted-Black path crosses an Outer Firewall. Each Outer also has the required internal Gray connection to a Gray Firewall or Inner component.",
         "status": "Complete model proof reviewed",
         "proof_target": true,
         "formalization": "Dedicated requirement specification",
         "references": [
           {
             "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 32,
+            "line": 13,
             "label": "outer_firewall_placement",
             "code": "def outer_firewall_placement := @TDN.Requirements.graph_outer_firewall_placement",
             "kind": "declaration"
@@ -2150,6 +2181,13 @@
             "label": "graph_outer_firewall_placement",
             "code": "def graph_outer_firewall_placement {Node : Type}\n    (untrustedBlack publicInternet grayFirewallRequired : Bool)\n    (edge grayConnection : Node → Node → Prop)\n    (outer firewall black grayFirewall inner : Node → Prop)\n    (insideAttachment outsideAttachment externalBlackConnection : Node → Node → Prop) : Prop :=\n  (publicInternet = true → untrustedBlack = true) ∧\n  (∀ a b, insideAttachment a b ∨ outsideAttachment a b ∨ externalBlackConnection a b →\n    Relation.ReflTransGen edge a b) ∧\n  (if publicInternet then\n    ∀ o, outer o → ∃ f b, firewall f ∧ black b ∧\n      insideAttachment o f ∧ outsideAttachment f b\n   else ∀ o, outer o → ∃ b, black b ∧ externalBlackConnection o b) ∧\n  (untrustedBlack = true → ∀ o b, outer o → black b →\n    ¬ Waypointing.ReachableWithoutWaypoint edge firewall o b) ∧\n  (if grayFirewallRequired then\n    ∀ o, outer o → ∃ g, grayFirewall g ∧ grayConnection o g\n   else ∀ o, outer o → ∃ i, inner i ∧ grayConnection o i)",
             "kind": "declaration"
+          },
+          {
+            "path": "TDN/Requirements/CsfcRoleObligations.lean",
+            "line": 247,
+            "label": "ComplianceContext.RequirementGroupSpec, branch 34",
+            "code": "| 34 => TDN.Requirements.graph_outer_firewall_placement context.untrustedBlack context.publicInternet\n      context.grayFirewallRequired context.edge context.grayConnection (fun node => net.IsLayer node .outer)\n      (fun node => net.IsDevice node .outerFirewall) context.black\n      (fun node => net.IsDevice node .grayFirewall) (fun node => net.IsLayer node .inner)\n      context.insideAttachment context.outsideAttachment context.externalBlackConnection",
+            "kind": "match_branch"
           }
         ],
         "proof_note": "Every clause of the instantiated specification is proved under its recorded model and explicit assumptions."
@@ -2163,17 +2201,10 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 34,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 245,
             "label": "boundary_interface_filtering",
-            "code": "def boundary_interface_filtering (d : Deployment) (outerFirewallRequired : Bool)\n    (firewallInternal : String → Bool) (localOuter : String → String) : Prop :=\n  scoped_boundary_interface_filtering { d with deviceScope := none } outerFirewallRequired\n    firewallInternal localOuter",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 249,
-            "label": "scoped_boundary_interface_filtering",
-            "code": "def scoped_boundary_interface_filtering (d : Deployment) (outerFirewallRequired : Bool)\n    (firewallInternal : String → Bool) (localOuter : String → String) : Prop :=\n  d.AddressInventoryCoherent ∧ d.ProcessingCoherent ∧ d.UDPBindingsCoherent ∧\n  ∀ interface ∈ d.interfaces, d.InScope interface.device → ∀ device ∈ d.devices, d.InScope device.id → interface.device = device.id →\n    ((device.layer = some .outer ∧ interface.zone = .black) ∨\n      (device.layer = some .inner ∧ interface.zone = .gray) ∨\n      (device.layer = some .inner ∧ interface.zone = .red) ∨\n      (device.kind = .outerFirewall ∧ outerFirewallRequired = true)) →\n    d.BoundaryPolicyCoverage interface ∧ ∀ direction traffic, d.BoundaryAdmission device interface direction traffic →\n      (device.layer = some .outer → interface.zone = .black →\n        ((device.kind = .vpn → d.IPsecTraffic traffic ∨\n          ApprovedControl d device.id traffic) ∧\n        (device.kind = .macsec → PacketMACsec traffic.packet ∨\n          ApprovedControl d device.id traffic) ∧\n        (direction = .outbound → d.IntendedPacketPeerAt interface.id device.id traffic))) ∧\n      (device.layer = some .inner → interface.zone = .gray →\n        d.PermittedTunnelTraffic traffic ∨ AOApprovedControl d device.id traffic) ∧\n      (device.layer = some .inner → interface.zone = .red →\n        d.redService device.id traffic.packet.source (TransportServicePort traffic.packet true) ∨\n        d.redService device.id traffic.packet.destination (TransportServicePort traffic.packet false)) ∧\n      (device.kind = .outerFirewall → outerFirewallRequired = true →\n        (d.PermittedTunnelTraffic traffic ∨ ApprovedControl d device.id traffic) ∧\n        (direction = .inbound → ¬ ApprovedControl d device.id traffic →\n          if firewallInternal interface.id then\n            LocalOuterAddress d device.id (localOuter device.id) traffic.packet.source\n          else LocalOuterAddress d device.id (localOuter device.id) traffic.packet.destination))",
+            "code": "def boundary_interface_filtering {snap : NetworkSnapshot} (arch : SecurityArchitecture snap) (outerFirewallRequired : Bool)\n    (firewallInternal : String → Bool) (localOuter : String → String) (deviceScope : Option String := none) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  net.AddressInventoryWellFormed ∧ net.ProcessingWellFormed ∧ net.UDPBindingsWellFormed ∧\n  ∀ interface ∈ net.interfaces, InDeviceScope deviceScope interface.device →\n    ∀ device ∈ net.devices, InDeviceScope deviceScope device.id → interface.device = device.id →\n    ((device.layer = some .outer ∧ interface.zone = .black) ∨\n      (device.layer = some .inner ∧ interface.zone = .gray) ∨\n      (device.layer = some .inner ∧ interface.zone = .red) ∨\n      (device.kind = .outerFirewall ∧ outerFirewallRequired = true)) →\n    net.BoundaryPolicyCoverage interface ∧ ∀ direction traffic, net.BoundaryAdmission device interface direction traffic →\n      (device.layer = some .outer → interface.zone = .black →\n        ((device.kind = .vpn → net.IPsecTraffic traffic ∨\n          ApprovedControl net device.id traffic) ∧\n        (device.kind = .macsec → PacketMACsec traffic.packet ∨\n          ApprovedControl net device.id traffic) ∧\n        (direction = .outbound → net.IntendedPacketPeerAt interface.id device.id traffic))) ∧\n      (device.layer = some .inner → interface.zone = .gray →\n        net.PermittedTunnelTraffic traffic ∨ AOApprovedControl net device.id traffic) ∧\n      (device.layer = some .inner → interface.zone = .red →\n        net.redService device.id traffic.packet.source (TransportServicePort traffic.packet true) ∨\n        net.redService device.id traffic.packet.destination (TransportServicePort traffic.packet false)) ∧\n      (device.kind = .outerFirewall → outerFirewallRequired = true →\n        (net.PermittedTunnelTraffic traffic ∨ ApprovedControl net device.id traffic) ∧\n        (direction = .inbound → ¬ ApprovedControl net device.id traffic →\n          if firewallInternal interface.id then\n            LocalOuterAddress net device.id (localOuter device.id) traffic.packet.source\n          else LocalOuterAddress net device.id (localOuter device.id) traffic.packet.destination))",
             "kind": "declaration"
           }
         ],
@@ -2189,7 +2220,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 257,
+            "line": 254,
             "label": "ComplianceContext.RequirementGroupSpec, branch 36",
             "code": "| 36 => each (fun _ record => record.enabledInterfaces = record.minimumFeasibleExposure ∧\n      ∀ interface ∈ record.unusedInterfaces, interface ∉ record.enabledInterfaces)",
             "kind": "match_branch"
@@ -2207,9 +2238,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 259,
+            "line": 256,
             "label": "ComplianceContext.RequirementGroupSpec, branch 37",
-            "code": "| 37 => RoleCatalog.outer_third_party_services d context.thirdPartyDisableObjective context.thirdPartyFeatures",
+            "code": "| 37 => RoleCatalog.outer_third_party_services (deviceScope := deviceScope) net context.thirdPartyDisableObjective context.thirdPartyFeatures",
             "kind": "match_branch"
           }
         ],
@@ -2224,17 +2255,10 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 39,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 292,
             "label": "ip_header_and_multicast_filtering",
-            "code": "def ip_header_and_multicast_filtering (d : Deployment)\n    (dropIPv4OptionsObjective : String → Bool) : Prop :=\n  scoped_ip_header_and_multicast_filtering { d with deviceScope := none } dropIPv4OptionsObjective",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 293,
-            "label": "scoped_ip_header_and_multicast_filtering",
-            "code": "def scoped_ip_header_and_multicast_filtering (d : Deployment)\n    (dropIPv4OptionsObjective : String → Bool) : Prop :=\n  (∀ device, dropIPv4OptionsObjective device = d.dropIPv4Options device) ∧\n  d.AddressInventoryCoherent ∧ d.ProcessingCoherent ∧ d.LinkPoliciesComplete ∧\n  ∀ interface ∈ d.interfaces, d.InScope interface.device → ∀ device ∈ d.devices, d.InScope device.id → interface.device = device.id →\n    HeaderFilterApplies device interface →\n    d.PolicyCoverage interface ∧\n    ∀ traffic, d.PermitsOnInterface interface.id .inbound traffic →\n      (device.layer = some .outer → interface.zone = .black →\n        traffic.multicast = false ∨ NecessaryApprovedL2Control d interface traffic) ∧\n      (device.kind = .vpn → traffic.ipVersion = some 4 → traffic.ipProtocol ∈ [6, 17, 50, 1]) ∧\n      (device.kind = .vpn → traffic.ipVersion = some 6 →\n        traffic.packet.ipv6NextHeader ∈ [50, 6, 17, 58]) ∧\n      (device.kind = .vpn → device.layer = some .outer → traffic.ipVersion = some 4 →\n        dropIPv4OptionsObjective device.id = true → traffic.packet.ipv4HeaderWords = 5)",
+            "code": "def ip_header_and_multicast_filtering {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (deviceScope : Option String := none) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  net.AddressInventoryWellFormed ∧ net.ProcessingWellFormed ∧ net.LinkPoliciesComplete ∧\n  ∀ interface ∈ net.interfaces, InDeviceScope deviceScope interface.device →\n    ∀ device ∈ net.devices, InDeviceScope deviceScope device.id → interface.device = device.id →\n    HeaderFilterApplies device interface →\n    net.PolicyCoverage interface ∧\n    ∀ traffic, net.PermitsOnInterface interface.id .inbound traffic →\n      (device.layer = some .outer → interface.zone = .black →\n        traffic.isMulticast = false ∨ NecessaryApprovedL2Control net interface traffic) ∧\n      (device.kind = .vpn → traffic.ipVersion = some 4 → traffic.ipProtocol ∈ [6, 17, 50, 1]) ∧\n      (device.kind = .vpn → traffic.ipVersion = some 6 →\n        traffic.packet.ipv6NextHeader ∈ [50, 6, 17, 58]) ∧\n      (device.kind = .vpn → device.layer = some .outer → traffic.ipVersion = some 4 →\n        net.dropIPv4Options device.id = true → traffic.packet.ipv4Ihl = 5)",
             "kind": "declaration"
           }
         ],
@@ -2249,45 +2273,38 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 43,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 341,
             "label": "outer_gray_interface_policy",
-            "code": "def outer_gray_interface_policy (d : Deployment) (cdpOnGray : Bool) : Prop :=\n  scoped_outer_gray_interface_policy { d with deviceScope := none } cdpOnGray",
+            "code": "def outer_gray_interface_policy {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (cdpOnGray : Bool) (deviceScope : Option String := none) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  net.AddressInventoryWellFormed ∧ net.ProcessingWellFormed ∧ net.UDPBindingsWellFormed ∧\n  ∀ interface ∈ net.interfaces, InDeviceScope deviceScope interface.device → net.IsLayer interface.device .outer → interface.zone = .gray →\n    net.PolicyCoverage interface ∧\n    (∀ direction traffic, net.PermitsOnInterface interface.id direction traffic →\n      OuterGrayRestrictions net interface direction cdpOnGray traffic ∧\n      OuterPolicyAllowance net interface.device cdpOnGray traffic) ∧\n    ∀ direction hook traffic, net.PacketEligibleAt interface direction hook traffic →\n      OuterGrayRestrictions net interface direction cdpOnGray traffic →\n      OuterPolicyAllowance net interface.device cdpOnGray traffic →\n      net.PermitsAtHook interface.id direction hook traffic",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 340,
-            "label": "scoped_outer_gray_interface_policy",
-            "code": "def scoped_outer_gray_interface_policy (d : Deployment) (cdpOnGray : Bool) : Prop :=\n  d.AddressInventoryCoherent ∧ d.ProcessingCoherent ∧ d.UDPBindingsCoherent ∧\n  ∀ interface ∈ d.interfaces, d.InScope interface.device → d.IsLayer interface.device .outer → interface.zone = .gray →\n    d.PolicyCoverage interface ∧\n    (∀ direction traffic, d.PermitsOnInterface interface.id direction traffic →\n      OuterGrayRestrictions d interface direction cdpOnGray traffic ∧\n      OuterPolicyAllowance d interface.device cdpOnGray traffic) ∧\n    ∀ direction hook traffic, d.PacketEligibleAt interface direction hook traffic →\n      OuterGrayRestrictions d interface direction cdpOnGray traffic →\n      OuterPolicyAllowance d interface.device cdpOnGray traffic →\n      d.PermitsAtHook interface.id direction hook traffic",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 329,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 330,
             "label": "OuterGrayRestrictions",
-            "code": "def OuterGrayRestrictions (d : Deployment) (interface : Interface) (direction : Direction)\n    (cdpOnGray : Bool) (traffic : Traffic) : Prop :=\n  d.HeaderEligible interface traffic ∧\n  (traffic.trafficClass = .management → OuterManagementInitiation d traffic) ∧\n  (direction = .inbound → d.reachableSource interface.id traffic.packet.source) ∧\n  (traffic.trafficClass = .protectedData → ¬ RevocationHTTP traffic →\n    d.SameLevelInner traffic ∨\n      (d.grayManagementService interface.device traffic ∧ d.GrayManagementTunnel traffic)) ∧\n  (traffic.service = \"http\" → cdpOnGray = true → d.IsDevice interface.device .vpn →\n    traffic.innerRevocation = true)",
+            "code": "def OuterGrayRestrictions (net : MscNetwork) (interface : Interface) (direction : Direction)\n    (cdpOnGray : Bool) (traffic : Traffic) : Prop :=\n  net.HeaderEligible interface traffic ∧\n  (traffic.trafficClass = .management → OuterManagementInitiation net traffic) ∧\n  (direction = .inbound → net.reachableSource interface.id traffic.packet.source) ∧\n  (traffic.trafficClass = .protectedData → ¬ RevocationHTTP traffic →\n    net.SameLevelInner traffic ∨\n      (net.grayManagementService interface.device traffic ∧ net.GrayManagementTunnel traffic)) ∧\n  (traffic.service = \"http\" → cdpOnGray = true → net.IsDevice interface.device .vpn →\n    traffic.isInnerRevocation = true)",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 322,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 323,
             "label": "OuterPolicyAllowance",
-            "code": "def OuterPolicyAllowance (d : Deployment) (device : String) (cdpOnGray : Bool)\n    (traffic : Traffic) : Prop :=\n  OuterTunnelAllowance d device traffic ∨\n    (cdpOnGray = true ∧ d.IsDevice device .vpn ∧ RevocationHTTP traffic) ∨\n    ((traffic.trafficClass = .management ∨ traffic.trafficClass = .control) ∧\n      d.policyApproved device traffic)",
+            "code": "def OuterPolicyAllowance (net : MscNetwork) (device : String) (cdpOnGray : Bool)\n    (traffic : Traffic) : Prop :=\n  OuterTunnelAllowance net device traffic ∨\n    (cdpOnGray = true ∧ net.IsDevice device .vpn ∧ RevocationHTTP traffic) ∨\n    ((traffic.trafficClass = .management ∨ traffic.trafficClass = .control) ∧\n      net.policyApproved device traffic)",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 314,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 315,
             "label": "OuterTunnelAllowance",
-            "code": "def OuterTunnelAllowance (d : Deployment) (device : String) (traffic : Traffic) : Prop :=\n  (d.TunnelTraffic traffic ∨ (∃ source destination, d.CarrierInnerPair traffic source destination)) ∧\n    ((d.SameLevelInner traffic ∧ d.AppropriateInnerTunnel traffic) ∨\n      (d.grayManagementService device traffic ∧ d.GrayManagementTunnel traffic))",
+            "code": "def OuterTunnelAllowance (net : MscNetwork) (device : String) (traffic : Traffic) : Prop :=\n  (net.TunnelTraffic traffic ∨ (∃ source destination, net.L2TunnelInnerPair traffic source destination)) ∧\n    ((net.SameLevelInner traffic ∧ net.AppropriateInnerTunnel traffic) ∨\n      (net.grayManagementService device traffic ∧ net.GrayManagementTunnel traffic))",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 309,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 310,
             "label": "OuterManagementInitiation",
-            "code": "def OuterManagementInitiation (d : Deployment) (traffic : Traffic) : Prop :=\n  traffic.trafficClass = .management ∧\n    (d.grayWorkstation traffic.originator ∨\n      (d.IsLayer traffic.originator .outer ∧ traffic.service ∈ [\"logging\", \"authentication\"]))",
+            "code": "def OuterManagementInitiation (net : MscNetwork) (traffic : Traffic) : Prop :=\n  traffic.trafficClass = .management ∧\n    (net.grayWorkstation traffic.originator ∨\n      (net.IsLayer traffic.originator .outer ∧ traffic.service ∈ [\"logging\", \"authentication\"]))",
             "kind": "declaration"
           }
         ],
@@ -2302,31 +2319,24 @@
         "formalization": "Dedicated requirement specification",
         "references": [
           {
-            "path": "TDN/Requirements/MscRequirements.lean",
-            "line": 46,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 383,
             "label": "gray_firewall_allowlist",
-            "code": "def gray_firewall_allowlist (d : Deployment) (grayFirewallRequired : Bool) : Prop :=\n  scoped_gray_firewall_allowlist { d with deviceScope := none } grayFirewallRequired",
+            "code": "def gray_firewall_allowlist {snap : NetworkSnapshot} (arch : SecurityArchitecture snap)\n    (grayFirewallRequired : Bool) (deviceScope : Option String := none) : Prop :=\n  let net : MscNetwork := ⟨snap, arch⟩\n  net.WellFormed ∧\n  net.AddressInventoryWellFormed ∧\n  (grayFirewallRequired = true → net.ProcessingWellFormed ∧ net.UDPBindingsWellFormed ∧\n    ∀ interface ∈ net.interfaces, InDeviceScope deviceScope interface.device →\n      net.IsDevice interface.device .grayFirewall → net.PolicyCoverage interface ∧\n        (∀ direction traffic, net.PermitsOnInterface interface.id direction traffic →\n          GrayFirewallRestrictions net interface direction traffic ∧\n          GrayPolicyAllowance net interface traffic) ∧\n        ∀ direction hook traffic, net.PacketEligibleAt interface direction hook traffic →\n          net.GrayForwardPermission interface hook traffic →\n          GrayFirewallRestrictions net interface direction traffic →\n          GrayPolicyAllowance net interface traffic →\n          net.PermitsAtHook interface.id direction hook traffic) ∧\n  ∀ interface ∈ net.interfaces, InDeviceScope deviceScope interface.device → net.IsDevice interface.device .grayFirewall →\n    ∀ direction traffic, DifferentClassificationVPNs net traffic →\n      ¬ net.PermitsOnInterface interface.id direction traffic",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 379,
-            "label": "scoped_gray_firewall_allowlist",
-            "code": "def scoped_gray_firewall_allowlist (d : Deployment) (grayFirewallRequired : Bool) : Prop :=\n  d.AddressInventoryCoherent ∧\n  (grayFirewallRequired = true → d.ProcessingCoherent ∧ d.UDPBindingsCoherent ∧\n    ∀ interface ∈ d.interfaces, d.InScope interface.device →\n      d.IsDevice interface.device .grayFirewall → d.PolicyCoverage interface ∧\n        (∀ direction traffic, d.PermitsOnInterface interface.id direction traffic →\n          GrayFirewallRestrictions d interface direction traffic ∧\n          GrayPolicyAllowance d interface traffic) ∧\n        ∀ direction hook traffic, d.PacketEligibleAt interface direction hook traffic →\n          d.GrayForwardPermission interface hook traffic →\n          GrayFirewallRestrictions d interface direction traffic →\n          GrayPolicyAllowance d interface traffic →\n          d.PermitsAtHook interface.id direction hook traffic) ∧\n  ∀ interface ∈ d.interfaces, d.InScope interface.device → d.IsDevice interface.device .grayFirewall →\n    ∀ direction traffic, DifferentClassificationVPNs d traffic →\n      ¬ d.PermitsOnInterface interface.id direction traffic",
-            "kind": "declaration"
-          },
-          {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 370,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 374,
             "label": "GrayFirewallRestrictions",
-            "code": "def GrayFirewallRestrictions (d : Deployment) (interface : Interface) (direction : Direction)\n    (traffic : Traffic) : Prop :=\n  d.HeaderEligible interface traffic ∧\n  (traffic.trafficClass = .management → GrayManagementAllowance d interface traffic) ∧\n  (traffic.trafficClass = .protectedData → ¬ RevocationHTTP traffic → d.SameLevelInner traffic) ∧\n  (direction = .inbound → d.reachableSource interface.id traffic.packet.source) ∧\n  (traffic.service = \"http\" → traffic.innerRevocation = true) ∧\n  ¬ DifferentClassificationVPNs d traffic",
+            "code": "def GrayFirewallRestrictions (net : MscNetwork) (interface : Interface) (direction : Direction)\n    (traffic : Traffic) : Prop :=\n  net.HeaderEligible interface traffic ∧\n  (traffic.trafficClass = .management → GrayManagementAllowance net interface traffic) ∧\n  (traffic.trafficClass = .protectedData → ¬ RevocationHTTP traffic → net.SameLevelInner traffic) ∧\n  (direction = .inbound → net.reachableSource interface.id traffic.packet.source) ∧\n  (traffic.service = \"http\" → traffic.isInnerRevocation = true) ∧\n  ¬ DifferentClassificationVPNs net traffic",
             "kind": "declaration"
           },
           {
-            "path": "TDN/Requirements/ScopedMscRequirements.lean",
-            "line": 357,
+            "path": "TDN/Requirements/MscNetworkRequirements.lean",
+            "line": 361,
             "label": "GrayPolicyAllowance",
-            "code": "def GrayPolicyAllowance (d : Deployment) (interface : Interface) (traffic : Traffic) : Prop :=\n  ((d.TunnelTraffic traffic ∨ (∃ source destination, d.CarrierInnerPair traffic source destination)) ∧\n    d.SameLevelInner traffic ∧ d.AppropriateInnerTunnel traffic) ∨ RevocationHTTP traffic ∨\n    GrayManagementAllowance d interface traffic ∨\n    (traffic.trafficClass = .control ∧ d.policyApproved interface.device traffic)",
+            "code": "def GrayPolicyAllowance (net : MscNetwork) (interface : Interface) (traffic : Traffic) : Prop :=\n  ((net.TunnelTraffic traffic ∨ (∃ source destination, net.L2TunnelInnerPair traffic source destination)) ∧\n    net.SameLevelInner traffic ∧ net.AppropriateInnerTunnel traffic) ∨ RevocationHTTP traffic ∨\n    GrayManagementAllowance net interface traffic ∨\n    (traffic.trafficClass = .control ∧ net.policyApproved interface.device traffic)",
             "kind": "declaration"
           }
         ],
@@ -2342,7 +2352,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 263,
+            "line": 260,
             "label": "ComplianceContext.RequirementGroupSpec, branch 41",
             "code": "| 41 => each (fun device record => ControlServiceConfiguration record device)",
             "kind": "match_branch"
@@ -2367,30 +2377,30 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 264,
+            "line": 261,
             "label": "ComplianceContext.RequirementGroupSpec, branch 42",
-            "code": "| 42 => each (fun device _ => TrustedTimeConfiguration records.time device d)",
+            "code": "| 42 => each (fun device _ => TrustedTimeConfiguration records.time device net)",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/TrustedClockSynchronization.lean",
-            "line": 254,
+            "line": 259,
             "label": "TrustedTimeConfiguration",
-            "code": "def TrustedTimeConfiguration (observations : TimeObservationInventory)\n    (device : Device) (d : Deployment) : Prop :=\n  ∀ client zone, client.component = device.id → client.Required d zone →\n    TimeConfigurationForClient observations d client zone",
+            "code": "def TrustedTimeConfiguration (observations : TimeObservationInventory)\n    (device : Device) (net : MscNetwork) : Prop :=\n  ∀ client zone, client.component = device.id → client.Required net zone →\n    TimeConfigurationForClient observations net client zone",
             "kind": "declaration"
           },
           {
             "path": "TDN/Requirements/TrustedClockSynchronization.lean",
-            "line": 246,
+            "line": 251,
             "label": "TimeConfigurationForClient",
-            "code": "def TimeConfigurationForClient (observations : TimeObservationInventory) (d : Deployment)\n    (client : TimeClient) (zone : Zone) : Prop :=\n  (∃ binding ∈ observations.bindings, binding.client = client) ∧\n  ∀ binding ∈ observations.bindings, binding.client = client →\n    (∃ use ∈ observations.uses, binding.InScope use) ∧\n    ∀ use ∈ observations.uses, binding.InScope use →\n      ∃ record ∈ observations.services, record.ValidUse observations d zone binding use",
+            "code": "def TimeConfigurationForClient (observations : TimeObservationInventory) (net : MscNetwork)\n    (client : TimeClient) (zone : Zone) : Prop :=\n  (∃ binding ∈ observations.bindings, binding.client = client) ∧\n  ∀ binding ∈ observations.bindings, binding.client = client →\n    (∃ use ∈ observations.uses, binding.InScope use) ∧\n    ∀ use ∈ observations.uses, binding.InScope use →\n      ∃ record ∈ observations.services, record.ValidUse observations net zone binding use",
             "kind": "declaration"
           },
           {
             "path": "TDN/Requirements/TrustedClockSynchronization.lean",
-            "line": 209,
+            "line": 214,
             "label": "TimeServiceRecord.ValidUse",
-            "code": "def TimeServiceRecord.ValidUse (record : TimeServiceRecord)\n    (observations : TimeObservationInventory) (d : Deployment) (zone : Zone)\n    (binding : TimeClockBinding) (use : TimeClockUse) : Prop :=\n  record.binding = binding.id ∧ use.binding = binding.id ∧ binding.InScope use ∧\n  use.clock = binding.clock ∧ use.clockKind = binding.clockKind ∧ use.process = binding.process ∧\n  use.executable = binding.executable ∧\n  record.source.Bound d zone ∧ observations.runtime.sourceTrusted record.source ∧\n  ∃ configuration ∈ observations.configurations,\n    configuration.id = record.configuration ∧\n    use.configuration = configuration.id ∧ configuration.clock = binding.clock ∧\n    configuration.source = record.source ∧ configuration.adjustmentEnabled = true ∧\n    configuration.observer = binding.observer ∧ binding.operatingFrom ≤ configuration.order ∧\n    use.source = record.source ∧\n    (match configuration.maximumRemainingCorrectionNanoseconds with\n      | none => True\n      | some maximum => ∃ offset, use.remainingCorrectionNanoseconds = some offset ∧\n          offset.natAbs ≤ maximum) ∧\n    (match configuration.maximumSkewMilliPpm with\n      | none => True\n      | some maximum => ∃ skew, use.skewMilliPpm = some skew ∧ skew ≤ maximum) ∧\n    ∃ update ∈ observations.updates,\n      update.id = record.update ∧ use.update = update.id ∧\n      update.configuration = configuration.id ∧ update.clock = binding.clock ∧\n      update.source = record.source ∧ update.operation.Valid ∧\n      update.process = configuration.synchronizerProcess ∧\n      (match update.operation with\n        | .correction _ _ => True\n        | .discipline process => process = configuration.synchronizerProcess) ∧\n      update.observer = binding.observer ∧ configuration.order < update.order ∧\n      update.order < use.order ∧\n      (∀ later ∈ observations.updates, later.clock = binding.clock →\n        later.observer = binding.observer → later.order ≤ use.order →\n        later.order ≤ update.order) ∧\n      ∀ invalidation ∈ observations.invalidations, invalidation.clock = binding.clock →\n        invalidation.observer = binding.observer →\n        ¬ (update.order ≤ invalidation.order ∧ invalidation.order ≤ use.order)",
+            "code": "def TimeServiceRecord.ValidUse (record : TimeServiceRecord)\n    (observations : TimeObservationInventory) (net : MscNetwork) (zone : Zone)\n    (binding : TimeClockBinding) (use : TimeClockUse) : Prop :=\n  record.binding = binding.id ∧ use.binding = binding.id ∧ binding.InScope use ∧\n  use.clock = binding.clock ∧ use.clockKind = binding.clockKind ∧ use.process = binding.process ∧\n  use.executable = binding.executable ∧\n  record.source.Bound net zone ∧ observations.runtime.sourceTrusted record.source ∧\n  ∃ configuration ∈ observations.configurations,\n    configuration.id = record.configuration ∧\n    use.configuration = configuration.id ∧ configuration.clock = binding.clock ∧\n    configuration.source = record.source ∧ configuration.adjustmentEnabled = true ∧\n    configuration.observer = binding.observer ∧ binding.operatingFrom ≤ configuration.order ∧\n    use.source = record.source ∧\n    (match configuration.maximumRemainingCorrectionNanoseconds with\n      | none => True\n      | some maximum => ∃ offset, use.remainingCorrectionNanoseconds = some offset ∧\n          offset.natAbs ≤ maximum) ∧\n    (match configuration.maximumSkewMilliPpm with\n      | none => True\n      | some maximum => ∃ skew, use.skewMilliPpm = some skew ∧ skew ≤ maximum) ∧\n    ∃ update ∈ observations.updates,\n      update.id = record.update ∧ use.update = update.id ∧\n      update.configuration = configuration.id ∧ update.clock = binding.clock ∧\n      update.source = record.source ∧ update.operation.Valid ∧\n      update.process = configuration.synchronizerProcess ∧\n      (match update.operation with\n        | .correction _ _ => True\n        | .discipline process => process = configuration.synchronizerProcess) ∧\n      update.observer = binding.observer ∧ configuration.order < update.order ∧\n      update.order < use.order ∧\n      (∀ later ∈ observations.updates, later.clock = binding.clock →\n        later.observer = binding.observer → later.order ≤ use.order →\n        later.order ≤ update.order) ∧\n      ∀ invalidation ∈ observations.invalidations, invalidation.clock = binding.clock →\n        invalidation.observer = binding.observer →\n        ¬ (update.order ≤ invalidation.order ∧ invalidation.order ≤ use.order)",
             "kind": "declaration"
           }
         ],
@@ -2406,7 +2416,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 265,
+            "line": 262,
             "label": "ComplianceContext.RequirementGroupSpec, branch 43",
             "code": "| 43 => context.ConfigurationDefaults subject",
             "kind": "match_branch"
@@ -2431,16 +2441,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 266,
+            "line": 263,
             "label": "ComplianceContext.RequirementGroupSpec, branch 44",
-            "code": "| 44 => ManagementAttachmentConfiguration records d",
+            "code": "| 44 => ManagementAttachmentConfiguration (deviceScope := deviceScope) records net",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 527,
             "label": "ManagementAttachmentConfiguration",
-            "code": "def ManagementAttachmentConfiguration (records : TechnicalDutyRecords) (d : Deployment) : Prop :=\n  records.managementDeployed = true →\n  (∃ red ∈ d.devices, red.kind = .workstation ∧\n    ∃ interface ∈ d.interfaces, interface.device = red.id ∧ interface.zone = .red ∧\n      interface.managementNetwork = true) ∧\n  (∃ gray ∈ d.devices, gray.kind = .workstation ∧\n    ∃ interface ∈ d.interfaces, interface.device = gray.id ∧ interface.zone = .gray ∧\n      interface.managementNetwork = true) ∧\n  ∀ device ∈ d.devices, d.InScope device.id →\n    ∀ record ∈ records.components, record.component = device.id →\n      ManagementSeparation record ∧\n      (∀ iface ∈ record.managementInterfaces, ∃ interface ∈ d.interfaces,\n        interface.id = iface ∧ interface.device = device.id ∧ interface.managementNetwork = true) ∧\n      record.managementConnections ≠ [] ∧\n      ∀ connection ∈ record.managementConnections,\n        connection.component = device.id ∧\n        (∃ workstation ∈ d.devices, workstation.id = connection.initiatedFromAW ∧\n          workstation.kind = .workstation ∧\n          ∃ source ∈ d.interfaces, source.device = workstation.id ∧\n            source.managementNetwork = true ∧\n            ∃ target ∈ d.interfaces, target.id = connection.interface ∧\n              target.device = device.id ∧ target.managementNetwork = true ∧\n              source.zone = target.zone ∧\n              (device.layer = some .inner ∨ device.kind = .innerFirewall →\n                target.zone = .red) ∧\n              (device.layer = some .outer ∨ device.kind = .grayFirewall →\n                target.zone = .gray))",
+            "code": "def ManagementAttachmentConfiguration (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=\n  records.managementDeployed = true →\n  (∃ red ∈ net.devices, red.kind = .workstation ∧\n    ∃ interface ∈ net.interfaces, interface.device = red.id ∧ interface.zone = .red ∧\n      interface.isManagementNetwork = true) ∧\n  (∃ gray ∈ net.devices, gray.kind = .workstation ∧\n    ∃ interface ∈ net.interfaces, interface.device = gray.id ∧ interface.zone = .gray ∧\n      interface.isManagementNetwork = true) ∧\n  ∀ device ∈ net.devices, InDeviceScope deviceScope device.id →\n    ∀ record ∈ records.components, record.component = device.id →\n      ManagementSeparation record ∧\n      (∀ iface ∈ record.managementInterfaces, ∃ interface ∈ net.interfaces,\n        interface.id = iface ∧ interface.device = device.id ∧ interface.isManagementNetwork = true) ∧\n      record.managementConnections ≠ [] ∧\n      ∀ connection ∈ record.managementConnections,\n        connection.component = device.id ∧\n        (∃ workstation ∈ net.devices, workstation.id = connection.initiatedFromAW ∧\n          workstation.kind = .workstation ∧\n          ∃ source ∈ net.interfaces, source.device = workstation.id ∧\n            source.isManagementNetwork = true ∧\n            ∃ target ∈ net.interfaces, target.id = connection.interface ∧\n              target.device = device.id ∧ target.isManagementNetwork = true ∧\n              source.zone = target.zone ∧\n              (device.layer = some .inner ∨ device.kind = .innerFirewall →\n                target.zone = .red) ∧\n              (device.layer = some .outer ∨ device.kind = .grayFirewall →\n                target.zone = .gray))",
             "kind": "declaration"
           },
           {
@@ -2463,7 +2473,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 267,
+            "line": 264,
             "label": "ComplianceContext.RequirementGroupSpec, branch 45",
             "code": "| 45 => each (fun device record => device.kind = .workstation →\n      WorkstationHostConfiguration records record ∧\n      records.external.Confirms .vendorAndLocalHardening (.component device.id) ∧\n      records.external.Confirms .protectedFacility (.component device.id))",
             "kind": "match_branch"
@@ -2488,7 +2498,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 271,
+            "line": 268,
             "label": "ComplianceContext.RequirementGroupSpec, branch 46",
             "code": "| 46 => each (fun _ record => ManagementTransportConfiguration record)",
             "kind": "match_branch"
@@ -2513,9 +2523,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 272,
+            "line": 269,
             "label": "ComplianceContext.RequirementGroupSpec, branch 47",
-            "code": "| 47 => RoleCatalog.administrator_authentication d context.certificateAdminObjective context.nistAdminObjective\n      context.administrativeEvents context.accounts context.sessions context.awAdministrators",
+            "code": "| 47 => RoleCatalog.administrator_authentication net context.certificateAdminObjective context.nistAdminObjective\n      context.administrativeEvents context.accounts context.sessions context.awAdministrators",
             "kind": "match_branch"
           },
           {
@@ -2538,16 +2548,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 274,
+            "line": 271,
             "label": "ComplianceContext.RequirementGroupSpec, branch 48",
-            "code": "| 48 => each (fun device _ => ProvisioningConfiguration records d device.id)",
+            "code": "| 48 => each (fun device _ => ProvisioningConfiguration records net device.id)",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 562,
             "label": "ProvisioningConfiguration",
-            "code": "def ProvisioningConfiguration (records : TechnicalDutyRecords) (d : Deployment)\n    (component : String) : Prop :=\n  (∀ certificate ∈ records.certificates, certificate.subject = component →\n    certificate.vendorDefault = false → certificate.selfSigned = false →\n    certificate.proprietary = false →\n    ∃ provision ∈ records.provisioning, provision.component = component ∧\n      provision.certificate = certificate.id) ∧\n  ∀ provision ∈ records.provisioning, provision.component = component →\n    d.authority.securityAdministrator provision.administrator ∧\n    provision.keyGeneratedOnComponent = true ∧ provision.csr ≠ \"\" ∧\n    provision.securePhysicalArea = true ∧ provision.outOfBand = true ∧\n    provision.provisionedAt < provision.firstUsedAt ∧\n    (∀ authentication ∈ records.authentications,\n      authentication.input.credential = provision.certificate →\n      provision.provisionedAt < authentication.input.time) ∧\n    (∃ certificate ∈ records.certificates, certificate.id = provision.certificate ∧\n      certificate.subject = component ∧ certificate.issuer = provision.ca) ∧\n    (∃ authority ∈ d.devices, authority.id = provision.ca ∧\n      authority.kind = .certificationAuthority ∧ d.keyManagementCA component authority.id)",
+            "code": "def ProvisioningConfiguration (records : TechnicalDutyRecords) (net : MscNetwork)\n    (component : String) : Prop :=\n  (∀ certificate ∈ records.certificates, certificate.subject = component →\n    certificate.vendorDefault = false → certificate.selfSigned = false →\n    certificate.proprietary = false →\n    ∃ provision ∈ records.provisioning, provision.component = component ∧\n      provision.certificate = certificate.id) ∧\n  ∀ provision ∈ records.provisioning, provision.component = component →\n    net.authority.securityAdministrator provision.administrator ∧\n    provision.keyGeneratedOnComponent = true ∧ provision.csr ≠ \"\" ∧\n    provision.securePhysicalArea = true ∧ provision.outOfBand = true ∧\n    provision.provisionedAt < provision.firstUsedAt ∧\n    (∀ authentication ∈ records.authentications,\n      authentication.input.credential = provision.certificate →\n      provision.provisionedAt < authentication.input.time) ∧\n    (∃ certificate ∈ records.certificates, certificate.id = provision.certificate ∧\n      certificate.subject = component ∧ certificate.issuer = provision.ca) ∧\n    (∃ authority ∈ net.devices, authority.id = provision.ca ∧\n      authority.kind = .certificationAuthority ∧ net.keyManagementCA component authority.id)",
             "kind": "declaration"
           }
         ],
@@ -2563,7 +2573,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 275,
+            "line": 272,
             "label": "ComplianceContext.RequirementGroupSpec, branch 49",
             "code": "| 49 => external [.authorizedAdministratorClearance, .outerAdministratorClearance]",
             "kind": "match_branch"
@@ -2581,16 +2591,16 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 276,
+            "line": 273,
             "label": "ComplianceContext.RequirementGroupSpec, branch 50",
-            "code": "| 50 => SIEMConfiguration records d",
+            "code": "| 50 => SIEMConfiguration (deviceScope := deviceScope) records net",
             "kind": "match_branch"
           },
           {
             "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
             "line": 588,
             "label": "SIEMConfiguration",
-            "code": "def SIEMConfiguration (records : TechnicalDutyRecords) (d : Deployment) : Prop :=\n  ∀ device ∈ d.devices, d.InScope device.id → ∀ zone,\n    ComponentMonitoringZone d device zone →\n    (∃ siem ∈ d.devices, siem.kind = .siem ∧\n      ∃ interface ∈ d.interfaces, interface.device = siem.id ∧\n        (interface.zone = zone ∨ (zone = .gray ∧ interface.zone = .red))) →\n    ∀ source ∈ records.components, source.component = device.id →\n    ∃ receiver ∈ d.devices, receiver.kind = .siem ∧ source.siem = some receiver.id ∧\n      ∃ interface ∈ d.interfaces, interface.device = receiver.id ∧\n        source.siemZone = some interface.zone ∧\n        (interface.zone = zone ∨\n          (zone = .gray ∧ interface.zone = .red ∧ source.approvedCrossDomainPath = true)) ∧\n        source.loggingEnabled = true ∧\n        ∃ target ∈ records.components, target.component = receiver.id ∧\n          device.id ∈ target.collectedLogSources ∧ device.id ∈ target.analyzedLogSources ∧\n          target.alerts ≠ [] ∧\n          (zone = .red → source.flowLoggingEnabled = true ∧\n            device.id ∈ target.collectedFlowSources ∧ device.id ∈ target.analyzedFlowSources) ∧\n          (device.layer = some .outer ∨ device.kind = .grayFirewall →\n            \"unexpected-boundary-traffic-drop\" ∈ target.alerts)",
+            "code": "def SIEMConfiguration (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=\n  ∀ device ∈ net.devices, InDeviceScope deviceScope device.id → ∀ zone,\n    ComponentMonitoringZone net device zone →\n    (∃ siem ∈ net.devices, siem.kind = .siem ∧\n      ∃ interface ∈ net.interfaces, interface.device = siem.id ∧\n        (interface.zone = zone ∨ (zone = .gray ∧ interface.zone = .red))) →\n    ∀ source ∈ records.components, source.component = device.id →\n    ∃ receiver ∈ net.devices, receiver.kind = .siem ∧ source.siem = some receiver.id ∧\n      ∃ interface ∈ net.interfaces, interface.device = receiver.id ∧\n        source.siemZone = some interface.zone ∧\n        (interface.zone = zone ∨\n          (zone = .gray ∧ interface.zone = .red ∧ source.approvedCrossDomainPath = true)) ∧\n        source.loggingEnabled = true ∧\n        ∃ target ∈ records.components, target.component = receiver.id ∧\n          device.id ∈ target.collectedLogSources ∧ device.id ∈ target.analyzedLogSources ∧\n          target.alerts ≠ [] ∧\n          (zone = .red → source.flowLoggingEnabled = true ∧\n            device.id ∈ target.collectedFlowSources ∧ device.id ∈ target.analyzedFlowSources) ∧\n          (device.layer = some .outer ∨ device.kind = .grayFirewall →\n            \"unexpected-boundary-traffic-drop\" ∈ target.alerts)",
             "kind": "declaration"
           }
         ],
@@ -2606,7 +2616,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 277,
+            "line": 274,
             "label": "ComplianceContext.RequirementGroupSpec, branch 51",
             "code": "| 51 => ∀ solution ∈ records.crossDomainSolutions,\n      records.external.Confirms .crossDomainDoDI (.component solution) ∧\n      records.external.Confirms .crossDomainConnectionGuide (.component solution) ∧\n      records.external.Confirms .crossDomainOfficialBaseline (.component solution)",
             "kind": "match_branch"
@@ -2624,7 +2634,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 281,
+            "line": 278,
             "label": "ComplianceContext.RequirementGroupSpec, branch 52",
             "code": "| 52 => each (fun device _ =>\n      (device.kind ≠ .outerFirewall →\n        records.external.Confirms .grayPhysicalProtection (.component device.id)) ∧\n      records.external.Confirms .authorizedPhysicalAccess (.component device.id) ∧\n      records.external.Confirms .classifiedDisposalOrAODeclassification (.component device.id) ∧\n      (device.kind = .macsec →\n        records.external.Confirms .macsecConfigurationProtection (.component device.id)))",
             "kind": "match_branch"
@@ -2642,7 +2652,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 288,
+            "line": 285,
             "label": "ComplianceContext.RequirementGroupSpec, branch 53",
             "code": "| 53 => (∀ first ∈ records.attachments, ∀ second ∈ records.attachments,\n      first.outer = second.outer → first.inner ≠ second.inner →\n      first.serialPredecessor = none ∧ second.serialPredecessor = none ∧\n      first.vlanTrunk = false ∧ second.vlanTrunk = false ∧\n      (first.redNetwork ≠ second.redNetwork →\n        first.outerPhysicalInterface ≠ second.outerPhysicalInterface))",
             "kind": "match_branch"
@@ -2660,9 +2670,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 294,
+            "line": 291,
             "label": "ComplianceContext.RequirementGroupSpec, branch 54",
-            "code": "| 54 => match subject with\n    | .deviceComponent component => context.ComponentInterop component\n    | _ => RoleCatalog.site_interoperability d model context.requiredSitePairs context.interoperation context.payloadDomain",
+            "code": "| 54 => match subject with\n    | .deviceComponent component => context.ComponentInterop component\n    | _ => RoleCatalog.site_interoperability (deviceScope := deviceScope) net model\n        context.requiredSitePairs context.interoperation context.payloadDomain",
             "kind": "match_branch"
           }
         ],
@@ -2678,9 +2688,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 297,
+            "line": 295,
             "label": "ComplianceContext.RequirementGroupSpec, branch 55",
-            "code": "| 55 => (records.combinedSolutionRequiresGrayFirewall = true →\n      ∃ firewall ∈ d.devices, firewall.kind = .grayFirewall) ∧\n      (records.combinedEndUserSolution = true ↔ context.companionFirewalls ≠ []) ∧\n      ∀ companion ∈ context.companionFirewalls, companion.Requirements d records",
+            "code": "| 55 => (records.combinedSolutionRequiresGrayFirewall = true →\n      ∃ firewall ∈ net.devices, firewall.kind = .grayFirewall) ∧\n      (records.combinedEndUserSolution = true ↔ context.companionFirewalls ≠ []) ∧\n      ∀ companion ∈ context.companionFirewalls, companion.Requirements net records",
             "kind": "match_branch"
           }
         ],
@@ -2696,9 +2706,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 301,
+            "line": 299,
             "label": "ComplianceContext.RequirementGroupSpec, branch 56",
-            "code": "| 56 => red_egress_waypointing d context.red context.outside context.conformingMSC context.aoApprovedProtection",
+            "code": "| 56 => red_egress_waypointing net context.red context.outside context.conformingMSC context.aoApprovedProtection",
             "kind": "match_branch"
           }
         ],
@@ -2714,7 +2724,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 302,
+            "line": 300,
             "label": "ComplianceContext.RequirementGroupSpec, branch 57",
             "code": "| 57 => each (fun device _ =>\n      ∀ duty ∈ [.aoVirusUpdatePolicy, .criticalPatchTesting, .localPatchingPolicy, .tempest],\n        records.external.Confirms duty (.component device.id))",
             "kind": "match_branch"
@@ -2732,7 +2742,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 305,
+            "line": 303,
             "label": "ComplianceContext.RequirementGroupSpec, branch 58",
             "code": "| 58 => each (fun device _ =>\n      records.external.Confirms .authorizedHardwareInventory (.component device.id) ∧\n      records.external.Confirms .baselineAvailableToAuditor (.component device.id))",
             "kind": "match_branch"
@@ -2750,7 +2760,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 308,
+            "line": 306,
             "label": "ComplianceContext.RequirementGroupSpec, branch 59",
             "code": "| 59 => external [.procurementPurposeExclusion]",
             "kind": "match_branch"
@@ -2768,7 +2778,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 309,
+            "line": 307,
             "label": "ComplianceContext.RequirementGroupSpec, branch 60",
             "code": "| 60 => external [.nsaAuditPermission, .nsaAuditCooperation, .annualAOAudit, .annualAuditResultsReview]",
             "kind": "match_branch"
@@ -2786,7 +2796,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 310,
+            "line": 308,
             "label": "ComplianceContext.RequirementGroupSpec, branch 61",
             "code": "| 61 => external [.nsaRegistrationApproval, .aoRegistrationPackage, .annualRenewal,\n      .registrationChanges, .versionMigrationDeadline]",
             "kind": "match_branch"
@@ -2804,7 +2814,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 312,
+            "line": 310,
             "label": "ComplianceContext.RequirementGroupSpec, branch 62",
             "code": "| 62 => each (fun device _ => AuditRetentionConfiguration records device.id) ∧\n      external [.incidentResponseGuidance, .auditLowSpacePlan, .auditOffloadPlan,\n        .auditOverflowPlan, .auditPowerPlan]",
             "kind": "match_branch"
@@ -2829,7 +2839,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 315,
+            "line": 313,
             "label": "ComplianceContext.RequirementGroupSpec, branch 63",
             "code": "| 63 => each (fun _ record => if record.passwordAlternativeSelected then\n      record.domainAuthenticationService.isSome = true else 112 ≤ record.infrastructureSecretEntropyBits)",
             "kind": "match_branch"
@@ -2847,7 +2857,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 317,
+            "line": 315,
             "label": "ComplianceContext.RequirementGroupSpec, branch 64",
             "code": "| 64 => external [.incidentDeadlineAndChannel, .incidentRequiredFields,\n      .reportSecurityFailure, .reportClassifiedCompromise, .reportMaliciousGrayTraffic,\n      .reportUnauthorizedClassifiedAccess, .reportUnauthorizedDestination,\n      .reportMaliciousConfigurationChange, .reportUnauthorizedPrivilegeEscalation,\n      .reportConcurrentCertificateReuse, .reportMaliciousPhysicalTampering,\n      .reportProtectionLayerFailure, .reportSignificantServiceDegradation,\n      .reportOuterConnectionDiscrepancy, .reportInnerConnectionDiscrepancy]",
             "kind": "match_branch"
@@ -2865,7 +2875,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 324,
+            "line": 322,
             "label": "ComplianceContext.RequirementGroupSpec, branch 65",
             "code": "| 65 => external [.differentAdministratorAndAuditor, .differentRedAndGrayAdministrators] ∧\n      (records.optionalRoleMACSelected = true → external [.optionalRoleMAC])",
             "kind": "match_branch"
@@ -2883,7 +2893,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 326,
+            "line": 324,
             "label": "ComplianceContext.RequirementGroupSpec, branch 66",
             "code": "| 66 => external [.securityTraining, .tamperInspection]",
             "kind": "match_branch"
@@ -2901,9 +2911,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 327,
+            "line": 325,
             "label": "ComplianceContext.RequirementGroupSpec, branch 67",
-            "code": "| 67 => each (fun device record => RevocationBeforeDisposal record\n      (records.certificates.any (fun certificate => certificate.subject == device.id))\n      (d.preSharedCAKAuthenticated device.id))",
+            "code": "| 67 => each (fun device record => RevocationBeforeDisposal record\n      (records.certificates.any (fun certificate => certificate.subject == device.id))\n      (net.isPreSharedCAKAuthenticated device.id))",
             "kind": "match_branch"
           },
           {
@@ -2926,7 +2936,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 330,
+            "line": 328,
             "label": "ComplianceContext.RequirementGroupSpec, branch 68",
             "code": "| 68 => external [.administratorMaintainsMonitorsControls, .administratorLatestCriticalUpdates,\n      .administratorIncidentDocumentationReporting, .administratorLogisticSupport,\n      .administratorAuxiliaryDeviceDefenses, .administratorVersionCompliance]",
             "kind": "match_branch"
@@ -2944,7 +2954,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 333,
+            "line": 331,
             "label": "ComplianceContext.RequirementGroupSpec, branch 69",
             "code": "| 69 => external [.auditorReviewsActionsAndEvents, .auditorOnlyAdministrationAccess,\n      .auditorManagesLogs, .auditorIncidentDocumentationReporting, .auditorCapabilitySurvey]",
             "kind": "match_branch"
@@ -2962,7 +2972,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 335,
+            "line": 333,
             "label": "ComplianceContext.RequirementGroupSpec, branch 70",
             "code": "| 70 => True",
             "kind": "match_branch"
@@ -2980,7 +2990,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 336,
+            "line": 334,
             "label": "ComplianceContext.RequirementGroupSpec, branch 71",
             "code": "| 71 => external [.assessmentAuthorization, .assessmentResultsToAO, .aoImplementationVerification,\n      .lifecycleAOConfigurationControl, .lifecycleAORequiredUpdates,\n      .externalEngagementVariants, .compromiseRevocation, .nsaRiskAssessmentToAO]",
             "kind": "match_branch"
@@ -2998,7 +3008,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 339,
+            "line": 337,
             "label": "ComplianceContext.RequirementGroupSpec, branch 72",
             "code": "| 72 => external [.testingAnnex, .capabilityTestCoverage, .blackGrayBoxTests,\n      .testDiscrepancyDocumentation, .testBaselineDocumentation,\n      .testPlanAOAdditionalRequirements, .testArtifactsAndAOReport]",
             "kind": "match_branch"
@@ -3016,7 +3026,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 342,
+            "line": 340,
             "label": "ComplianceContext.RequirementGroupSpec, branch 73",
             "code": "| 73 => each (fun _ record => SigningConfiguration record)",
             "kind": "match_branch"
@@ -3041,7 +3051,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 343,
+            "line": 341,
             "label": "ComplianceContext.RequirementGroupSpec, branch 74",
             "code": "| 74 => True",
             "kind": "match_branch"
@@ -3059,9 +3069,9 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 344,
+            "line": 342,
             "label": "ComplianceContext.RequirementGroupSpec, branch 75",
-            "code": "| 75 => (∀ router ∈ records.selectedScreeningRouters,\n      ∃ device ∈ d.devices, device.id = router ∧ device.layer = none)",
+            "code": "| 75 => (∀ router ∈ records.selectedScreeningRouters,\n      ∃ device ∈ net.devices, device.id = router ∧ device.layer = none)",
             "kind": "match_branch"
           }
         ],
@@ -3077,7 +3087,7 @@
         "references": [
           {
             "path": "TDN/Requirements/CsfcRoleObligations.lean",
-            "line": 346,
+            "line": 344,
             "label": "ComplianceContext.RequirementGroupSpec, branch 76",
             "code": "| 76 => external [.legalUndertaking]",
             "kind": "match_branch"
@@ -7833,7 +7843,7 @@
         "expressions": [
           "Device.kind = .workstation",
           "Interface.zone = .red",
-          "Interface.managementNetwork"
+          "Interface.isManagementNetwork"
         ],
         "references": [
           "kind",
@@ -8058,16 +8068,17 @@
       ],
       "theory": {
         "status": "composed",
-        "meaning": "A Gray workstation combines the workstation kind with a Gray management attachment. The deployment also provides the grayWorkstation predicate.",
+        "meaning": "The architecture identifies a Gray workstation from a workstation device and its attached Gray management interface.",
         "expressions": [
           "Device.kind = .workstation",
-          "Deployment.grayWorkstation",
-          "Interface.zone = .gray"
+          "MscNetwork.grayWorkstation",
+          "Interface.zone = .gray",
+          "Interface.isManagementNetwork"
         ],
         "references": [
           "kind",
           "interface",
-          "deployment",
+          "gray_workstation",
           "rg013"
         ],
         "interpretations": [
@@ -8387,7 +8398,7 @@
         "status": "context",
         "meaning": "Management roles are represented through service instances and component attachments. There is no single management-component device kind.",
         "expressions": [
-          "Deployment.managementServices",
+          "MscNetwork.managementServices",
           "ManagementServiceInstance"
         ],
         "references": [
@@ -8475,12 +8486,13 @@
         "status": "composed",
         "meaning": "Each management service records its function, hosting device, process, interface, and Red management domain.",
         "expressions": [
-          "ManagementServiceInstance.domain = .red"
+          "ManagementServiceInstance.network = \"red\""
         ],
         "references": [
           "management",
           "management_domain",
-          "management_function"
+          "management_function",
+          "interface_lookup"
         ],
         "interpretations": [
           "V31-012"
@@ -8568,12 +8580,13 @@
         "status": "composed",
         "meaning": "Each management service records its function, hosting device, process, interface, and Gray management domain.",
         "expressions": [
-          "ManagementServiceInstance.domain = .gray"
+          "ManagementServiceInstance.network = \"gray\""
         ],
         "references": [
           "management",
           "management_domain",
-          "management_function"
+          "management_function",
+          "interface_lookup"
         ],
         "interpretations": [
           "V31-012",
@@ -9483,7 +9496,7 @@
         "meaning": "Certification Authorities have a dedicated device kind and are associated with authenticated components through key-management records.",
         "expressions": [
           "Device.kind = .certificationAuthority",
-          "Deployment.keyManagementCA"
+          "MscNetwork.keyManagementCA"
         ],
         "references": [
           "kind",
@@ -9555,7 +9568,7 @@
         "meaning": "The CA serves Inner components through keyManagementCA relations. The component’s encryption layer identifies the CA’s architectural use.",
         "expressions": [
           "Device.kind = .certificationAuthority",
-          "Deployment.keyManagementCA"
+          "MscNetwork.keyManagementCA"
         ],
         "references": [
           "kind",
@@ -9647,7 +9660,7 @@
         "meaning": "The CA serves Outer components through keyManagementCA relations. The component’s encryption layer identifies the CA’s architectural use.",
         "expressions": [
           "Device.kind = .certificationAuthority",
-          "Deployment.keyManagementCA"
+          "MscNetwork.keyManagementCA"
         ],
         "references": [
           "kind",
@@ -9730,7 +9743,7 @@
       ],
       "theory": {
         "status": "context",
-        "meaning": "The CA kind and its placement can be recorded. GrayTopology separately lists locally run CA nodes for the selected Gray management security-level convention.",
+        "meaning": "The graph input identifies local CAs. Each local CA must be a CA device with a Gray interface in the architecture.",
         "expressions": [
           "DeviceKind.certificationAuthority",
           "GrayTopology.localCA"
@@ -10079,7 +10092,7 @@
         "expressions": [
           "Device.kind = .keyGenerationSolution",
           "AuthorityFacts.nsaApprovedGenerator",
-          "Deployment.keyManagementGenerator"
+          "MscNetwork.keyManagementGenerator"
         ],
         "references": [
           "kind",
@@ -10270,7 +10283,7 @@
         "meaning": "The encapsulation role uses EncapsulationUse records and the standaloneEncapsulator predicate. A device kind is available, while the actual specification checks the selected use, attachments and applicable duties.",
         "expressions": [
           "DeviceKind.encapsulator",
-          "Deployment.standaloneEncapsulator",
+          "MscNetwork.standaloneEncapsulator",
           "EncapsulationUse"
         ],
         "references": [
@@ -10331,7 +10344,7 @@
         "status": "context",
         "meaning": "The model distinguishes ordinary Gray routers and screening routers. General packet routing is represented by processing records; there is no unrestricted router DeviceKind.",
         "expressions": [
-          "DeviceKind.ordinaryGrayRouter",
+          "DeviceKind.transitGrayRouter",
           "DeviceKind.screeningRouter"
         ],
         "references": [
@@ -10377,8 +10390,8 @@
         "status": "composed",
         "meaning": "An ordinary Gray router has the router kind, no encryption layer and no infrastructure flag. It has at least one Gray interface; every other interface is Gray or local. Local includes device-internal interfaces such as loopback.",
         "expressions": [
-          "Device.kind = .ordinaryGrayRouter",
-          "Deployment.OrdinaryGray"
+          "Device.kind = .transitGrayRouter",
+          "MscNetwork.TransitGray"
         ],
         "references": [
           "kind",
@@ -10517,8 +10530,8 @@
         "status": "context",
         "meaning": "An ordinary Gray switch has a dedicated kind, no encryption layer and no infrastructure flag. It has at least one Gray interface and only Gray or local interfaces. Other switching behavior is represented through packet-processing records.",
         "expressions": [
-          "DeviceKind.ordinaryGraySwitch",
-          "Deployment.OrdinaryGray"
+          "DeviceKind.transitGraySwitch",
+          "MscNetwork.TransitGray"
         ],
         "references": [
           "kind",
@@ -11631,7 +11644,7 @@
         "status": "direct",
         "meaning": "The device record has an infrastructure flag. Flow.Valid requires both encryption endpoints to carry that flag.",
         "expressions": [
-          "Device.infrastructure"
+          "Device.isInfrastructure"
         ],
         "references": [
           "device",
@@ -11694,11 +11707,13 @@
       ],
       "theory": {
         "status": "context",
-        "meaning": "Device is the general inventory record for all modeled device kinds. Source role membership beyond that inventory remains contextual.",
+        "meaning": "The snapshot records each device’s ID, site and reported kind. The MSC architecture attaches its encryption layer, security level and infrastructure role to that inventory.",
         "expressions": [
           "Device"
         ],
         "references": [
+          "snapshot",
+          "architecture",
           "device"
         ],
         "interpretations": []
@@ -11775,8 +11790,8 @@
         "status": "composed",
         "meaning": "Key management combines CA and key-generation device records, service functions, and component-to-service relations.",
         "expressions": [
-          "Deployment.keyManagementCA",
-          "Deployment.keyManagementGenerator",
+          "MscNetwork.keyManagementCA",
+          "MscNetwork.keyManagementGenerator",
           "ManagementServiceFunction.certification",
           "ManagementServiceFunction.keyGeneration"
         ],
@@ -17068,8 +17083,8 @@
     "roles/roles.json": "6a12f5298603f2cfd51af099a48ae761d561e25b60e7b753ab990cb76454d8e5",
     "source/source_index.jsonl": "39b9770a52900512a58e468a83839238d4583e030ac76870fd8f11e4aff2d5dc",
     "roles/ontology_decisions.json": "741710dbf55a3725da0d118d244ebc834e82808de256ec236b7dc32af8809688",
-    "roles/ontology_theory.json": "33003966d4d55449e1eae5a94e55b4d72606eb5f444ea5aebda594f1f62f3d38",
-    "roles/ontology_obligations.json": "708bb63adc4c6d1463a98f11d9d2036878ede9c27f2d0b40c4068d283968e64e"
+    "roles/ontology_theory.json": "d99e7ed441e6f70b9ea2a15ca82b73588f3d13b56a3e90da569928d156eaf048",
+    "roles/ontology_obligations.json": "3823d076ea7cd95c2b48c7e145eeda03d96c74a71fc29cf53eb096969c458270"
   },
   "counts": {
     "extracted_roles": 76,

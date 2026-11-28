@@ -11,21 +11,21 @@ structure MacsecBoundaryPeer where
   destinationAddress : Nat
   deriving DecidableEq
 
-def MacsecBoundaryPeer.Bound (peer : MacsecBoundaryPeer) (d : Deployment) : Prop :=
-  (∃ interface ∈ d.interfaces, interface.device = peer.destination ∧
-    interface.linkAddress = some peer.destinationAddress) ∧
-  d.intendedPeer peer.source peer.destination
+def MacsecBoundaryPeer.Bound (peer : MacsecBoundaryPeer) (net : MscNetwork) : Prop :=
+  (∃ interface ∈ net.interfaces, interface.device = peer.destination ∧
+    interface.macAddress = some peer.destinationAddress) ∧
+  net.intendedPeer peer.source peer.destination
 
-instance instDecidableMACsecBoundaryPeerBound (peer : MacsecBoundaryPeer) (d : Deployment) [DecidableRel d.intendedPeer] :
-    Decidable (peer.Bound d) := by
+instance instDecidableMACsecBoundaryPeerBound (peer : MacsecBoundaryPeer) (net : MscNetwork) [DecidableRel net.intendedPeer] :
+    Decidable (peer.Bound net) := by
   unfold MacsecBoundaryPeer.Bound
   infer_instance
 
 def MACsecBoundaryDataRule (device : String) (direction : Direction)
     (peers : List MacsecBoundaryPeer) (rule : PacketPolicy.PacketAclRule) : Prop :=
-  .protocol "ethernet" ∈ rule.atoms ∧ .etherTypes [35045] ∈ rule.atoms ∧
+  .protocol "ethernet" ∈ rule.matchConditions ∧ .etherTypes [35045] ∈ rule.matchConditions ∧
     (direction = .outbound → ∃ peer ∈ peers, peer.source = device ∧
-      .destinationRange peer.destinationAddress peer.destinationAddress ∈ rule.atoms)
+      .destinationRange peer.destinationAddress peer.destinationAddress ∈ rule.matchConditions)
 
 instance (device : String) (direction : Direction) (peers : List MacsecBoundaryPeer)
     (rule : PacketPolicy.PacketAclRule) : Decidable (MACsecBoundaryDataRule device direction peers rule) := by
@@ -44,16 +44,16 @@ instance (device : String) (peers : List MacsecBoundaryPeer) (policy : LinkAdmis
   unfold MACsecBoundaryProgramChecks
   infer_instance
 
-def MACsecBoundaryDataChecks (d : Deployment) (inventory : PacketProcessing.Inventory)
+def MACsecBoundaryDataChecks (net : MscNetwork) (inventory : PacketProcessing.Inventory)
     (peers : List MacsecBoundaryPeer) : Prop :=
-  ∀ interface ∈ d.interfaces, interface.zone = .black →
+  ∀ interface ∈ net.interfaces, interface.zone = .black →
     ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface.id →
       match LinkAdmission.lookup inventory.configuration.linkPolicies iface with
       | none => True
       | some policy => MACsecBoundaryProgramChecks interface.device peers policy
 
-instance (d : Deployment) (inventory : PacketProcessing.Inventory) (peers : List MacsecBoundaryPeer) :
-    Decidable (MACsecBoundaryDataChecks d inventory peers) := by
+instance (net : MscNetwork) (inventory : PacketProcessing.Inventory) (peers : List MacsecBoundaryPeer) :
+    Decidable (MACsecBoundaryDataChecks net inventory peers) := by
   unfold MACsecBoundaryDataChecks
   have (interface : Interface) (iface : Nat) : Decidable
       (match LinkAdmission.lookup inventory.configuration.linkPolicies iface with
@@ -62,37 +62,39 @@ instance (d : Deployment) (inventory : PacketProcessing.Inventory) (peers : List
     cases LinkAdmission.lookup inventory.configuration.linkPolicies iface <;> infer_instance
   infer_instance
 
-lemma interface_without_ip_has_no_native_boundary_admission (d : Deployment)
-    (noAddresses : ∀ interface ∈ d.interfaces, interface.address = none)
+lemma interface_without_ip_has_no_native_boundary_admission (net : MscNetwork)
+    (noAddresses : ∀ interface ∈ net.interfaces, interface.address = none)
     (interface : String) (direction : Direction) (traffic : Traffic) :
-    ¬ d.DeviceBoundaryAccepts interface direction traffic := by
+    ¬ net.DeviceBoundaryAccepts interface direction traffic := by
   rintro ⟨inventory, present, filtering, member, context, supported, _⟩
   obtain ⟨actual, _, _, applies, _⟩ := supported
   have absent := noAddresses filtering member
   simp [Interface.HookApplies, absent] at applies
 
-lemma macsec_boundary_link_admission_has_matching_rule (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
-    (noAddresses : ∀ interface ∈ d.interfaces, interface.address = none)
-    (peers : List MacsecBoundaryPeer) (checks : MACsecBoundaryDataChecks d inventory peers)
-    (interface : Interface) (member : interface ∈ d.interfaces) (black : interface.zone = .black)
+lemma macsec_boundary_link_admission_has_matching_rule (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
+    (noAddresses : ∀ interface ∈ net.interfaces, interface.address = none)
+    (peers : List MacsecBoundaryPeer) (checks : MACsecBoundaryDataChecks net inventory peers)
+    (interface : Interface) (member : interface ∈ net.interfaces) (black : interface.zone = .black)
     (direction : Direction) (traffic : Traffic)
-    (admitted : d.BoundaryAccepts interface.id direction traffic) :
-    d.Supported traffic ∧ ∃ rule, rule.toFilter.accepts traffic.packet = true ∧
+    (admitted : net.BoundaryAccepts interface.id direction traffic) :
+    net.Supported traffic ∧ ∃ rule, rule.toFilter.accepts traffic.packet = true ∧
       MACsecBoundaryDataRule interface.device direction peers rule := by
-  have actual : d.Supported traffic ∧ ∃ iface ∈ inventory.ifaces,
+  have actual : net.Supported traffic ∧ ∃ iface ∈ inventory.ifaces,
       inventory.ifaceName iface = interface.id ∧
       LinkAdmission.Admitted inventory.configuration.linkPolicies iface
         (direction = .outbound) traffic.packet := by
     rcases admitted with native | link | physical
     · exact False.elim
-        (interface_without_ip_has_no_native_boundary_admission d noAddresses interface.id direction traffic native)
+        (interface_without_ip_has_no_native_boundary_admission net noAddresses interface.id direction traffic native)
     · obtain ⟨supported, _, _, other, same, iface, ifaceMember, name, allowed⟩ := link
-      have identity : other = inventory := Option.some.inj (same.symm.trans present)
+      have identity : other = inventory := same.symm.trans present
+      clear same
       subst other
       exact ⟨supported, iface, ifaceMember, name, allowed⟩
     · obtain ⟨other, same, iface, ifaceMember, _, name, _, _, _, _, _, _, _, _, supported, allowed⟩ := physical
-      have identity : other = inventory := Option.some.inj (same.symm.trans present)
+      have identity : other = inventory := same.symm.trans present
+      clear same
       subst other
       exact ⟨supported, iface, ifaceMember, name, allowed⟩
   obtain ⟨supported, iface, ifaceMember, name, policy, selected, allowed⟩ := actual
@@ -112,31 +114,31 @@ lemma macsec_boundary_link_admission_has_matching_rule (d : Deployment)
   subst filter
   exact ⟨supported, rule, matched, rules rule ruleMember verdict⟩
 
-lemma checked_macsec_boundary_data_rule_has_protocol_and_peer (d : Deployment)
-    (coherent : d.AddressInventoryCoherent) (peers : List MacsecBoundaryPeer)
-    (bound : ∀ peer ∈ peers, peer.Bound d) (device : String) (direction : Direction)
-    (rule : PacketPolicy.PacketAclRule) (traffic : Traffic) (supported : d.Supported traffic)
+lemma checked_macsec_boundary_data_rule_has_protocol_and_peer (net : MscNetwork)
+    (coherent : net.AddressInventoryWellFormed) (peers : List MacsecBoundaryPeer)
+    (bound : ∀ peer ∈ peers, peer.Bound net) (device : String) (direction : Direction)
+    (rule : PacketPolicy.PacketAclRule) (traffic : Traffic) (supported : net.Supported traffic)
     (checks : MACsecBoundaryDataRule device direction peers rule)
     (matched : rule.toFilter.accepts traffic.packet = true) :
     PacketMACsec traffic.packet ∧
-      (direction = .outbound → d.IntendedPacketPeer device traffic) := by
-  have ethernet : traffic.packet.protocol = "ethernet" := PacketPolicy.matching_atom matched checks.1
-  obtain ⟨type, selected, member⟩ := PacketPolicy.matching_atom matched checks.2.1
+      (direction = .outbound → net.IntendedPacketPeer device traffic) := by
+  have ethernet : traffic.packet.protocol = "ethernet" := PacketPolicy.matching_condition matched checks.1
+  obtain ⟨type, selected, member⟩ := PacketPolicy.matching_condition matched checks.2.1
   have typeEq : type = 35045 := by simpa using member
   subst type
   refine ⟨⟨⟨ethernet, by simp [selected]⟩, selected⟩, ?_⟩
   intro outbound
   obtain ⟨peer, peerMember, source, destinationAtom⟩ := checks.2.2 outbound
   obtain ⟨⟨interface, interfaceMember, owner, address⟩, intended⟩ := bound peer peerMember
-  have bounds := PacketPolicy.matching_atom matched destinationAtom
+  have bounds := PacketPolicy.matching_condition matched destinationAtom
   have destination : traffic.packet.destination = peer.destinationAddress := by
     change peer.destinationAddress ≤ traffic.packet.destination ∧
       traffic.packet.destination ≤ peer.destinationAddress at bounds
     omega
   have packetAddress : interface.PacketAddress traffic.packet = some traffic.packet.destination := by
     simp [Interface.PacketAddress, ethernet, selected, address, destination]
-  have metadata := packet_owner_of_interface d traffic.packet interface interfaceMember _ packetAddress
-    (DeriveEndpointInputOutputRules.address_inventory_owner_uniqueness d coherent traffic.packet _)
+  have metadata := packet_owner_of_interface net traffic.packet interface interfaceMember _ packetAddress
+    (DeriveEndpointInputOutputRules.address_inventory_owner_uniqueness net coherent traffic.packet _)
   exact Or.inl ⟨peer.destination,
     (congrArg Traffic.destinationDevice supported.1).trans (metadata.trans (congrArg some owner)),
     source ▸ intended⟩
@@ -146,23 +148,18 @@ end TDN.Requirements.Msc
 namespace TDN.Requirements.Msc
 open Compliance
 
-theorem macsec_boundary_interface_filtering_from_link_rule_checks (d : Deployment)
-    (deviceScope : d.deviceScope = none)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
-    (address : d.AddressInventoryCoherent) (processing : d.ProcessingCoherent)
-    (udp : d.UDPBindingsCoherent) (coverage : d.LinkPoliciesComplete)
-    (noAddresses : ∀ interface ∈ d.interfaces, interface.address = none)
-    (roles : ∀ device ∈ d.devices, device.layer = some .outer ∧ device.kind = .macsec)
-    (peers : List MacsecBoundaryPeer) (bound : ∀ peer ∈ peers, peer.Bound d)
-    (checks : MACsecBoundaryDataChecks d inventory peers)
+theorem macsec_boundary_interface_filtering_from_link_rule_checks (net : MscNetwork) (wellFormed : net.WellFormed)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
+    (address : net.AddressInventoryWellFormed) (processing : net.ProcessingWellFormed)
+    (udp : net.UDPBindingsWellFormed) (coverage : net.LinkPoliciesComplete)
+    (noAddresses : ∀ interface ∈ net.interfaces, interface.address = none)
+    (roles : ∀ device ∈ net.devices, device.layer = some .outer ∧ device.kind = .macsec)
+    (peers : List MacsecBoundaryPeer) (bound : ∀ peer ∈ peers, peer.Bound net)
+    (checks : MACsecBoundaryDataChecks net inventory peers)
     (required : Bool) (internal : String → Bool) (localOuter : String → String) :
-    boundary_interface_filtering d required internal localOuter := by
-  have cleared : { d with deviceScope := none } = d := by
-    cases d
-    simp_all
+    boundary_interface_filtering net.architecture required internal localOuter := by
   unfold boundary_interface_filtering
-  rw [cleared]
-  refine ⟨address, processing, udp, ?_⟩
+  refine ⟨wellFormed, address, processing, udp, ?_⟩
   intro interface member _ device deviceMember _ owner assessed
   obtain ⟨outer, macsec⟩ := roles device deviceMember
   have black : interface.zone = .black := by
@@ -171,24 +168,22 @@ theorem macsec_boundary_interface_filtering_from_link_rule_checks (d : Deploymen
     · simp [outer] at innerGray
     · simp [outer] at innerRed
     · simp [macsec] at firewall
-  have programs : d.BoundaryPolicyCoverage interface := by
+  have programs : net.BoundaryPolicyCoverage interface := by
     constructor
     · intro direction hook applies
       simp [Interface.HookApplies, noAddresses interface member] at applies
     · intro actual same iface ifaceMember name path
-      obtain ⟨registered, registeredPresent, complete, _⟩ := coverage
-      have identity : registered = actual := Option.some.inj (registeredPresent.symm.trans same)
-      subst registered
-      exact complete iface ifaceMember path
+      subst actual
+      exact coverage.1 iface ifaceMember path
   refine ⟨programs, ?_⟩
   intro direction traffic admitted
   have crypto : CryptographicBoundary device interface := Or.inl ⟨outer, black⟩
-  have physical : d.BoundaryAccepts interface.id direction traffic := by
-    simpa only [Deployment.BoundaryAdmission, crypto, ↓reduceIte] using admitted
+  have physical : net.BoundaryAccepts interface.id direction traffic := by
+    simpa only [MscNetwork.BoundaryAdmission, crypto, ↓reduceIte] using admitted
   obtain ⟨supported, rule, matched, ruleChecks⟩ :=
-    macsec_boundary_link_admission_has_matching_rule d inventory present noAddresses peers checks
+    macsec_boundary_link_admission_has_matching_rule net inventory present noAddresses peers checks
       interface member black direction traffic physical
-  obtain ⟨protocol, peer⟩ := checked_macsec_boundary_data_rule_has_protocol_and_peer d address
+  obtain ⟨protocol, peer⟩ := checked_macsec_boundary_data_rule_has_protocol_and_peer net address
     peers bound interface.device direction rule traffic supported ruleChecks matched
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro _ _
@@ -209,25 +204,21 @@ end TDN.Requirements.Msc
 namespace TDN.Requirements.Msc
 open Compliance
 
-lemma admitted_plaintext_at_macsec_boundary_violates_requirement (d : Deployment)
-    (deviceScope : d.deviceScope = none) (interface : Interface) (member : interface ∈ d.interfaces)
-    (device : Device) (deviceMember : device ∈ d.devices)
+lemma admitted_plaintext_at_macsec_boundary_violates_requirement (net : MscNetwork)
+    (interface : Interface) (member : interface ∈ net.interfaces)
+    (device : Device) (deviceMember : device ∈ net.devices)
     (owner : interface.device = device.id) (outer : device.layer = some .outer)
     (black : interface.zone = .black) (macsec : device.kind = .macsec)
     (direction : Direction) (traffic : Traffic)
-    (admitted : d.BoundaryAdmission device interface direction traffic)
-    (plaintext : ¬ PacketMACsec traffic.packet) (unapproved : ¬ ApprovedControl d device.id traffic)
+    (admitted : net.BoundaryAdmission device interface direction traffic)
+    (plaintext : ¬ PacketMACsec traffic.packet) (unapproved : ¬ ApprovedControl net device.id traffic)
     (required : Bool) (internal : String → Bool) (localOuter : String → String) :
-    ¬ boundary_interface_filtering d required internal localOuter := by
+    ¬ boundary_interface_filtering net.architecture required internal localOuter := by
   intro specification
-  have cleared : { d with deviceScope := none } = d := by
-    cases d
-    simp_all
   unfold boundary_interface_filtering at specification
-  rw [cleared] at specification
-  obtain ⟨_, _, _, all⟩ := specification
-  have checked := all interface member (by simp [Deployment.InScope, deviceScope]) device deviceMember
-    (by simp [Deployment.InScope, deviceScope]) owner (Or.inl ⟨outer, black⟩)
+  obtain ⟨_, _, _, _, all⟩ := specification
+  have checked := all interface member (Or.inl rfl) device deviceMember
+    (Or.inl rfl) owner (Or.inl ⟨outer, black⟩)
   have permitted := ((checked.2 direction traffic admitted).1 outer black).2.1 macsec
   exact permitted.elim plaintext unapproved
 

@@ -4,6 +4,7 @@ import TDN.Models.AuthenticatedCiphertextReassembly
 import TDN.Models.BlackTransitPayloadOpacity
 
 import TDN.Requirements.MscRequirements
+import TDN.Requirements.OuterGrayIkeAdmission
 
 import TDN.Deployments.GrayFirewall_Applications
 import TDN.Deployments.InnerTunnelNoBypass_BlockedTrafficTests
@@ -27,6 +28,7 @@ import TDN.Deployments.SnapshotFactTypes
 import TDN.Deployments.DualStack_ImmediateHeaderChecks
 import TDN.Deployments.DualStack_TunnelBoundaryChecks
 import TDN.Deployments.SnapshotFragmentHeaders
+import TDN.Deployments.SnapshotFreshVlan0Delivery
 import TDN.Deployments.SnapshotGrayAddressClauses
 import TDN.Deployments.SnapshotHybridIpsecMacsecByteProtection
 import TDN.Deployments.SnapshotHybridIpsecMacsecTunnelBoundaries

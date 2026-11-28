@@ -2,20 +2,20 @@ import Cslib.Foundations.Semantics.LTS.Basic
 
 namespace TDN.TraceEvents
 
-def Contains {State Action : Type} (system : Cslib.LTS State Action)
+def Contains {State Action : Type} (lts : Cslib.LTS State Action)
     (before : State) (actions : List Action) (after : State)
     (event : State → Action → State → Prop) : Prop :=
   ∃ earlier later left action right,
     actions = earlier ++ action :: later ∧
-    system.MTr before earlier left ∧ system.Tr left action right ∧
-    system.MTr right later after ∧ event left action right
+    lts.MTr before earlier left ∧ lts.Tr left action right ∧
+    lts.MTr right later after ∧ event left action right
 
 theorem changing_predicate_has_event {State Action : Type}
-    (system : Cslib.LTS State Action) (predicate : State → Prop)
+    (lts : Cslib.LTS State Action) (predicate : State → Prop)
     {before after : State} {actions : List Action}
-    (run : system.MTr before actions after)
+    (run : lts.MTr before actions after)
     (initial : predicate before) (final : ¬ predicate after) :
-    Contains system before actions after
+    Contains lts before actions after
       (fun left _ right => predicate left ∧ ¬ predicate right) := by
   classical
   induction run with
@@ -28,13 +28,13 @@ theorem changing_predicate_has_event {State Action : Type}
         .stepL step first, middle, last, event⟩
     · exact ⟨[], actions, start, action, next, rfl, .refl, step, rest, initial, holds⟩
 
-theorem map_event {State Action : Type} (system : Cslib.LTS State Action)
+theorem map_event {State Action : Type} (lts : Cslib.LTS State Action)
     {before after : State} {actions : List Action}
     {first second : State → Action → State → Prop}
-    (found : Contains system before actions after first)
-    (convert : ∀ left action right, system.Tr left action right →
+    (found : Contains lts before actions after first)
+    (convert : ∀ left action right, lts.Tr left action right →
       first left action right → second left action right) :
-    Contains system before actions after second := by
+    Contains lts before actions after second := by
   obtain ⟨earlier, later, left, action, right, sequence, start, step, finish, event⟩ := found
   exact ⟨earlier, later, left, action, right, sequence, start, step, finish,
     convert left action right step event⟩

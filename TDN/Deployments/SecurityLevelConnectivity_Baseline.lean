@@ -38,7 +38,7 @@ def sourceNetwork (state : State records.inventory.ifaces) : String :=
 lemma per_step_network_labels (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (first : State records.inventory.ifaces) (action : Action records.inventory.ifaces)
     (last : State records.inventory.ifaces) (safe : NestedProtection_Baseline.ForwardingInvariant primitive first)
-    (run : (interpretedForwarding primitive).system.Tr first action last) :
+    (run : (interpretedForwarding primitive).lts.Tr first action last) :
     NestedProtection_Baseline.ForwardingInvariant primitive last ∧ sourceNetwork last = sourceNetwork first ∧
     ∀ event ∈ (interpretedForwarding primitive).events action,
       ConnectivityEvent redNetworks (sourceNetwork first) event := by
@@ -53,14 +53,14 @@ lemma per_step_network_labels (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial
   let chosen := NestedProtection_Baseline.contextFor first.deviceState.frame.originDomain
   have included : chosen ∈ NestedProtection_Baseline.contexts := safe.1
   have name := ids chosen included
-  have origin := (MultiProtocolForwarding.step_preserves_payload run.2.2.2.1).2
+  have origin := (MultiProtocolForwarding.step_preserves_payload (run.2.2.2.1)).2
   refine ⟨NestedProtection_Baseline.step_preserves_forwarding_invariant primitive safe run, ?_, ?_⟩
   · simp only [sourceNetwork, origin]
   · apply checked_ipsec_step_events (deviceBinding primitive) records.inventory.ifaces
       (interpretedDeployment primitive) redNetworks expectedEncapStack chosen run
-    · change PayloadOrigin.red (redNetwork first.deviceState.frame.originDomain) = _
+    · change PayloadOrigin.protectedNetwork (redNetwork first.deviceState.frame.originDomain) = _
       rw [← safe.2.1]
-      exact congrArg PayloadOrigin.red name
+      exact congrArg PayloadOrigin.protectedNetwork name
     · exact safe.2.2.1
     · intro domain recipient side
       apply owners chosen included first.deviceState.iface first.ifacePresent side domain
@@ -86,7 +86,7 @@ theorem snapshot_rg008_baseline_security_level_connectivity (primitive : ESPWire
   let current := context primitive base
   apply security_level_connectivity_from_forwarding current sourceNetwork
     (NestedProtection_Baseline.ForwardingInvariant primitive)
-    (labeled_forwarding_coverage primitive) checked_dedicated_networks.1 checked_dedicated_networks.2
+    (labeled_network_well_formed primitive) (labeled_forwarding_coverage primitive) checked_dedicated_networks.1 checked_dedicated_networks.2
     checked_peer_inventory.2.2.2 (NestedProtection_Baseline.initial_selected_flow primitive)
     (per_step_network_labels primitive) (required_pairs_have_forwarding_traces primitive) rfl
     [current] (by simp) []

@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
-  "theory_version": "v3.4",
+  "theory_version": "v3.5",
   "source_run": "v3.2-20261111T040601Z-remaining",
-  "mapping_scope": "The ontology lists roles from the CSfC document. Device kind, encryption layer and interface zone have separate meanings in Lean. The ten selected proof targets appear first for each role. Other requirements remain available in the catalog and keep their inherited role associations.",
+  "mapping_scope": "The ontology lists roles from the CSfC document. The snapshot supplies the device and interface inventory. The MSC architecture assigns roles, security levels and zones to those records. The ten selected proof targets appear first for each role.",
   "status_labels": {
     "direct": "Explicit Lean representation",
     "composed": "Combination of Lean fields",
@@ -11,172 +11,172 @@
   },
   "references": {
     "kind": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
       "anchor": "inductive DeviceKind where",
       "label": "DeviceKind",
-      "line": 11
+      "line": 10
     },
     "device": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
       "anchor": "structure Device where",
       "label": "Device",
-      "line": 18
+      "line": 17
     },
     "interface": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
       "anchor": "structure Interface where",
       "label": "Interface",
       "line": 26
     },
     "deployment": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
-      "anchor": "structure Deployment where",
-      "label": "Deployment",
-      "line": 605
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
+      "anchor": "structure MscNetwork where",
+      "label": "MscNetwork",
+      "line": 164
     },
     "ordinary": {
       "path": "TDN/Requirements/MscComplianceSchema.lean",
-      "anchor": "def Deployment.OrdinaryGray",
-      "label": "Deployment.OrdinaryGray",
-      "line": 692
+      "anchor": "def MscNetwork.TransitGray",
+      "label": "MscNetwork.TransitGray",
+      "line": 84
     },
     "service": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Models/NetworkSnapshot.lean",
       "anchor": "inductive ServiceKind where",
       "label": "ServiceKind",
-      "line": 543
+      "line": 29
     },
     "management": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Models/NetworkSnapshot.lean",
       "anchor": "structure ManagementServiceInstance where",
       "label": "ManagementServiceInstance",
-      "line": 591
+      "line": 69
     },
     "management_function": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Models/NetworkSnapshot.lean",
       "anchor": "inductive ManagementServiceFunction where",
       "label": "ManagementServiceFunction",
-      "line": 578
+      "line": 64
     },
     "management_domain": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
-      "anchor": "inductive ManagementDomain where",
-      "label": "ManagementDomain",
-      "line": 583
+      "path": "TDN/Requirements/TrustedClockSynchronization.lean",
+      "anchor": "def ManagementServiceNetwork",
+      "label": "ManagementServiceNetwork",
+      "line": 17
     },
     "authority": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
       "anchor": "structure AuthorityFacts where",
       "label": "AuthorityFacts",
-      "line": 534
+      "line": 110
     },
     "exchange": {
-      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "path": "TDN/Models/NetworkSnapshot.lean",
       "anchor": "structure ManagementExchange where",
       "label": "ManagementExchange",
-      "line": 571
+      "line": 57
     },
     "eap_role": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "inductive EAPRole where",
       "label": "EAPRole",
-      "line": 273
+      "line": 103
     },
     "mac_auth": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "structure MacsecAuthentication where",
       "label": "MacsecAuthentication",
-      "line": 358
+      "line": 188
     },
     "key_server": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "structure MacsecServerPair where",
       "label": "MacsecServerPair",
-      "line": 589
+      "line": 419
     },
     "carrier": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "structure EncapsulationUse where",
       "label": "EncapsulationUse",
-      "line": 202
+      "line": 32
     },
     "carrier_core": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def macsec_encapsulation_over_ip",
       "label": "macsec_encapsulation_over_ip",
-      "line": 214
+      "line": 44
     },
     "services": {
-      "path": "TDN/Requirements/ScopedMscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def AuthenticationServices",
       "label": "AuthenticationServices",
-      "line": 45
+      "line": 37
     },
     "flow": {
-      "path": "TDN/Requirements/ScopedMscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def Flow.Valid",
       "label": "Flow.Valid",
-      "line": 21
+      "line": 16
     },
     "applicability": {
       "path": "TDN/Requirements/CsfcRoleObligations.lean",
       "anchor": "def ComplianceContext.ComponentApplies",
       "label": "ComplianceContext.ComponentApplies",
-      "line": 349
+      "line": 347
     },
     "duties": {
       "path": "TDN/Requirements/CsfcRoleObligations.lean",
       "anchor": "def ComplianceContext.AllApplicableDuties",
       "label": "ComplianceContext.AllApplicableDuties",
-      "line": 419
+      "line": 418
     },
     "rg007": {
-      "path": "TDN/Requirements/MscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def nested_layer_protection",
       "label": "nested_layer_protection",
-      "line": 6
+      "line": 58
     },
     "rg012": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def RoleCatalog.security_level_key_and_management_separation",
       "label": "RoleCatalog.security_level_key_and_management_separation",
-      "line": 119
+      "line": 14
     },
     "rg013": {
-      "path": "TDN/Requirements/MscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def gray_firewall_path_coverage",
       "label": "gray_firewall_path_coverage",
-      "line": 17
+      "line": 137
     },
     "rg015": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def macsec_encapsulation_over_ip",
       "label": "macsec_encapsulation_over_ip",
-      "line": 214
+      "line": 44
     },
     "rg024": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def RoleCatalog.macsec_authentication_choice_and_as",
       "label": "RoleCatalog.macsec_authentication_choice_and_as",
-      "line": 537
+      "line": 367
     },
     "rg027": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def RoleCatalog.macsec_key_generation_and_server",
       "label": "RoleCatalog.macsec_key_generation_and_server",
-      "line": 596
+      "line": 426
     },
     "rg047": {
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def RoleCatalog.administrator_authentication",
       "label": "RoleCatalog.administrator_authentication",
-      "line": 1068
+      "line": 666
     },
     "rg074": {
       "path": "TDN/Requirements/CsfcRoleObligations.lean",
       "anchor": "def ComplianceContext.AllApplicableDuties",
       "label": "ComplianceContext.AllApplicableDuties",
-      "line": 419
+      "line": 418
     },
     "credentials": {
       "path": "TDN/Requirements/CrossEnclavePkiIsolationSpec.lean",
@@ -194,7 +194,7 @@
       "path": "TDN/Requirements/TrustedClockSynchronization.lean",
       "anchor": "structure TimeSourceEndpoint where",
       "label": "TimeSourceEndpoint",
-      "line": 40
+      "line": 45
     },
     "external": {
       "path": "TDN/Requirements/CsfcRoleObligationRecords.lean",
@@ -230,7 +230,7 @@
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def PacketSizingInventory",
       "label": "PacketSizingInventory",
-      "line": 869
+      "line": 634
     },
     "sizing_roles": {
       "path": "TDN/Requirements/TunnelMtuAndFragmentationSpec.lean",
@@ -242,40 +242,66 @@
       "path": "TDN/Requirements/ExtendedMscRoleSpecs.lean",
       "anchor": "def RoleCatalog.packet_size_configuration",
       "label": "RoleCatalog.packet_size_configuration",
-      "line": 773
+      "line": 538
     },
     "rg040": {
-      "path": "TDN/Requirements/MscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def gray_firewall_allowlist",
       "label": "gray_firewall_allowlist",
-      "line": 46
+      "line": 383
     },
     "rg035": {
-      "path": "TDN/Requirements/MscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def boundary_interface_filtering",
       "label": "boundary_interface_filtering",
-      "line": 34
+      "line": 245
     },
     "rg039": {
-      "path": "TDN/Requirements/MscRequirements.lean",
+      "path": "TDN/Requirements/MscNetworkRequirements.lean",
       "anchor": "def outer_gray_interface_policy",
       "label": "outer_gray_interface_policy",
-      "line": 43
+      "line": 341
+    },
+    "snapshot": {
+      "path": "TDN/Models/NetworkSnapshot.lean",
+      "anchor": "structure NetworkSnapshot extends",
+      "label": "NetworkSnapshot",
+      "line": 91
+    },
+    "architecture": {
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
+      "anchor": "structure SecurityArchitecture (snap",
+      "label": "SecurityArchitecture",
+      "line": 143
+    },
+    "interface_lookup": {
+      "path": "TDN/Requirements/SecurityArchitecture.lean",
+      "anchor": "def SecurityArchitecture.ifaceById?",
+      "label": "SecurityArchitecture.ifaceById?",
+      "line": 151
+    },
+    "gray_workstation": {
+      "path": "TDN/Requirements/MscComplianceSchema.lean",
+      "anchor": "def MscNetwork.grayWorkstation",
+      "label": "MscNetwork.grayWorkstation",
+      "line": 63
     }
   },
   "source_hashes": {
     "TDN/Requirements/ManagementPlaneRequirements.lean": "74324a00606813bb97ce18efe1b4a7116a2ac1a391294240d78b6f1b4b2a1d24",
-    "TDN/Requirements/TwoLayerOverlayArchitecture.lean": "3165b3bd57c44ed983b368ddc34dfb00c22b287c204c1e3cc9ff98c1c7f14ab1",
+    "TDN/Requirements/TwoLayerOverlayArchitecture.lean": "6a0a3b73b8fd9e561884e63cb3e163d9a1e1e8a38a91cb99423a8e39aa7b7829",
     "TDN/Requirements/CrossEnclavePkiIsolationSpec.lean": "6e896334e989677d5b316dc0eaafe4e5dc38bd39f91c00f05b7479be3711b4f9",
-    "TDN/Requirements/CsfcRoleObligations.lean": "69d1ecd03fe0c7468ca2718c7e04c55fbc184671d120d2833acb5596d6b09c02",
-    "TDN/Requirements/CsfcRoleObligationRecords.lean": "d0e3084a0a8954f5d473109bb9fc1e6cd29f8f74181242c4229c2aafcc522c52",
-    "TDN/Requirements/MscRequirements.lean": "782bd264d4aa6230cc474a23af6f627edc0ad05b2a2dc87dfc6695fd0bc73bd3",
-    "TDN/Requirements/MscComplianceSchema.lean": "1e00467e3a72d8495db3feffb42049efdacf4e90cd951f78b8a8fa281ac0783b",
-    "TDN/Requirements/ScopedMscRequirements.lean": "91f785b65b5c92b6c2e8df7f1d409d02b7d485ff973261f5e4210569b83a52db",
-    "TDN/Requirements/NamespaceLocalIpOwnership.lean": "ea163cda25f066b84f170283ccd1530cf566cbad6ca9049de64b2cb729d6de55",
+    "TDN/Requirements/CsfcRoleObligations.lean": "149e2daf875fbe9e67c94f1673d48b2a2521956240ebbfcb8704da43ca0df013",
+    "TDN/Requirements/CsfcRoleObligationRecords.lean": "a9d69174c39f9a7f4e0b48e391da2fe03789daa5dfac9555d0aa46a543b82f8f",
+    "TDN/Requirements/MscRequirements.lean": "95a4cec00f13977ead373bba6f78a3d131204d19b50090236be00b4a272efadd",
+    "TDN/Requirements/MscComplianceSchema.lean": "41ad0e8e293cb9d3d08946570a60c88d3b51262861d1d0b0862c8909cacfba00",
+    "TDN/Requirements/MscNetworkRequirements.lean": "68584742cd5600a24a1bee2c3a4bd72e2896b3e927a8fae1b724ee691ed8101e",
+    "TDN/Requirements/NamespaceLocalIpOwnership.lean": "49df7ed1d6190f8923acb163a284be80942bf76b7399cb233d7639855e7c6eee",
     "TDN/Requirements/TunnelMtuAndFragmentationSpec.lean": "29f90c6e9bf76163dc5448fe9978cc4d58b5d3ec35250a004d6c92e1f6ac1cf0",
-    "TDN/Requirements/TrustedClockSynchronization.lean": "d8bf74ed1da6a895f63e33c3481a53d9c42d1a75210ad05054382cebc2432519",
-    "TDN/Requirements/ExtendedMscRoleSpecs.lean": "50d94518d5087985b09aa3281e507d5bbdd6b077d6ddc6f8be24df9f88faf1bb"
+    "TDN/Requirements/TrustedClockSynchronization.lean": "719d79d6953517fd12306b0283e47f551e4a89f06d690e4afdfa82ab2ae01de9",
+    "TDN/Requirements/ExtendedMscRoleSpecs.lean": "ac50c154a3c4c281739a7d272fe807354793c3c77ce75a03adedbfafdcba4d49",
+    "TDN/Requirements/SecurityArchitecture.lean": "3a78d8ffbfeec92b757c70480444e2af265b8d1f3e258e9bb5391de55b9857b7",
+    "TDN/Models/NetworkSnapshot.lean": "18d2cf174cb7882fafc8dbad61d3e8ed6d1db4ac917f91d2633e3780d393fb80"
   },
   "interpretations": {
     "V31-007": {
@@ -332,7 +358,7 @@
       "source_path": "data/construction/v3.2-20261031T231942Z/interpretations.md",
       "source_line": 185,
       "source_text": "Affected groups: RG-056 and RG-074. Original pages 21–25, 36 and the SR-14 footnote. Every physical Red egress crosses a CP-conforming MSC solution or AO-approved data-in-transit solution. Crossing an Inner alone is insufficient. Government-certified and CSfC paths may coexist without an unprotected path.\n\nEvery actual redundant solution component retains its fixed applicable CP duties, including Outer Firewalls and selected management components. Ordinary Gray routing infrastructure receives no invented CP security obligation. Standalone encapsulators keep RG-015 duties. Possible failover does not create an automatic availability guarantee. The fixed duty expansion and external assumption boundary remain visible. No whole-group proof completion is claimed.",
-      "summary": "Ordinary Gray routing and switching infrastructure has a narrowly defined exemption from component duties. OrdinaryGray requires the matching kind, no encryption layer or infrastructure flag, at least one Gray interface, and only Gray or local interfaces. Standalone encapsulators retain their applicable duties."
+      "summary": "Gray transit routers and switches has a narrowly defined exemption from component duties. TransitGray requires the matching kind, no encryption layer or infrastructure flag, at least one Gray interface, and only Gray or local interfaces. Standalone encapsulators retain their applicable duties."
     },
     "V31R-033": {
       "title": "RG-033: external interface sizes and optional Inner reduction",
@@ -615,7 +641,7 @@
       "expressions": [
         "Device.kind = .workstation",
         "Interface.zone = .red",
-        "Interface.managementNetwork"
+        "Interface.isManagementNetwork"
       ],
       "references": [
         "kind",
@@ -629,16 +655,17 @@
     },
     "ROLE-gray-aw": {
       "status": "composed",
-      "meaning": "A Gray workstation combines the workstation kind with a Gray management attachment. The deployment also provides the grayWorkstation predicate.",
+      "meaning": "The architecture identifies a Gray workstation from a workstation device and its attached Gray management interface.",
       "expressions": [
         "Device.kind = .workstation",
-        "Deployment.grayWorkstation",
-        "Interface.zone = .gray"
+        "MscNetwork.grayWorkstation",
+        "Interface.zone = .gray",
+        "Interface.isManagementNetwork"
       ],
       "references": [
         "kind",
         "interface",
-        "deployment",
+        "gray_workstation",
         "rg013"
       ],
       "interpretations": [
@@ -663,7 +690,7 @@
       "status": "context",
       "meaning": "Management roles are represented through service instances and component attachments. There is no single management-component device kind.",
       "expressions": [
-        "Deployment.managementServices",
+        "MscNetwork.managementServices",
         "ManagementServiceInstance"
       ],
       "references": [
@@ -678,12 +705,13 @@
       "status": "composed",
       "meaning": "Each management service records its function, hosting device, process, interface, and Red management domain.",
       "expressions": [
-        "ManagementServiceInstance.domain = .red"
+        "ManagementServiceInstance.network = \"red\""
       ],
       "references": [
         "management",
         "management_domain",
-        "management_function"
+        "management_function",
+        "interface_lookup"
       ],
       "interpretations": [
         "V31-012"
@@ -693,12 +721,13 @@
       "status": "composed",
       "meaning": "Each management service records its function, hosting device, process, interface, and Gray management domain.",
       "expressions": [
-        "ManagementServiceInstance.domain = .gray"
+        "ManagementServiceInstance.network = \"gray\""
       ],
       "references": [
         "management",
         "management_domain",
-        "management_function"
+        "management_function",
+        "interface_lookup"
       ],
       "interpretations": [
         "V31-012",
@@ -816,7 +845,7 @@
       "meaning": "Certification Authorities have a dedicated device kind and are associated with authenticated components through key-management records.",
       "expressions": [
         "Device.kind = .certificationAuthority",
-        "Deployment.keyManagementCA"
+        "MscNetwork.keyManagementCA"
       ],
       "references": [
         "kind",
@@ -832,7 +861,7 @@
       "meaning": "The CA serves Inner components through keyManagementCA relations. The component’s encryption layer identifies the CA’s architectural use.",
       "expressions": [
         "Device.kind = .certificationAuthority",
-        "Deployment.keyManagementCA"
+        "MscNetwork.keyManagementCA"
       ],
       "references": [
         "kind",
@@ -849,7 +878,7 @@
       "meaning": "The CA serves Outer components through keyManagementCA relations. The component’s encryption layer identifies the CA’s architectural use.",
       "expressions": [
         "Device.kind = .certificationAuthority",
-        "Deployment.keyManagementCA"
+        "MscNetwork.keyManagementCA"
       ],
       "references": [
         "kind",
@@ -863,7 +892,7 @@
     },
     "ROLE-local-ca": {
       "status": "context",
-      "meaning": "The CA kind and its placement can be recorded. GrayTopology separately lists locally run CA nodes for the selected Gray management security-level convention.",
+      "meaning": "The graph input identifies local CAs. Each local CA must be a CA device with a Gray interface in the architecture.",
       "expressions": [
         "DeviceKind.certificationAuthority",
         "GrayTopology.localCA"
@@ -941,7 +970,7 @@
       "expressions": [
         "Device.kind = .keyGenerationSolution",
         "AuthorityFacts.nsaApprovedGenerator",
-        "Deployment.keyManagementGenerator"
+        "MscNetwork.keyManagementGenerator"
       ],
       "references": [
         "kind",
@@ -958,7 +987,7 @@
       "meaning": "The encapsulation role uses EncapsulationUse records and the standaloneEncapsulator predicate. A device kind is available, while the actual specification checks the selected use, attachments and applicable duties.",
       "expressions": [
         "DeviceKind.encapsulator",
-        "Deployment.standaloneEncapsulator",
+        "MscNetwork.standaloneEncapsulator",
         "EncapsulationUse"
       ],
       "references": [
@@ -976,7 +1005,7 @@
       "status": "context",
       "meaning": "The model distinguishes ordinary Gray routers and screening routers. General packet routing is represented by processing records; there is no unrestricted router DeviceKind.",
       "expressions": [
-        "DeviceKind.ordinaryGrayRouter",
+        "DeviceKind.transitGrayRouter",
         "DeviceKind.screeningRouter"
       ],
       "references": [
@@ -990,8 +1019,8 @@
       "status": "composed",
       "meaning": "An ordinary Gray router has the router kind, no encryption layer and no infrastructure flag. It has at least one Gray interface; every other interface is Gray or local. Local includes device-internal interfaces such as loopback.",
       "expressions": [
-        "Device.kind = .ordinaryGrayRouter",
-        "Deployment.OrdinaryGray"
+        "Device.kind = .transitGrayRouter",
+        "MscNetwork.TransitGray"
       ],
       "references": [
         "kind",
@@ -1026,8 +1055,8 @@
       "status": "context",
       "meaning": "An ordinary Gray switch has a dedicated kind, no encryption layer and no infrastructure flag. It has at least one Gray interface and only Gray or local interfaces. Other switching behavior is represented through packet-processing records.",
       "expressions": [
-        "DeviceKind.ordinaryGraySwitch",
-        "Deployment.OrdinaryGray"
+        "DeviceKind.transitGraySwitch",
+        "MscNetwork.TransitGray"
       ],
       "references": [
         "kind",
@@ -1297,7 +1326,7 @@
       "status": "direct",
       "meaning": "The device record has an infrastructure flag. Flow.Valid requires both encryption endpoints to carry that flag.",
       "expressions": [
-        "Device.infrastructure"
+        "Device.isInfrastructure"
       ],
       "references": [
         "device",
@@ -1309,11 +1338,13 @@
     },
     "ROLE-network-device": {
       "status": "context",
-      "meaning": "Device is the general inventory record for all modeled device kinds. Source role membership beyond that inventory remains contextual.",
+      "meaning": "The snapshot records each device’s ID, site and reported kind. The MSC architecture attaches its encryption layer, security level and infrastructure role to that inventory.",
       "expressions": [
         "Device"
       ],
       "references": [
+        "snapshot",
+        "architecture",
         "device"
       ],
       "interpretations": []
@@ -1322,8 +1353,8 @@
       "status": "composed",
       "meaning": "Key management combines CA and key-generation device records, service functions, and component-to-service relations.",
       "expressions": [
-        "Deployment.keyManagementCA",
-        "Deployment.keyManagementGenerator",
+        "MscNetwork.keyManagementCA",
+        "MscNetwork.keyManagementGenerator",
         "ManagementServiceFunction.certification",
         "ManagementServiceFunction.keyGeneration"
       ],
@@ -1393,5 +1424,5 @@
       "interpretations": []
     }
   },
-  "refactoring_version": "v3.4"
+  "refactoring_version": "v3.5"
 }

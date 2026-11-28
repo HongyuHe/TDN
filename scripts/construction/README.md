@@ -83,7 +83,7 @@ The [scope guide](../../docs/theory_scope.md) and [76-group scope register](../.
 
 ## Generate route and ACL lookup hints
 
-`route_lookup_hints.py` and `acl_lookup_hints.py` generate JSON lookup hints for the shared Gray Firewall. Lean checks each index against the original rule or route and binds the indexed tables to the captured records. Both commands accept `--check` to detect stale output. The [library guide](../../docs/library.md#indexed-route-and-acl-checks) explains the checking algorithms and their proof obligations.
+`route_lookup_hints.py` generates the best-route indices that Lean reads into [`FibRouteLookup`](../../TDN/Models/FibRouteLookupHints.lean#L36). `acl_lookup_hints.py` generates the allow-rule and earlier deny-rule indices that Lean reads into [`AclPermitLookup`](../../TDN/Models/AclPermitLookupHints.lean#L13). Lean checks both against the shared Gray Firewall's captured tables. Run either generator with `--check` to detect stale JSON. The [library guide](../../docs/library.md#indexed-route-and-acl-checks) explains the two checks.
 
 ## Historical tools and records
 

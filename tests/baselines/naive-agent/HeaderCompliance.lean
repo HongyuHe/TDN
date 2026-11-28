@@ -17,9 +17,9 @@ def incomingHooks (i : Nat) : List (List PacketAclRule) :=
   [d.inputRules, d.forwardRules]
 
 lemma captured_defaults_deny : ∀ i ∈ vpnIndices,
-    (deviceAt devices i).inputFallback = .deny ∧
-    (deviceAt devices i).forwardFallback = .deny ∧
-    (deviceAt devices i).outputFallback = .deny := by native_decide
+    (deviceAt devices i).inputDefaultPolicy = .deny ∧
+    (deviceAt devices i).forwardDefaultPolicy = .deny ∧
+    (deviceAt devices i).outputDefaultPolicy = .deny := by native_decide
 
 lemma protocol_rules_checked : ∀ i ∈ vpnIndices, ∀ rules ∈ hooks i,
     ∀ rule ∈ rules, rule.verdict = .allow → ProtocolGuard ["tcp", "udp", "esp", "icmp"] rule := by native_decide

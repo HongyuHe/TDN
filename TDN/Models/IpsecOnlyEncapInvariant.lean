@@ -2,11 +2,11 @@ import TDN.Models.MultiProtocolForwarding
 
 namespace TDN.LayeredFrame
 
-def Body.IPsecOnly (known : DataPlaneForwarding.TunnelSaStamp → Prop) : Body → Prop
+def EncapStack.IPsecOnly (known : DataPlaneForwarding.EspSaTuple → Prop) : EncapStack → Prop
   | .datagram _ | .ethernet _ => True
   | .ipsec association body => known association ∧ body.IPsecOnly known ∧
       body.visibleHeader.isSome = true
-  | .macsec _ _ | .macsecPdu _ _ _ _ | .carrier _ _ => False
+  | .macsecEncrypted _ _ | .macsecWithOptions _ _ _ _ | .l2Tunnel _ _ => False
 
 end TDN.LayeredFrame
 
@@ -25,43 +25,45 @@ lemma TunnelForwardingModel.visible_implies_body_header {configuration : TunnelF
     | some nominal => rfl
 
 lemma step_preserves_ipsec_body_shape {configuration : TunnelForwardingModel}
-    (noMAC : configuration.macIfaces = []) (noCarriers : configuration.carriers = [])
-    (known : DataPlaneForwarding.TunnelSaStamp → Prop)
+    (noMAC : configuration.macsecPorts = []) (noL2Tunnels : configuration.l2Tunnels = [])
+    (known : DataPlaneForwarding.EspSaTuple → Prop)
     (installed : ∀ iface policy association,
       policy ∈ configuration.ip.egressPolicies iface → association ∈ configuration.ip.egressSAs iface →
-      DataPlaneForwarding.saMatchesPolicy association policy → known (policy.seal association))
-    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (step : TunnelForwardingStep configuration before action after)
+      DataPlaneForwarding.saMatchesPolicy association policy → known (policy.saTuple association))
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (step : DeviceDatapath.Step configuration before action after)
     (shape : before.frame.body.IPsecOnly known) : after.frame.body.IPsecOnly known := by
-  cases step with
-  | receive => exact shape
-  | route => simpa only [TunnelForwardingModel.forwarded_frame_body] using shape
-  | routeLocalOutput => exact shape
-  | forwardFilter => exact shape
-  | outputFilter => exact shape
-  | encryptIPsec policy association datapathStage visible selected member bound =>
-    simp only [TunnelForwardingModel.ipsec_frame_body, Body.IPsecOnly]
+  cases_datapath step
+  case receive => exact shape
+  case routeDecision => simpa only [TunnelForwardingModel.forwarded_frame_body] using shape
+  case routeLocalOutputDecision => exact shape
+  case forwardFilterDecision => exact shape
+  case outputFilterDecision => exact shape
+  case encryptIPsecDecision _ policy association datapathStage visible permission =>
+    obtain ⟨selected, member, bound⟩ := permission
+    simp only [TunnelForwardingModel.ipsec_frame_body, EncapStack.IPsecOnly]
     exact ⟨installed _ policy association (DataPlaneForwarding.matched_policy_is_configured selected).1 member bound,
       shape, TunnelForwardingModel.visible_implies_body_header visible⟩
-  | routeOuterPacket => exact shape
-  | forwardWithoutEncap => exact shape
-  | decryptIPsec policy association contents header datapathStage encrypted configured member bound visible selected tracking =>
+  case routeOuterPacketDecision => exact shape
+  case forwardWithoutEncapDecision => exact shape
+  case decryptIPsecDecision policy association contents header datapathStage encrypted visible permission tracking =>
+    obtain ⟨configured, member, bound, selected⟩ := permission
     rw [encrypted] at shape
     simpa only [TunnelForwardingModel.restored_frame_body] using shape.2.1
-  | inputFilter => exact shape
-  | deliver => exact shape
-  | deliverEthernet => exact shape
-  | linkTransmit => exact shape
-  | bridge => exact shape
-  | bridgeOutput => exact shape
-  | encryptMACsec iface association configured => simp only [noMAC, List.not_mem_nil] at configured
-  | protectMACsec iface association configured => simp only [noMAC, List.not_mem_nil] at configured
-  | validateMACsec iface association transmitted encryptFrames confidentialityOffset contents configured => simp only [noMAC, List.not_mem_nil] at configured
-  | unprotectedMACsec iface configured => simp only [noMAC, List.not_mem_nil] at configured
-  | decryptMACsec iface association transmitted contents configured =>
+  case inputFilterDecision => exact shape
+  case deliver => exact shape
+  case deliverEthernet => exact shape
+  case linkTransmit => exact shape
+  case bridge => exact shape
+  case bridgeOutput => exact shape
+  case encryptMACsec iface association configured _ _ _ => simp only [noMAC, List.not_mem_nil] at configured
+  case protectMACsec iface association configured _ _ _ _ _ _ => simp only [noMAC, List.not_mem_nil] at configured
+  case validateMACsec iface association transmitted encryptFrames confidentialityOffset contents configured _ _ _ _ _ => simp only [noMAC, List.not_mem_nil] at configured
+  case unprotectedMACsec iface configured _ _ _ _ => simp only [noMAC, List.not_mem_nil] at configured
+  case decryptMACsec iface association transmitted contents configured _ _ _ _ _ =>
     simp only [noMAC, List.not_mem_nil] at configured
-  | uncheckedMACsec iface configured => simp only [noMAC, List.not_mem_nil] at configured
-  | encapsulate iface configured => simp only [noCarriers, List.not_mem_nil] at configured
-  | decapsulate iface contents configured => simp only [noCarriers, List.not_mem_nil] at configured
-  | drop => exact shape
+  case uncheckedMACsec iface configured _ _ _ => simp only [noMAC, List.not_mem_nil] at configured
+  case encapsulate iface configured _ _ => simp only [noL2Tunnels, List.not_mem_nil] at configured
+  case decapsulate iface contents configured _ _ _ => simp only [noL2Tunnels, List.not_mem_nil] at configured
+  case drop => exact shape
 
 end TDN.MultiProtocolForwarding

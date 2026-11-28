@@ -5,7 +5,10 @@ open Compliance Requirements OuterToGray_DeviceModel MtuSizing_Records
 
 set_option maxRecDepth 1000000
 
-load_network_records records : Records from "../../data/evidence/continuation/MtuSizing_Shared.json" ["records"]
+load_network_records capturedRoutes : CapturedRoutingRecords from "../../data/evidence/continuation/MtuSizing_Shared.json" ["records"]
+
+abbrev records := capturedRoutes.toRecords
+
 load_network_records installations : List PublicSaRecord from "../../data/evidence/continuation/MtuSizing_Shared.json" ["installations"]
 load_network_records networks : List RedNetworkIdentity from "../../data/evidence/continuation/MtuSizing_Shared.json" ["networks"]
 load_network_records entries : List SourceEntry from "../../data/evidence/continuation/MtuSizing_Shared.json" ["sourceEntries"]

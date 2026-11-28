@@ -118,23 +118,23 @@ theorem directional_inventory_covers_exact_raw_pool (records : List PublicSaReco
 def SAWireKey (association : DataPlaneForwarding.InstalledSa) : Nat × Nat × Nat :=
   (association.spi, association.sender, association.receiver)
 
-def SealWireKey (wireSeal : DataPlaneForwarding.TunnelSaStamp) : Nat × Nat × Nat :=
-  (wireSeal.association, wireSeal.sender, wireSeal.receiver)
+def SaTupleWireKey (wireSaTuple : DataPlaneForwarding.EspSaTuple) : Nat × Nat × Nat :=
+  (wireSaTuple.spi, wireSaTuple.sender, wireSaTuple.receiver)
 
-lemma outbound_seal_wire_key {S A : Type} (binding : DeviceExecutionBinding S A)
-    (installation : IpsecLocalSa) (wireSeal : DataPlaneForwarding.TunnelSaStamp) (outbound : installation.OutboundSeal binding wireSeal) :
-    SAWireKey installation.association = SealWireKey wireSeal := by
+lemma outbound_sa_tuple_wire_key {S A : Type} (binding : DeviceExecutionBinding S A)
+    (installation : IpsecLocalSa) (wireSaTuple : DataPlaneForwarding.EspSaTuple) (outbound : installation.OutboundSaTuple binding wireSaTuple) :
+    SAWireKey installation.association = SaTupleWireKey wireSaTuple := by
   obtain ⟨_, _, _, policy, _, bound, same⟩ := outbound
   rw [← same]
-  simp only [SAWireKey, SealWireKey, DataPlaneForwarding.IpsecPolicy.seal]
+  simp only [SAWireKey, SaTupleWireKey, DataPlaneForwarding.IpsecPolicy.saTuple]
 
-lemma inbound_seal_wire_key {S A : Type} (binding : DeviceExecutionBinding S A)
-    (installation : IpsecLocalSa) (iface : Nat) (wireSeal : DataPlaneForwarding.TunnelSaStamp)
-    (inbound : installation.InboundSeal binding iface wireSeal) :
-    SAWireKey installation.association = SealWireKey wireSeal := by
+lemma inbound_sa_tuple_wire_key {S A : Type} (binding : DeviceExecutionBinding S A)
+    (installation : IpsecLocalSa) (iface : Nat) (wireSaTuple : DataPlaneForwarding.EspSaTuple)
+    (inbound : installation.InboundSaTuple binding iface wireSaTuple) :
+    SAWireKey installation.association = SaTupleWireKey wireSaTuple := by
   obtain ⟨_, _, policy, _, bound, same⟩ := inbound
   rw [← same]
-  simp only [SAWireKey, SealWireKey, DataPlaneForwarding.IpsecPolicy.seal]
+  simp only [SAWireKey, SaTupleWireKey, DataPlaneForwarding.IpsecPolicy.saTuple]
 
 instance (association : DataPlaneForwarding.InstalledSa) (policy : DataPlaneForwarding.IpsecPolicy) :
     Decidable (DataPlaneForwarding.saMatchesPolicy association policy) := by
@@ -246,20 +246,20 @@ theorem public_sa_inventory_sound {S A : Type} (binding : DeviceExecutionBinding
     obtain ⟨firstRecord, firstIn, rfl⟩ := List.mem_map.mp firstMember
     obtain ⟨secondRecord, secondIn, rfl⟩ := List.mem_map.mp secondMember
     exact checked.2.2.1 firstRecord firstIn secondRecord secondIn owner installation
-  · intro first firstMember second secondMember wireSeal firstSeal secondSeal
+  · intro first firstMember second secondMember wireSaTuple firstSaTuple secondSaTuple
     rw [recorded] at firstMember secondMember
     obtain ⟨firstRecord, firstIn, rfl⟩ := List.mem_map.mp firstMember
     obtain ⟨secondRecord, secondIn, rfl⟩ := List.mem_map.mp secondMember
-    exact checked.2.2.2.1 firstRecord firstIn secondRecord secondIn firstSeal.1 secondSeal.1
-      ((outbound_seal_wire_key binding _ wireSeal firstSeal).trans
-        (outbound_seal_wire_key binding _ wireSeal secondSeal).symm)
-  · intro first firstMember second secondMember iface wireSeal firstSeal secondSeal
+    exact checked.2.2.2.1 firstRecord firstIn secondRecord secondIn firstSaTuple.1 secondSaTuple.1
+      ((outbound_sa_tuple_wire_key binding _ wireSaTuple firstSaTuple).trans
+        (outbound_sa_tuple_wire_key binding _ wireSaTuple secondSaTuple).symm)
+  · intro first firstMember second secondMember iface wireSaTuple firstSaTuple secondSaTuple
     rw [recorded] at firstMember secondMember
     obtain ⟨firstRecord, firstIn, rfl⟩ := List.mem_map.mp firstMember
     obtain ⟨secondRecord, secondIn, rfl⟩ := List.mem_map.mp secondMember
-    exact checked.2.2.2.2 firstRecord firstIn secondRecord secondIn firstSeal.1 secondSeal.1
-      (firstSeal.2.1.1.trans secondSeal.2.1.1.symm)
-      ((inbound_seal_wire_key binding _ iface wireSeal firstSeal).trans
-        (inbound_seal_wire_key binding _ iface wireSeal secondSeal).symm)
+    exact checked.2.2.2.2 firstRecord firstIn secondRecord secondIn firstSaTuple.1 secondSaTuple.1
+      (firstSaTuple.2.1.1.trans secondSaTuple.2.1.1.symm)
+      ((inbound_sa_tuple_wire_key binding _ iface wireSaTuple firstSaTuple).trans
+        (inbound_sa_tuple_wire_key binding _ iface wireSaTuple secondSaTuple).symm)
 
 end TDN.Requirements

@@ -31,7 +31,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p018:u007.s003"
         ],
         "declaration": "Flow.Valid",
-        "anchor": "sender.infrastructure = true",
+        "anchor": "sender.isInfrastructure = true",
         "interpretation": "Each end is infrastructure of the proper kind and layer. A flow joins different sites and uses the Inner devices assigned to its Red networks.",
         "counterexample": "An IPsec tunnel terminates on a device recorded as a MACsec device."
       },
@@ -49,7 +49,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p022:u004.s003"
         ],
         "declaration": "ArchitectureServices",
-        "anchor": "AuthenticationServices d",
+        "anchor": "AuthenticationServices net",
         "interpretation": "Certificate users have a CA, pre-shared CAK users have a key generator, and different-level Inners sharing an Outer require a Gray Firewall.",
         "counterexample": "Two levels share an Outer and the deployment lists no Gray Firewall."
       },
@@ -64,7 +64,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p022:u004.s001",
           "CSFC-MSC-1.3.0-4e40e3d83708:p022:u004.s002"
         ],
-        "declaration": "scoped_nested_layer_protection",
+        "declaration": "nested_layer_protection",
         "anchor": "selectedFlow payload ∈ flows ∧ (selectedFlow payload).sourceNetwork",
         "interpretation": "An injected payload selects a declared flow starting on its actual Red network. On Gray egress it carries exactly the selected Inner layer after Inner encryption.",
         "counterexample": "A Red payload leaves Gray with a different flow’s Inner tunnel."
@@ -77,7 +77,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p022:u004.s001",
           "CSFC-MSC-1.3.0-4e40e3d83708:p022:u004.s002"
         ],
-        "declaration": "scoped_nested_layer_protection",
+        "declaration": "nested_layer_protection",
         "anchor": "Before earlier (.encrypt",
         "interpretation": "Black egress carries the Outer layer around the Inner layer. The two encryption events must already have occurred in that order. Black reception requires the same two identified layers.",
         "counterexample": "The stack has the expected length but the trace records Outer encryption first."
@@ -87,7 +87,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p010:u007.s002",
           "CSFC-MSC-1.3.0-4e40e3d83708:p012:u006.s002"
         ],
-        "declaration": "scoped_nested_layer_protection",
+        "declaration": "nested_layer_protection",
         "anchor": "Before earlier (.decrypt",
         "interpretation": "A delivered payload that was injected and crossed Black reaches its declared destination in plaintext after Outer and then Inner decryption.",
         "counterexample": "A payload reaches a different Red network after its two layers are removed."
@@ -136,10 +136,13 @@
       }
     ],
     "helpers": [
+      "MscNetwork.WellFormed",
       "Flow.Valid",
       "AuthenticationServices",
-      "ForwardingModel.CoversDeployment",
-      "DeviceExecutionBinding.ProcessingBound"
+      "ForwardingModel.AlignWith",
+      "DeviceExecutionBinding.ProcessingBound",
+      "PacketProcessing.Inventory.WellFormed",
+      "SecurityArchitecture.MacsecPeersRecorded"
     ],
     "reviewed_sha256": "9726160a7a7a6311a48c3d3dbc6bc2c73b4cc7c8bf9f9bdb7df20172214af468"
   },
@@ -161,7 +164,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p017:u003.s001",
           "CSFC-MSC-1.3.0-4e40e3d83708:p017:u003.s003"
         ],
-        "declaration": "scoped_security_level_connectivity",
+        "declaration": "red_network_connectivity",
         "anchor": "DedicatedInnerAssignments",
         "interpretation": "Every Red network has dedicated Inner assignments at its own level. The network list can include several levels, shared Outer infrastructure and unclassified networks. The importer must supply a complete inventory.",
         "counterexample": "Two Red networks share the same dedicated Inner component."
@@ -174,7 +177,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p017:u003.s002",
           "CSFC-MSC-1.3.0-4e40e3d83708:p039:u007"
         ],
-        "declaration": "scoped_security_level_connectivity",
+        "declaration": "red_network_connectivity",
         "anchor": "authenticatedInnerPairs ++ establishedInnerTunnels",
         "interpretation": "Every listed authenticated pair and every installed tunnel pair joins Inner devices at equal levels. VG-15 explicitly describes Inner VPN gateways. The model checks every listed Inner pair.",
         "counterexample": "Two recorded Inner peers authenticate across different dissemination controls."
@@ -188,7 +191,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p015:u007.s002",
           "CSFC-MSC-1.3.0-4e40e3d83708:p017:u003.s002"
         ],
-        "declaration": "scoped_security_level_connectivity",
+        "declaration": "red_network_connectivity",
         "anchor": "model.AllTraces",
         "interpretation": "For every permitted execution, a packet delivered after injection comes from and ends at recorded Red networks with the same full level.",
         "counterexample": "A packet from Secret/US-only reaches Secret/Coalition."
@@ -199,7 +202,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p015:u007.s002",
           "CSFC-MSC-1.3.0-4e40e3d83708:p017:u003.s002"
         ],
-        "declaration": "scoped_security_level_connectivity",
+        "declaration": "red_network_connectivity",
         "anchor": "∀ pair ∈ requiredConnectivity",
         "interpretation": "For every intended pair supplied by the deployment, an actual forwarding trace injects and delivers a plaintext payload. The caller must identify the intended pairs.",
         "counterexample": "A required same-level pair can authenticate but has no delivery trace."
@@ -263,10 +266,11 @@
       }
     ],
     "helpers": [
+      "MscNetwork.WellFormed",
       "DedicatedInnerAssignments",
-      "ForwardingModel.CoversDeployment",
+      "ForwardingModel.AlignWith",
       "ComplianceContext.Applicable",
-      "ComplianceContext.ScopedDeployment",
+      "VerificationScope.deviceScope",
       "VerificationScope.Contains",
       "ReferencesClosed",
       "ComplianceContext.AllApplicableDuties"
@@ -274,7 +278,7 @@
     "reviewed_sha256": "4e71d437a6cd371cda03230d0535881b22cd7cf71bebc9c6cbc419fb6fc96e3a"
   },
   "RG-013": {
-    "scope": "The graph represents physical connectivity. Its edges, the highest security level and the ordering of levels enter as inputs. Bidirectional physical links must be represented in both directions. Lean compares graph roles with the inventory. Local CA identification is supplied in one direction. Policy checks identify peers by address and by their device identities. The authority supplies the physical-protection fact. Packet filtering uses the processing inventory. Without a processing inventory there can be no admitted traffic, even on a connected graph. The examples check positive and rejected traffic separately. Management filtering covers all traffic between identified AW/local CA and non-highest Inner endpoints.",
+    "scope": "The graph represents physical connectivity. Its edges, the highest security level and the ordering of levels enter as inputs. Bidirectional physical links must be represented in both directions. Device and interface records determine the graph roles and device levels. Unknown transit nodes have no recorded level. Each declared local CA must be a recorded CA with a Gray interface. Policy checks identify peers by address and by their device identities. The authority supplies the physical-protection fact. Packet filtering uses the processing inventory. Without a processing inventory there can be no admitted traffic, even on a connected graph. The examples check positive and rejected traffic separately. Management filtering covers all traffic between identified AW/local CA and non-highest Inner endpoints.",
     "clauses": [
       {
         "sources": [
@@ -311,8 +315,8 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p024:u005.s007",
           "CSFC-MSC-1.3.0-4e40e3d83708:p035:u010"
         ],
-        "declaration": "scoped_gray_firewall_path_coverage",
-        "anchor": "topology.workstation service ∨ topology.certificationAuthority service",
+        "declaration": "gray_firewall_path_coverage",
+        "anchor": "net.grayWorkstation service ∨ net.GrayService service .certificationAuthority",
         "interpretation": "Gray workstations and local CAs share the highest level. Paths to a different-level Inner from a workstation, Gray CA or revocation service cross a firewall. Firewall rules block any admitted traffic between an identified AW or local CA and a non-highest Inner in either direction.",
         "counterexample": "A Gray revocation server directly reaches an Inner at another level."
       },
@@ -325,7 +329,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p024:u006.s003"
         ],
         "declaration": "FiltersIntendedPeers",
-        "anchor": "d.SameLevelInner traffic",
+        "anchor": "net.SameLevelInner traffic",
         "interpretation": "Gray Firewalls and Outer devices filter identified Inner peers by intended communication and full security level. The implication starts when both endpoints are identified as Inner devices.",
         "counterexample": "A firewall permits a packet between identified same-level Inners that are not intended peers."
       },
@@ -358,10 +362,14 @@
       }
     ],
     "helpers": [
-      "Deployment.AddressInventoryCoherent",
+      "MscNetwork.WellFormed",
+      "MscNetwork.AddressInventoryWellFormed",
       "GrayManagement",
+      "MscNetwork.grayWorkstation",
+      "MscNetwork.GrayService",
+      "MscNetwork.deviceLevel?",
       "FiltersIntendedPeers",
-      "Deployment.SameLevelInner",
+      "MscNetwork.SameLevelInner",
       "graph_gray_firewall_waypointing"
     ],
     "reviewed_sha256": "f0db7d55405e0e029557d08893a92104129e2585c9de839fd8d92216abe9f3e7"
@@ -373,8 +381,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p042:u018"
         ],
-        "declaration": "scoped_inner_tunnel_no_bypass",
-        "anchor": "component.espTunnelMode = true",
+        "declaration": "inner_tunnel_no_bypass",
+        "anchor": "component.isEspTunnelMode = true",
         "interpretation": "Every listed Inner IPsec gateway uses ESP tunnel mode with an associated IP tunnel. Every in-scope Inner has a matching protocol record.",
         "counterexample": "An Inner gateway uses transport mode."
       },
@@ -409,7 +417,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p043:u004",
           "CSFC-MSC-1.3.0-4e40e3d83708:p043:u006"
         ],
-        "declaration": "scoped_inner_tunnel_no_bypass",
+        "declaration": "inner_tunnel_no_bypass",
         "anchor": "outboundMACObjective = true",
         "interpretation": "When selected, each directional Mandatory Access Control objective requires the corresponding policy setting. The two objective flags are independent.",
         "counterexample": "The inbound objective is selected and the device has no inbound policy."
@@ -449,9 +457,10 @@
       }
     ],
     "helpers": [
+      "MscNetwork.WellFormed",
       "ComponentConfigurationCoverage",
       "LayerNoBypass",
-      "ForwardingModel.CoversDeployment",
+      "ForwardingModel.AlignWith",
       "TraceNoBypass"
     ],
     "reviewed_sha256": "a139b7e9250ef084cf0485aab0699e47cada75787a7ea6e1319810f9a4960547"
@@ -463,8 +472,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p043:u012"
         ],
-        "declaration": "scoped_outer_tunnel_no_bypass",
-        "anchor": "component.espTunnelMode = true",
+        "declaration": "outer_tunnel_no_bypass",
+        "anchor": "component.isEspTunnelMode = true",
         "interpretation": "Every Outer has a protocol-matched record and each Outer VPN uses ESP tunnel mode.",
         "counterexample": "An Outer VPN is configured in transport mode."
       },
@@ -495,7 +504,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p043:u014",
           "CSFC-MSC-1.3.0-4e40e3d83708:p044:u005"
         ],
-        "declaration": "scoped_outer_tunnel_no_bypass",
+        "declaration": "outer_tunnel_no_bypass",
         "anchor": "outboundMACObjective = true",
         "interpretation": "A selected mandatory-access-control objective requires the corresponding directional policy on each Outer component.",
         "counterexample": "The outbound policy is absent while its objective is selected."
@@ -504,7 +513,7 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p044:u003"
         ],
-        "declaration": "scoped_outer_tunnel_no_bypass",
+        "declaration": "outer_tunnel_no_bypass",
         "anchor": "tunnel.layer = .inner ∧ layers = [tunnel.id]",
         "interpretation": "Every modeled non-control reception on an Outer Gray interface already has exactly one identified Inner encryption layer.",
         "counterexample": "A plaintext data packet arrives at an Outer Gray interface."
@@ -539,9 +548,10 @@
       }
     ],
     "helpers": [
+      "MscNetwork.WellFormed",
       "ComponentConfigurationCoverage",
       "LayerNoBypass",
-      "ForwardingModel.CoversDeployment",
+      "ForwardingModel.AlignWith",
       "TraceNoBypass"
     ],
     "reviewed_sha256": "cb0a1e3a3319392d2be60db62392b203c23f23d8ac4e368aaa7af16c6ed4174a"
@@ -653,8 +663,8 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p044:u016",
           "CSFC-MSC-1.3.0-4e40e3d83708:p044:u017"
         ],
-        "declaration": "scoped_boundary_interface_filtering",
-        "anchor": "direction = .outbound → d.IntendedPacketPeerAt",
+        "declaration": "boundary_interface_filtering",
+        "anchor": "direction = .outbound → net.IntendedPacketPeerAt",
         "interpretation": "Check every Outer Black interface in both directions. A VPN admits IPsec traffic or approved control. A MACsec device admits MACsec or approved control. Egress also requires an intended peer.",
         "counterexample": "An Outer VPN allows an outbound connection to an unrelated destination."
       },
@@ -663,8 +673,8 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p025:u005.s001",
           "CSFC-MSC-1.3.0-4e40e3d83708:p045:u003"
         ],
-        "declaration": "scoped_boundary_interface_filtering",
-        "anchor": "d.PermittedTunnelTraffic traffic ∨ AOApprovedControl",
+        "declaration": "boundary_interface_filtering",
+        "anchor": "net.PermittedTunnelTraffic traffic ∨ AOApprovedControl",
         "interpretation": "Inner Gray interfaces admit the allowed tunnel protocols or control approved by both policy and the authorizing official.",
         "counterexample": "An Inner Gray interface admits control approved only by a local rule."
       },
@@ -672,8 +682,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p025:u005.s002"
         ],
-        "declaration": "scoped_boundary_interface_filtering",
-        "anchor": "d.redService device.id traffic.packet.source",
+        "declaration": "boundary_interface_filtering",
+        "anchor": "net.redService device.id traffic.packet.source",
         "interpretation": "Inner Red traffic must match a declared Red service address and transport port at either endpoint.",
         "counterexample": "A packet with an arbitrary address and port at each end is admitted."
       },
@@ -683,7 +693,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p023:u004.s001",
           "CSFC-MSC-1.3.0-4e40e3d83708:p046:u009"
         ],
-        "declaration": "scoped_boundary_interface_filtering",
+        "declaration": "boundary_interface_filtering",
         "anchor": "if firewallInternal interface.id then",
         "interpretation": "A required Outer Firewall admits tunnel traffic or approved control. Inbound packets outside the approved-control exception name the local Outer as source on the inside or destination on the outside.",
         "counterexample": "A packet arriving on the firewall’s outside names another Outer as its destination."
@@ -742,10 +752,11 @@
       }
     ],
     "helpers": [
-      "Deployment.AddressInventoryCoherent",
-      "Deployment.ProcessingCoherent",
-      "Deployment.UDPBindingsCoherent",
-      "Deployment.BoundaryAdmission",
+      "MscNetwork.WellFormed",
+      "MscNetwork.AddressInventoryWellFormed",
+      "MscNetwork.ProcessingWellFormed",
+      "MscNetwork.UDPBindingsWellFormed",
+      "MscNetwork.BoundaryAdmission",
       "AOApprovedControl",
       "LocalOuterAddress"
     ],
@@ -768,8 +779,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p045:u008"
         ],
-        "declaration": "scoped_ip_header_and_multicast_filtering",
-        "anchor": "traffic.packet.ipv4HeaderWords = 5",
+        "declaration": "ip_header_and_multicast_filtering",
+        "anchor": "traffic.packet.ipv4Ihl = 5",
         "interpretation": "An Outer VPN that selects PF-10 admits only a five-word IPv4 header.",
         "counterexample": "A packet with a six-word IPv4 header is admitted on that gateway."
       },
@@ -777,7 +788,7 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p045:u009"
         ],
-        "declaration": "scoped_ip_header_and_multicast_filtering",
+        "declaration": "ip_header_and_multicast_filtering",
         "anchor": "traffic.ipProtocol ∈",
         "interpretation": "A VPN admits IPv4 only with TCP, UDP, ESP or ICMP in its protocol field.",
         "counterexample": "A VPN accepts IPv4 protocol 47."
@@ -786,7 +797,7 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p045:u010"
         ],
-        "declaration": "scoped_ip_header_and_multicast_filtering",
+        "declaration": "ip_header_and_multicast_filtering",
         "anchor": "traffic.packet.ipv6NextHeader ∈",
         "interpretation": "A VPN admits IPv6 only with ESP, TCP, UDP or ICMPv6 in its immediate Next Header field.",
         "counterexample": "An IPv6 packet presents an extension header first and is admitted because its later payload is TCP."
@@ -829,10 +840,11 @@
       }
     ],
     "helpers": [
+      "MscNetwork.WellFormed",
       "HeaderFilterApplies",
       "NecessaryApprovedL2Control",
-      "Deployment.PolicyCoverage",
-      "Deployment.LinkPoliciesComplete"
+      "MscNetwork.PolicyCoverage",
+      "MscNetwork.LinkPoliciesComplete"
     ],
     "reviewed_sha256": "449b4ab01833dd5f98e7afae8391dfdca475a7d469bf5b726d00aa6ed42b90ee"
   },
@@ -844,7 +856,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p045:u006"
         ],
         "declaration": "OuterManagementInitiation",
-        "anchor": "d.grayWorkstation traffic.originator",
+        "anchor": "net.grayWorkstation traffic.originator",
         "interpretation": "Management starts at a Gray workstation. An Outer may initiate logging or authentication.",
         "counterexample": "An Outer initiates an unrelated management service."
       },
@@ -854,7 +866,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p046:u004"
         ],
         "declaration": "OuterTunnelAllowance",
-        "anchor": "d.AppropriateInnerTunnel traffic",
+        "anchor": "net.AppropriateInnerTunnel traffic",
         "interpretation": "Allow an appropriate tunnel exchange between intended same-level Inner peers, or one used for Gray management. Inspect the embedded Inner pair for a recognized carrier.",
         "counterexample": "Protected user traffic goes to an Inner at a different release level."
       },
@@ -873,7 +885,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p045:u013"
         ],
         "declaration": "OuterGrayRestrictions",
-        "anchor": "traffic.innerRevocation = true",
+        "anchor": "traffic.isInnerRevocation = true",
         "interpretation": "With a Gray data-plane revocation service, allow necessary Inner revocation HTTP on an Outer VPN. The implementation recognizes the service by its address and port.",
         "counterexample": "Ordinary HTTP to an unrelated server is admitted as revocation traffic."
       },
@@ -882,7 +894,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p046:u005"
         ],
         "declaration": "OuterGrayRestrictions",
-        "anchor": "d.reachableSource",
+        "anchor": "net.reachableSource",
         "interpretation": "Inbound packets must have a source reachable on the receiving interface.",
         "counterexample": "An admitted packet claims an address reachable only through another interface."
       },
@@ -891,7 +903,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p046:u006"
         ],
         "declaration": "OuterPolicyAllowance",
-        "anchor": "d.policyApproved device traffic",
+        "anchor": "net.policyApproved device traffic",
         "interpretation": "The separate management and control allowance requires approval for the Outer. A tunnel exchange may independently qualify under the tunnel allowance.",
         "counterexample": "The Outer Gray interface admits unapproved standalone NTP that qualifies under no other allowance."
       },
@@ -899,8 +911,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p046:u007"
         ],
-        "declaration": "scoped_outer_gray_interface_policy",
-        "anchor": "d.PermitsAtHook",
+        "declaration": "outer_gray_interface_policy",
+        "anchor": "net.PermitsAtHook",
         "interpretation": "Every admitted packet must meet both the restrictions and an allowance. Every eligible packet satisfying both must pass its local hook.",
         "counterexample": "A deny-all ruleset blocks an eligible, intended same-level tunnel exchange."
       }
@@ -950,9 +962,10 @@
       }
     ],
     "helpers": [
-      "Deployment.PacketEligibleAt",
-      "Deployment.RevocationEndpoint",
-      "Deployment.SameLevelInner",
+      "MscNetwork.WellFormed",
+      "MscNetwork.PacketEligibleAt",
+      "MscNetwork.RevocationEndpoint",
+      "MscNetwork.SameLevelInner",
       "OuterGrayRestrictions",
       "OuterPolicyAllowance"
     ],
@@ -967,7 +980,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p047:u005"
         ],
         "declaration": "GrayPolicyAllowance",
-        "anchor": "d.SameLevelInner traffic ∧ d.AppropriateInnerTunnel",
+        "anchor": "net.SameLevelInner traffic ∧ net.AppropriateInnerTunnel",
         "interpretation": "Allow appropriate tunnel traffic between identified intended Inner peers at the same full security level.",
         "counterexample": "Two Secret peers with incompatible release controls exchange protected traffic."
       },
@@ -995,7 +1008,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p047:u004"
         ],
         "declaration": "GrayManagementAllowance",
-        "anchor": "interface.physical = true",
+        "anchor": "interface.isPhysical = true",
         "interpretation": "Management admission needs a physical Gray management port, a recognized service and approval.",
         "counterexample": "The same management flow is admitted on a data-only port."
       },
@@ -1004,7 +1017,7 @@
           "CSFC-MSC-1.3.0-4e40e3d83708:p047:u006"
         ],
         "declaration": "GrayFirewallRestrictions",
-        "anchor": "d.reachableSource",
+        "anchor": "net.reachableSource",
         "interpretation": "On ingress, reject a source outside the reachable addresses or prefixes for that interface.",
         "counterexample": "An admitted source prefix belongs on the opposite side of the firewall."
       },
@@ -1021,8 +1034,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p047:u008"
         ],
-        "declaration": "scoped_gray_firewall_allowlist",
-        "anchor": "d.GrayForwardPermission",
+        "declaration": "gray_firewall_allowlist",
+        "anchor": "net.GrayForwardPermission",
         "interpretation": "Reject traffic outside the allowed classes. Eligible allowed traffic with forwarding permission must pass the local hook.",
         "counterexample": "A catch-all rule admits an unlisted application or drops an eligible and explicitly allowed exchange."
       },
@@ -1030,8 +1043,8 @@
         "sources": [
           "CSFC-MSC-1.3.0-4e40e3d83708:p047:u009"
         ],
-        "declaration": "scoped_gray_firewall_allowlist",
-        "anchor": "¬ d.PermitsOnInterface",
+        "declaration": "gray_firewall_allowlist",
+        "anchor": "¬ net.PermitsOnInterface",
         "interpretation": "Block traffic between identified Inner VPN gateways at different classifications on any listed Gray Firewall.",
         "counterexample": "A routed packet from a Secret Inner VPN to a Top Secret Inner VPN is admitted."
       }
@@ -1079,9 +1092,10 @@
       }
     ],
     "helpers": [
-      "Deployment.PacketEligibleAt",
-      "Deployment.GrayForwardPermission",
-      "Deployment.RevocationEndpoint",
+      "MscNetwork.WellFormed",
+      "MscNetwork.PacketEligibleAt",
+      "MscNetwork.GrayForwardPermission",
+      "MscNetwork.RevocationEndpoint",
       "DifferentClassificationVPNs",
       "GrayFirewallRestrictions",
       "GrayPolicyAllowance"

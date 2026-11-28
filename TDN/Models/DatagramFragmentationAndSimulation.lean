@@ -32,11 +32,11 @@ theorem reassembly_restores_bytes {Header Byte : Type} [DecidableEq Header]
   cases packet
   simp [join, split]
 
-def stuttering {State Action : Type} (system : Cslib.LTS State Action) :
+def stuttering {State Action : Type} (lts : Cslib.LTS State Action) :
     Cslib.LTS State (Option Action) where
   Tr before action after := match action with
     | none => before = after
-    | some label => system.Tr before label after
+    | some label => lts.Tr before label after
 
 def StepProjection {Detailed Abstract Action : Type}
     (detailed : Cslib.LTS Detailed (Option Action)) (abstract : Cslib.LTS Abstract Action)
@@ -52,9 +52,9 @@ theorem projection_is_simulation {Detailed Abstract Action : Type}
   subst a
   exact ⟨project after, checked d action after step, rfl⟩
 
-lemma stuttering_preserves_invariant {State Action : Type} (system : Cslib.LTS State Action)
-    (invariant : State → Prop) (preserved : system.TrInv invariant) :
-    (stuttering system).TrInv invariant := by
+lemma stuttering_preserves_invariant {State Action : Type} (lts : Cslib.LTS State Action)
+    (invariant : State → Prop) (preserved : lts.TrInv invariant) :
+    (stuttering lts).TrInv invariant := by
   intro before action after step initial
   cases action with
   | none => exact step ▸ initial
@@ -129,29 +129,29 @@ structure SegmentedState (Logical Header Byte : Type) where
   fragments : Option (List (PayloadFragment Header Byte))
 
 inductive SegmentedStep {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
     SegmentedState Logical Header Byte → Option Action →
     SegmentedState Logical Header Byte → Prop where
-  | packet {before after action} (step : system.Tr before action after) :
-      SegmentedStep system encode ⟨before, none⟩ (some action) ⟨after, none⟩
+  | packet {before after action} (step : lts.Tr before action after) :
+      SegmentedStep lts encode ⟨before, none⟩ (some action) ⟨after, none⟩
   | fragment {state pieces} (valid : ValidPieces (encode state) pieces) :
-      SegmentedStep system encode ⟨state, none⟩ none ⟨state, some pieces⟩
+      SegmentedStep lts encode ⟨state, none⟩ none ⟨state, some pieces⟩
   | moveFragments {before after action pieces}
-      (step : system.Tr before action after)
+      (step : lts.Tr before action after)
       (header : (encode before).header = (encode after).header)
       (bytes : (encode before).bytes = (encode after).bytes) :
-      SegmentedStep system encode ⟨before, some pieces⟩ (some action) ⟨after, some pieces⟩
+      SegmentedStep lts encode ⟨before, some pieces⟩ (some action) ⟨after, some pieces⟩
   | reassemble {state pieces} (valid : ValidPieces (encode state) pieces) :
-      SegmentedStep system encode ⟨state, some pieces⟩ none ⟨state, none⟩
+      SegmentedStep lts encode ⟨state, some pieces⟩ none ⟨state, none⟩
 
 def segmented {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
     Cslib.LTS (SegmentedState Logical Header Byte) (Option Action) where
-  Tr := SegmentedStep system encode
+  Tr := SegmentedStep lts encode
 
 theorem segmented_projection_checked {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
-    StepProjection (segmented system encode) system SegmentedState.logical := by
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
+    StepProjection (segmented lts encode) lts SegmentedState.logical := by
   intro before action after step
   cases step with
   | packet step => exact step
@@ -164,8 +164,8 @@ def PiecesConsistent {Logical Header Byte : Type}
   ∀ pieces, state.fragments = some pieces → ValidPieces (encode state.logical) pieces
 
 lemma segmented_preserves_piece_consistency {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
-    (segmented system encode).TrInv (PiecesConsistent encode) := by
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
+    (segmented lts encode).TrInv (PiecesConsistent encode) := by
   intro before action after step consistent
   cases step with
   | packet => intro pieces equal; cases equal
@@ -179,18 +179,18 @@ lemma segmented_preserves_piece_consistency {Logical Header Byte Action : Type}
   | reassemble => intro pieces equal; cases equal
 
 theorem forwarding_preserves_piece_consistency {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
     {before after : SegmentedState Logical Header Byte} {actions : List (Option Action)}
-    (run : (segmented system encode).MTr before actions after)
+    (run : (segmented lts encode).MTr before actions after)
     (initial : PiecesConsistent encode before) : PiecesConsistent encode after :=
-  Cslib.LTS.mtrInv_of_trInv (segmented_preserves_piece_consistency system encode)
+  Cslib.LTS.mtrInv_of_trInv (segmented_preserves_piece_consistency lts encode)
     before actions after run initial
 
 theorem arbitrary_partition_reassembles {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
     (state : Logical) (chunks : List (List Byte))
     (nonempty : chunks ≠ []) (body : chunks.flatten = (encode state).bytes) :
-    (segmented system encode).MTr ⟨state, none⟩ [none, none] ⟨state, none⟩ := by
+    (segmented lts encode).MTr ⟨state, none⟩ [none, none] ⟨state, none⟩ := by
   have valid := arbitrary_partition_is_valid (encode state) chunks nonempty body
   exact .stepL (.fragment valid) (.stepL (.reassemble valid) .refl)
 

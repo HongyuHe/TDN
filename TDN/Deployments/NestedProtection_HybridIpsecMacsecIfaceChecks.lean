@@ -60,10 +60,7 @@ lemma flow_iface_checks (selected : HybridIpsecMacsecFlowEndpoints) (member : se
     change configuration.ip.ifaceSecurityDomain iface = some domain at recipient
     have present := recipient_iface_is_recorded iface domain recipient
     obtain ⟨interface, listed, owner, address⟩ := localAddress
-    have known : header.destination ∈ interface.address.toList ++ interface.namespaceAddresses := by
-      rcases address with same | stored
-      · exact List.mem_append_left _ (by simp [same])
-      · exact List.mem_append_right _ stored
+    have known := (interface_local_address_member interface header.destination).mpr address
     have found := recorded_recipient_addresses selected member iface present (by rw [recipient]; simp)
       interface listed owner header.destination known remote.1 remote.2
     change records.redNetwork domain = selected.flow.destinationNetwork

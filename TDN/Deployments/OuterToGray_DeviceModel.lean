@@ -18,7 +18,6 @@ structure Records where
   interfaces : List Interface
   ifaceNames : List String
   ownerNames : List String
-  policies : List InterfacePolicy
   tunnels : List Tunnel
   pairs : List InnerIpsecPair
   masks : List OwnerMask
@@ -41,7 +40,8 @@ def Records.configuration (records : Records) : MultiProtocolForwarding.TunnelFo
   { native with
     headerProcessing := some ⟨fun _ => 64, fun _ => 64⟩
     ip := { native.ip with
-      localAddress := fun iface address => ∃ interface ∈ records.interfaces,
+      decideLocalAddress := fun _ _ => inferInstance,
+        localAddress := fun iface address => ∃ interface ∈ records.interfaces,
         interface.device = records.componentName (native.ip.owner iface) ∧
           interface.HasLocalAddress address } }
 
@@ -54,38 +54,40 @@ def Records.inventory (records : Records) : PacketProcessing.Inventory :=
     ipsecSizes := records.ipsecSizes
     macsecTunnel := fun _ => "unlisted-MACsec-tunnel" }
 
+def Records.ifaceIndex (records : Records) (interface : Interface) : Nat :=
+  records.inventory.ifaceIndex interface.id
+
 def Records.reachableSource (records : Records) (interface : String) (address : Nat) : Prop :=
   ∃ iface ∈ records.inventory.ifaces, records.ifaceName iface = interface ∧
     ∃ route ∈ records.routes, route.ingress = iface ∧ route.egress = iface ∧
       DataPlaneForwarding.SelectedFibRoute records.routes route
         { source := address, destination := address, protocol := "esp", ingress := "", egress := "",
-          sourcePort := 0, destinationPort := 0, ipv4HeaderWords := 5,
+          sourcePort := 0, destinationPort := 0, ipv4Ihl := 5,
           matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" }
-
-def Records.ifaceIndex (records : Records) (interface : Interface) : Nat :=
-  records.ifaceNames.idxOf interface.id
 
 def Records.projectedPolicies (records : Records) : List InterfacePolicy :=
   nativePolicies records.inventory records.interfaces records.ifaceIndex
 
-def Records.deployment (records : Records) (base : Deployment) : Deployment :=
-  { base with
-    processing := some records.inventory
-    devices := records.components
-    interfaces := records.interfaces
-    tunnels := records.tunnels
-    policies := records.projectedPolicies
-    deviceScope := none
-    services := [], managementServices := [], managementHistory := [], managementExchanges := []
-    udpBindings := [], grayManagementTunnels := [], carrierBindings := []
-    dropIPv4Options := fun _ => true
-    grayWorkstation := fun _ => False
-    policyApproved := fun _ _ => False
-    aoApproved := fun _ _ => False
-    grayManagementService := fun _ _ => False
-    intendedPeer := fun source destination =>
-      ∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination
-    reachableSource := records.reachableSource }
+def Records.deployment (records : Records) (base : MscNetwork) : MscNetwork :=
+  (MscNetwork.ofRecords records.components records.interfaces
+    { base.snapshot.toSnapshotObservations with
+      processing := records.inventory,
+      services := [],
+      managementServices := [],
+      managementHistory := [],
+      managementExchanges := [],
+      udpBindings := [],
+      l2TunnelBindings := [],
+      dropIPv4Options := fun _ => true }
+    { base.architecture.toMscPolicy with
+      tunnels := records.tunnels,
+      grayManagementTunnels := [],
+      policyApproved := fun _ _ => False,
+      aoApproved := fun _ _ => False,
+      grayManagementService := fun _ _ => False,
+      intendedPeer := fun source destination =>
+      ∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination,
+      reachableSource := records.reachableSource })
 
 def Records.hookMasks (records : Records) : List HookMask :=
   records.interfaces.flatMap fun interface =>
@@ -99,7 +101,7 @@ def Records.hookMasks (records : Records) : List HookMask :=
           [⟨interface.id, .outbound, .forward, entry.packet⟩] else [])
       else []
 
-instance (records : Records) (base : Deployment) :
+instance (records : Records) (base : MscNetwork) :
     DecidableRel (records.deployment base).intendedPeer := by
   intro source destination
   unfold Records.deployment
@@ -113,13 +115,13 @@ open Compliance Requirements Requirements.Msc MultiProtocolForwarding
 lemma Records.forward_programs_are_per_owner (records : Records) (first second : Nat)
     (owner : records.configuration.ip.owner first = records.configuration.ip.owner second) :
     records.configuration.ip.forwardRules first = records.configuration.ip.forwardRules second ∧
-      records.configuration.ip.forwardFallback first = records.configuration.ip.forwardFallback second := by
+      records.configuration.ip.forwardDefaultPolicy first = records.configuration.ip.forwardDefaultPolicy second := by
   change (DataPlaneForwarding.ifaceAt records.nativeIfaces first).owner =
     (DataPlaneForwarding.ifaceAt records.nativeIfaces second).owner at owner
   change (DataPlaneForwarding.deviceAt records.nativeDevices (DataPlaneForwarding.ifaceAt records.nativeIfaces first).owner).forwardRules =
       (DataPlaneForwarding.deviceAt records.nativeDevices (DataPlaneForwarding.ifaceAt records.nativeIfaces second).owner).forwardRules ∧
-    (DataPlaneForwarding.deviceAt records.nativeDevices (DataPlaneForwarding.ifaceAt records.nativeIfaces first).owner).forwardFallback =
-      (DataPlaneForwarding.deviceAt records.nativeDevices (DataPlaneForwarding.ifaceAt records.nativeIfaces second).owner).forwardFallback
+    (DataPlaneForwarding.deviceAt records.nativeDevices (DataPlaneForwarding.ifaceAt records.nativeIfaces first).owner).forwardDefaultPolicy =
+      (DataPlaneForwarding.deviceAt records.nativeDevices (DataPlaneForwarding.ifaceAt records.nativeIfaces second).owner).forwardDefaultPolicy
   rw [owner]
   exact ⟨rfl, rfl⟩
 
@@ -127,10 +129,6 @@ instance (records : Records) (interface : String) : DecidablePred (records.reach
   intro address
   unfold Records.reachableSource
   infer_instance
-
-lemma Records.policy_indices_from_unique_interfaces (records : Records) (base : Deployment)
-    (unique : InterfaceIDsUnique records.interfaces) : policyIndicesChecked (records.deployment base) = true := by
-  exact device_policies_have_checked_indices (records.deployment base) records.inventory records.ifaceIndex rfl unique
 
 end TDN.Deployments.OuterToGray_DeviceModel
 
@@ -142,25 +140,25 @@ instance (records : Records) : DecidableRel records.configuration.bridge := by
   change Decidable ((first, second) ∈ records.bridges)
   infer_instance
 
-lemma Records.processing_inventory_from_structure (records : Records) (base : Deployment)
+lemma Records.processing_inventory_from_structure (records : Records) (base : MscNetwork)
     (structureChecked : ProcessingStructuralChecks (records.deployment base) records.inventory)
     (ifaces : ∀ interface ∈ records.interfaces,
       records.ifaceIndex interface ∈ records.inventory.ifaces ∧
         records.inventory.ifaceName (records.ifaceIndex interface) = interface.id)
-    (atoms : ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface) :
+    (matchConditions : ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface) :
     processingInventoryChecked (records.deployment base) records.inventory = true := by
   exact device_policy_inventory_checks_from_structure (records.deployment base) records.inventory
-    records.ifaceIndex rfl structureChecked ifaces atoms records.forward_programs_are_per_owner
+    structureChecked ifaces matchConditions records.forward_programs_are_per_owner
 
-lemma Records.processing_coherent_from_structure (records : Records) (base : Deployment)
+lemma Records.processing_coherent_from_structure (records : Records) (base : MscNetwork)
     (structureChecked : ProcessingStructuralChecks (records.deployment base) records.inventory)
     (ifaces : ∀ interface ∈ records.interfaces,
       records.ifaceIndex interface ∈ records.inventory.ifaces ∧
         records.inventory.ifaceName (records.ifaceIndex interface) = interface.id)
-    (atoms : ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface) :
-    (records.deployment base).ProcessingCoherent := by
+    (matchConditions : ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface) :
+    (records.deployment base).ProcessingWellFormed := by
   exact processing_coherence_from_record_checks (records.deployment base) records.inventory rfl
-    (records.processing_inventory_from_structure base structureChecked ifaces atoms) rfl rfl
+    (records.processing_inventory_from_structure base structureChecked ifaces matchConditions) rfl rfl
 
 end TDN.Deployments.OuterToGray_DeviceModel
 
@@ -172,7 +170,7 @@ instance (records : Records) : DecidableRel records.inventory.configuration.brid
   change Decidable ((first, second) ∈ records.bridges)
   infer_instance
 
-instance (records : Records) (base : Deployment) (interface : String) :
+instance (records : Records) (base : MscNetwork) (interface : String) :
     DecidablePred ((records.deployment base).reachableSource interface) := by
   intro address
   change Decidable (records.reachableSource interface address)
@@ -192,7 +190,7 @@ end TDN.Deployments.OuterToGray_DeviceModel
 namespace TDN.Deployments.OuterToGray_DeviceModel
 open Compliance Requirements Requirements.Msc MultiProtocolForwarding
 
-def Records.ForwardMaskLookup (records : Records) (base : Deployment)
+def Records.ForwardMaskLookup (records : Records) (base : MscNetwork)
     (interface : Interface) (direction : Direction) : Prop :=
   ∀ record ∈ records.pairs, ∀ route ∈ records.routes,
     (if direction = .inbound then records.ifaceName route.ingress = interface.id
@@ -214,12 +212,12 @@ def Records.ForwardMaskLookup (records : Records) (base : Deployment)
               DataPlaneForwarding.IpsecPolicy.id) (interface.mtu.getD 0)
 
 set_option synthInstance.maxSize 2048 in
-instance (records : Records) (base : Deployment) (interface : Interface) (direction : Direction) :
+instance (records : Records) (base : MscNetwork) (interface : Interface) (direction : Direction) :
     Decidable (records.ForwardMaskLookup base interface direction) := by
   unfold Records.ForwardMaskLookup
   infer_instance
 
-lemma Records.forward_checks_from_mask_lookup (records : Records) (base : Deployment)
+lemma Records.forward_checks_from_mask_lookup (records : Records) (base : MscNetwork)
     (unique : InterfaceIDsUnique records.interfaces)
     (allowances : ∀ entry ∈ records.masks,
       entry.packet.IsPermittedByAclChain (DataPlaneForwarding.deviceAt records.nativeDevices entry.owner).forwardRules)

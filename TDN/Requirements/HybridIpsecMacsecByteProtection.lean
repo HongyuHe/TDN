@@ -13,7 +13,7 @@ theorem multi_protocol_bytes_keep_protection {Byte : Type}
     (sourceChecks : ∀ iface ∈ sources, expectedEncapStack iface = [] ∧ c.ip.canOriginateTraffic iface)
     {after : List (ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState Byte)}
     {actions : List (ByteFlows.ByteFlowAction MultiProtocolForwarding.TunnelForwardingAction)}
-    (run : (byteSystem c (MultiProtocolByteOrigin sources)).MTr [] actions after) :
+    (run : (ByteFlow.lts c (MultiProtocolByteOrigin sources)).MTr [] actions after) :
     ByteFlows.Safe (fun _ => EncapStackConsistent c expectedEncapStack) after :=
   mixed_byte_forwarding_preserves_stack c expectedEncapStack (MultiProtocolByteOrigin sources) conditions
     (fun _ _ source => multi_protocol_red_initial_invariant c expectedEncapStack sources sourceChecks source) run
@@ -26,7 +26,7 @@ theorem every_mixed_black_byte_has_ordered_encryptions {Byte : Type}
     (placement : ∀ iface, (expectedEncapStack iface).head? = some 2 → expectedEncapStack iface = [2, 1])
     {after : List (ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState Byte)}
     {actions : List (ByteFlows.ByteFlowAction MultiProtocolForwarding.TunnelForwardingAction)}
-    (run : (byteSystem c (MultiProtocolByteOrigin sources)).MTr [] actions after)
+    (run : (ByteFlow.lts c (MultiProtocolByteOrigin sources)).MTr [] actions after)
     (packet : ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState Byte) (member : packet ∈ after)
     (ready : packet.state.datapathStage = .egressReady) (black : packet.state.iface ∈ blackIfaces)
     (byte : Byte) (contains : byte ∈ packet.bytes) :
@@ -41,7 +41,7 @@ theorem every_mixed_black_byte_has_ordered_encryptions {Byte : Type}
       simpa only [ready] using safe.2
     exact stack.trans (blackChecks packet.state.iface black)
   obtain ⟨start, labels, source, path⟩ :=
-    PayloadByteOriginPath.every_byte_has_source_path (lts c) (MultiProtocolByteOrigin sources)
+    PayloadByteOriginPath.every_byte_has_source_path (DeviceDatapath.lts c) (MultiProtocolByteOrigin sources)
       PlainByteAssembly run packet member byte contains
   refine ⟨layers, start, labels, source, path, ?_⟩
   exact mixed_byte_path_requires_ordered_encryptions c expectedEncapStack conditions 1 2 placement path

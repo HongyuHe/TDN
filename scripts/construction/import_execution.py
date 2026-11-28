@@ -5,7 +5,8 @@ import ipaddress
 import json
 from pathlib import Path
 import re
-from import_snapshot import parse_rule, lean_atom, lean_list, quoted
+from import_snapshot import parse_rule, lean_atom, lean_list, quoted, tuple_list
+from execution_codegen import render
 from raw_correspondence import check_filter_correspondence, raw_observation, parse_iptables_save
 from validate_evidence import validate_bundle, require
 from analyze_topology import validated_graph
@@ -56,10 +57,6 @@ def state_blocks(text, address_encoder=None):
 def rendered_rule(rule):
     parsed = parse_rule(rule)
     return "⟨" + lean_list([lean_atom(atom) for atom in parsed["atoms"]]) + ", ." + parsed["verdict"] + "⟩"
-
-
-def tuple_list(rows):
-    return lean_list(["⟨" + ", ".join(str(x) for x in row) + "⟩" for row in rows])
 
 
 def association_list(rows):
@@ -236,7 +233,7 @@ def main():
         for hook in ["forward", "input", "output"]:
             chain = next(c for c in chains if c["chain"] == hook.upper())
             fields.append(hook + "Rules := " + lean_list([rendered_rule(r) for r in chain["ordered_rules"]]))
-            fields.append(hook + "Fallback := ." + {"drop": "deny", "accept": "allow"}[chain["policy"]])
+            fields.append(hook + "DefaultPolicy := ." + {"drop": "deny", "accept": "allow"}[chain["policy"]])
         fields += ["egressPolicies := " + association_list(policy["out"]), "ingressPolicies := " + association_list(policy["in"]), "states := " + tuple_list(states)]
         addresses = sorted({int(ipaddress.IPv4Address(a["local"])) for i in device_ifaces for a in i["addresses"] if a["family"] == "inet"})
         fields.append("localAddresses := " + lean_list([str(a) for a in addresses]))
@@ -272,52 +269,11 @@ def main():
         ports = [i for i in interfaces if i["device_id"] == device["id"] and i["link_kind"] == "veth"]
         require(ports, "Empty physical bridge membership")
         bridging.extend([[port_index[a["id"]], port_index[b["id"]]] for a in ports for b in ports if a != b])
-    lines = ["import TDN.Requirements.DoubleEncryptionOnBlackLinks", "import TDN.Models.TunnelSaOriginAttribution", "", "namespace TDN.Deployments." + args.namespace, "", "open DataPlaneForwarding", "", "set_option maxRecDepth 1000000", "", "def devices : List DeviceData := " + lean_list(device_records), "", "def ifaces : List IfaceData := " + lean_list(port_records), "", "def routes : List FibRoute := " + tuple_list(routes), "", "def links : List (Nat × Nat) := " + tuple_list(links), "", "def switches : List (Nat × Nat) := " + tuple_list(bridging), "", "def config : DataPlaneModel := dataPlaneModelFromRecords devices ifaces routes links switches", "def expectedEncapStack : Nat → List Nat := expectedEncapStackFromRecords ifaces", "", "lemma forward_checks : TableDrivenForwardChecks devices ifaces := by", "  unfold TableDrivenForwardChecks devices ifaces", "  decide", "", "end TDN.Deployments." + args.namespace, ""]
-    checks = [
-        "lemma peer_tag_checks : TableDrivenPeerTagAgreement devices := by",
-        "  unfold TableDrivenPeerTagAgreement devices saMatchesPolicy SameWireAssociation; decide",
-        "lemma peer_tags_justified_by_wire_s_as : PeerTagAgreement config :=",
-        "  table_driven_peer_tag_agreement_sound devices ports routes links switches peer_tag_checks",
-        "",
-        "lemma route_owner_checks : ∀ r ∈ routes, (ifaceAt ifaces r.egress).owner = (ifaceAt ifaces r.ingress).owner := by",
-        "  unfold routes ifaces; decide",
-        "lemma link_checks : ∀ edge ∈ links, (ifaceAt ifaces edge.1).stack = (ifaceAt ifaces edge.2).stack := by",
-        "  unfold links ifaces; decide",
-        "lemma switch_checks : ∀ edge ∈ switches, (ifaceAt ifaces edge.1).stack = (ifaceAt ifaces edge.2).stack ∧ (deviceAt devices (ifaceAt ifaces edge.1).owner).inbound = [] := by",
-        "  unfold switches ifaces devices; decide",
-        "lemma forward_default_checks : ∀ device ∈ ({} : DeviceData) :: devices, device.forwardFallback = .deny := by",
-        "  unfold devices; decide",
-        "lemma output_checks : TableDrivenOutputChecks devices ifaces := by",
-        "  unfold TableDrivenOutputChecks devices ifaces; decide",
-        "lemma outer_route_checks : TableDrivenOuterRoutes devices ifaces routes := by",
-        "  unfold TableDrivenOuterRoutes devices ifaces routes; decide",
-        "",
-        "lemma local_stack_conditions : PerHopEncapConditions config expectedEncapStack :=",
-        "  local_stack_conditions_of_finite_checks devices ports routes links switches",
-        "    route_owner_checks link_checks switch_checks forward_default_checks forward_checks output_checks outer_route_checks",
-        "",
-        "theorem every_transmission_has_iface_stack {start finish : DataPlaneForwarding.ForwardingState} {actions : List ForwardingAction}",
-        "    (run : (lts config).MTr start actions finish) (initial : EncapStackConsistent config expectedEncapStack start)",
-        "    (ready : finish.datapathStage = .egressReady) : finish.frame.encapLayerIds = expectedEncapStack finish.iface :=",
-        "  egress_packet_has_expected_encap_stack config expectedEncapStack local_stack_conditions run initial ready",
-        ""
-    ]
     sources = [str(port_index[i["id"]]) for i in interfaces if i["zone"] == "red" and next(d for d in devices if d["id"] == i["device_id"])["role"] == "host"]
     black_ports = [str(port_index[i["id"]]) for i in interfaces if i["zone"] == "black"]
-    checks += [
-        "def redSources : List Nat := " + lean_list(sources),
-        "def blackIfaces : List Nat := " + lean_list(black_ports),
-        "lemma sources_checked : ∀ p ∈ redSources, expectedEncapStack p = [] ∧ config.canOriginateTraffic p := by",
-        "  unfold redSources expectedEncapStack config expectedEncapStackFromRecords dataPlaneModelFromRecords ifaces; decide",
-        "lemma black_ifaces_checked : ∀ p ∈ blackIfaces, expectedEncapStack p = [2, 1] := by",
-        "  unfold blackIfaces expectedEncapStack expectedEncapStackFromRecords ifaces; decide",
-        "theorem snapshot_rg007_ipv4_esp_packet_stack : Requirements.red_traffic_is_doubly_encrypted_on_black_links config redSources blackIfaces :=",
-        "  Requirements.protected_red_stack_from_local_checks config expectedEncapStack redSources blackIfaces",
-        "    local_stack_conditions sources_checked black_ifaces_checked",
-        ""
-    ]
-    lines[-3:-3] = checks
-    Path(args.output).write_text("\n".join(lines))
+    theory = render(args.namespace, device_records, port_records, routes, links, bridging,
+                    sources, black_ports, "snapshot_rg007_ipv4_esp_packet_stack", route_checks=False)
+    Path(args.output).write_text(theory)
     report = {"snapshot": str(bundle), "supplement": str(supplement_path), "validation": validation, "filter_correspondence": filter_check, "native_nft_correspondence": nft_check, "native_and_namespace_correspondence": topology["native_runtime"], "checked_inactive_interfaces": topology["inactive_interfaces"], "device_count": len(devices), "port_count": len(interfaces), "route_count": len(routes), "routes": routes, "route_gateways": route_gateways, "links": links, "switches": bridging, "directed_links": len(links), "directed_switches": len(bridging), "socket_policies": socket_policy_count, "device_ids": device_index, "port_ids": port_index, "levels": levels, "states": states_by_device, "policies": policy_summary, "observations_used": sorted(set(observations_used)), "epoch_records": epoch_records, "epoch_scope": "Conservative union of explicitly retained SPD/SAD observations; positive execution is model satisfiability, not an observed simultaneous mixed-epoch run" if args.include_recorded_sa_epochs else "Single selected raw SPD/SAD observation per device; collection consistency retained separately", "scope": "Fixed IPv4 tunnel ESP configurations; Red-host payload origins. OVS NORMAL bridging overapproximated by all physical bridge member destinations. Additional drop-only checks and local-route distinctions are overapproximated, not exact acceptance.", "remaining": ["This importer supplies the native IPv4 configuration; separate generated local stack, full-label, byte-response and positive-path modules must be validated together", "Socket-bound IKE bypass remains scoped to the captured trusted IKE programs", "Authenticated encrypted assembly uses the declared cryptographic and kernel-processing correspondence; ordinary fragment keys do not establish shared provenance", "Separate IPv6, MACsec, carrier and FreeBSD applications retain their own backend scope and completion records"]}
     Path(args.report).write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({k: report[k] for k in ["device_count", "port_count", "route_count", "directed_links", "directed_switches", "socket_policies"]}))

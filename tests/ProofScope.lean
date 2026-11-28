@@ -29,3 +29,37 @@ import TDN
 
 #check TDN.Requirements.Msc.gray_firewall_allowlist_from_native_ipsec_checks
 #check TDN.Deployments.Perimeter_Baseline.complete_native_gray_firewall_allowlist
+
+namespace TDN.Tests.RecordedArchitecture
+open Compliance Deployments Requirements.Msc Perimeter_DeviceModel
+
+private def baseline : MscNetwork :=
+  { emptyDeploymentForChecks with architecture.networks := MtuSizing_Baseline.networks }
+
+private def shared : MscNetwork :=
+  { emptyDeploymentForChecks with architecture.networks := MtuSizing_Shared.networks }
+
+private lemma baseline_well_formed : (Perimeter_Baseline.deployment baseline).WellFormed := by native_decide
+private lemma shared_well_formed : (Perimeter_Shared.deployment shared).WellFormed := by native_decide
+
+example : boundary_interface_filtering (Perimeter_Baseline.deployment baseline).architecture true
+    (fun name => Perimeter_Baseline.firewallInternal.contains name) (localOuter Perimeter_Baseline.firewalls) :=
+  Perimeter_Baseline.complete_native_boundary_policy baseline baseline_well_formed
+
+example : boundary_interface_filtering (Perimeter_Shared.deployment shared).architecture true
+    (fun name => Perimeter_Shared.firewallInternal.contains name) (localOuter Perimeter_Shared.firewalls) :=
+  Perimeter_Shared.complete_native_boundary_policy shared shared_well_formed
+
+example : gray_firewall_allowlist (Perimeter_Baseline.deployment baseline).architecture true :=
+  Perimeter_Baseline.complete_native_gray_firewall_allowlist baseline baseline_well_formed
+
+example : gray_firewall_allowlist (GrayFirewall_Shared.deployment shared).architecture true :=
+  GrayFirewall_Shared.complete_native_gray_firewall_allowlist shared shared_well_formed
+
+example : outer_gray_interface_policy (OuterToGray_Baseline.records.deployment baseline).architecture false :=
+  OuterToGray_Baseline.complete_outer_gray_policy baseline (by native_decide)
+
+example : outer_gray_interface_policy (OuterToGray_Shared.records.deployment shared).architecture false :=
+  OuterToGray_Shared.complete_outer_gray_policy shared (by native_decide)
+
+end TDN.Tests.RecordedArchitecture

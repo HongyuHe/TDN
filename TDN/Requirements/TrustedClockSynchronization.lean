@@ -14,28 +14,33 @@ structure TimeClient where
   role : TimeClientRole
   deriving DecidableEq
 
-def TimeClient.Required (d : Deployment) (client : TimeClient) (zone : Zone) : Prop :=
-  (∃ device ∈ d.devices, device.id = client.component ∧
+def ManagementServiceNetwork (service : ManagementServiceInstance) : Zone → Prop
+  | .red => service.network = "red"
+  | .gray => service.network = "gray"
+  | _ => False
+
+def TimeClient.Required (net : MscNetwork) (client : TimeClient) (zone : Zone) : Prop :=
+  (∃ device ∈ net.devices, device.id = client.component ∧
     ((client.role = .innerEncryption ∧ device.layer = some .inner ∧ zone = .red) ∨
       (client.role = .outerEncryption ∧ device.layer = some .outer ∧ zone = .gray) ∨
       (client.role = .grayFirewall ∧ device.kind = .grayFirewall ∧ zone = .gray))) ∨
-  ∃ service ∈ d.managementServices, client.component = service.device ∧
-    client.role = .managementService service.id ∧ zone = service.domain.zone
+  ∃ service ∈ net.managementServices, client.component = service.device ∧
+    client.role = .managementService service.id ∧ ManagementServiceNetwork service zone
 
-def RequiresTrustedTime (d : Deployment) (component : String) : Prop :=
-  ∃ (client : TimeClient) (zone : Zone), client.component = component ∧ client.Required d zone
+def RequiresTrustedTime (net : MscNetwork) (component : String) : Prop :=
+  ∃ (client : TimeClient) (zone : Zone), client.component = component ∧ client.Required net zone
 
-def TimeClient.Known (d : Deployment) (client : TimeClient) : Prop :=
-  (∃ zone, client.Required d zone) ∨
-    (client.role = .companionFirewall ∧ d.IsDevice client.component .innerFirewall)
+def TimeClient.Known (net : MscNetwork) (client : TimeClient) : Prop :=
+  (∃ zone, client.Required net zone) ∨
+    (client.role = .companionFirewall ∧ net.IsDevice client.component .innerFirewall)
 
-def ManagementServiceInstance.Bound (d : Deployment)
+def ManagementServiceInstance.Bound (net : MscNetwork)
     (service : ManagementServiceInstance) : Prop :=
   service.id ≠ "" ∧ service.process ≠ "" ∧
-  (∃ device ∈ d.devices, device.id = service.device) ∧
-  ∃ interface ∈ d.interfaces, interface.id = service.interface ∧
-    interface.device = service.device ∧ interface.zone = service.domain.zone ∧
-    interface.managementNetwork = true
+  (∃ device ∈ net.devices, device.id = service.device) ∧
+  ∃ interface ∈ net.interfaces, interface.id = service.interface ∧
+    interface.device = service.device ∧ ManagementServiceNetwork service interface.zone ∧
+    interface.isManagementNetwork = true
 
 structure TimeSourceEndpoint where
   device : String
@@ -45,14 +50,14 @@ structure TimeSourceEndpoint where
   port : Nat
   deriving DecidableEq
 
-def TimeSourceEndpoint.Bound (d : Deployment) (source : TimeSourceEndpoint)
+def TimeSourceEndpoint.Bound (net : MscNetwork) (source : TimeSourceEndpoint)
     (zone : Zone) : Prop :=
   source.device ≠ "" ∧ source.interface ≠ "" ∧ source.protocol ≠ "" ∧
-  (∃ device ∈ d.devices, device.id = source.device) ∧
-  (∃ interface ∈ d.interfaces, interface.id = source.interface ∧
+  (∃ device ∈ net.devices, device.id = source.device) ∧
+  (∃ interface ∈ net.interfaces, interface.id = source.interface ∧
     interface.device = source.device ∧ interface.address = some source.address ∧
-    interface.zone = zone ∧ (zone = .gray → interface.managementNetwork = true)) ∧
-  ∃ service ∈ d.services, service.device = source.device ∧ service.kind = .time ∧
+    interface.zone = zone ∧ (zone = .gray → interface.isManagementNetwork = true)) ∧
+  ∃ service ∈ net.services, service.device = source.device ∧ service.kind = .time ∧
     service.protocol = source.protocol ∧ service.port = source.port
 
 inductive TimeClockKind where
@@ -163,22 +168,22 @@ def TimeClockBinding.InScope (binding : TimeClockBinding) (use : TimeClockUse) :
     use.order < binding.operatingUntil
 
 def TimeObservationInventory.InventoryBound (observations : TimeObservationInventory)
-    (d : Deployment) : Prop :=
+    (net : MscNetwork) : Prop :=
   (∀ service, observations.runtime.managementServicePresent service ↔
-    service ∈ d.managementServices) ∧
-  (∀ service ∈ d.managementServices, ManagementServiceInstance.Bound d service) ∧
-  (∀ first ∈ d.managementServices, ∀ second ∈ d.managementServices,
+    service ∈ net.managementServices) ∧
+  (∀ service ∈ net.managementServices, ManagementServiceInstance.Bound net service) ∧
+  (∀ first ∈ net.managementServices, ∀ second ∈ net.managementServices,
     first.id = second.id → first = second) ∧
   (∀ binding ∈ observations.bindings,
     binding.id ≠ "" ∧ binding.clock ≠ "" ∧ binding.clockKind = .timeOfDay ∧
     binding.process ≠ "" ∧
     binding.executable ≠ "" ∧ binding.observer ≠ "" ∧
-    binding.operatingFrom < binding.operatingUntil ∧ binding.client.Known d ∧
-    (∀ service ∈ d.managementServices,
+    binding.operatingFrom < binding.operatingUntil ∧ binding.client.Known net ∧
+    (∀ service ∈ net.managementServices,
       binding.client.role = .managementService service.id →
       binding.client.component = service.device ∧ binding.process = service.process) ∧
     observations.runtime.clockBound binding) ∧
-  (∀ binding, observations.runtime.clockBound binding → binding.client.Known d →
+  (∀ binding, observations.runtime.clockBound binding → binding.client.Known net →
     binding ∈ observations.bindings) ∧
   (∀ first ∈ observations.bindings, ∀ second ∈ observations.bindings,
     first.id = second.id → first = second) ∧
@@ -207,12 +212,12 @@ def TimeObservationInventory.InventoryBound (observations : TimeObservationInven
     (∃ binding ∈ observations.bindings, binding.InScope use) → use ∈ observations.uses)
 
 def TimeServiceRecord.ValidUse (record : TimeServiceRecord)
-    (observations : TimeObservationInventory) (d : Deployment) (zone : Zone)
+    (observations : TimeObservationInventory) (net : MscNetwork) (zone : Zone)
     (binding : TimeClockBinding) (use : TimeClockUse) : Prop :=
   record.binding = binding.id ∧ use.binding = binding.id ∧ binding.InScope use ∧
   use.clock = binding.clock ∧ use.clockKind = binding.clockKind ∧ use.process = binding.process ∧
   use.executable = binding.executable ∧
-  record.source.Bound d zone ∧ observations.runtime.sourceTrusted record.source ∧
+  record.source.Bound net zone ∧ observations.runtime.sourceTrusted record.source ∧
   ∃ configuration ∈ observations.configurations,
     configuration.id = record.configuration ∧
     use.configuration = configuration.id ∧ configuration.clock = binding.clock ∧
@@ -243,17 +248,17 @@ def TimeServiceRecord.ValidUse (record : TimeServiceRecord)
         invalidation.observer = binding.observer →
         ¬ (update.order ≤ invalidation.order ∧ invalidation.order ≤ use.order)
 
-def TimeConfigurationForClient (observations : TimeObservationInventory) (d : Deployment)
+def TimeConfigurationForClient (observations : TimeObservationInventory) (net : MscNetwork)
     (client : TimeClient) (zone : Zone) : Prop :=
   (∃ binding ∈ observations.bindings, binding.client = client) ∧
   ∀ binding ∈ observations.bindings, binding.client = client →
     (∃ use ∈ observations.uses, binding.InScope use) ∧
     ∀ use ∈ observations.uses, binding.InScope use →
-      ∃ record ∈ observations.services, record.ValidUse observations d zone binding use
+      ∃ record ∈ observations.services, record.ValidUse observations net zone binding use
 
 def TrustedTimeConfiguration (observations : TimeObservationInventory)
-    (device : Device) (d : Deployment) : Prop :=
-  ∀ client zone, client.component = device.id → client.Required d zone →
-    TimeConfigurationForClient observations d client zone
+    (device : Device) (net : MscNetwork) : Prop :=
+  ∀ client zone, client.component = device.id → client.Required net zone →
+    TimeConfigurationForClient observations net client zone
 
 end TDN.Requirements.Msc

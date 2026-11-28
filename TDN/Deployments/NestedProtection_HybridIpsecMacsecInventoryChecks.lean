@@ -6,7 +6,7 @@ open Compliance Requirements Requirements.Msc MtuSizing_Records StandardDataPlan
 set_option maxRecDepth 1000000
 set_option synthInstance.maxSize 2048
 
-lemma processing_coherent : deployment.ProcessingCoherent := by
+lemma processing_coherent : deployment.ProcessingWellFormed := by
   apply processing_coherence_from_record_checks deployment records.inventory rfl
   · native_decide
   · rfl
@@ -19,11 +19,9 @@ lemma ipsec_material_valid : ∀ record ∈ records.installations,
   intro record member
   simp [Records.ipsecMaterial, IpsecKeyMaterial.Valid, capturedTransform]
 
-lemma processing_bound : deviceBinding.ProcessingBound deployment := by
-  refine ⟨processing_coherent, ?_, records.inventory, rfl, rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
-  · simp [Deployment.UDPBindingsCoherent, Records.deployment]
-  · simp [Records.deployment]
-  · native_decide
+lemma processing_bound : deviceBinding.ProcessingBound deployment.snapshot := by
+  refine ⟨processing_coherent.1, ?_, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  · simp [NetworkSnapshot.UDPBindingsWellFormed, Records.deployment]
   · native_decide
   · intro size sizeMember installation installed direction owner bound
     obtain ⟨record, member, rfl⟩ := List.mem_map.mp installed
@@ -51,27 +49,31 @@ lemma interface_links : deployment.InterfaceLinksWellFormed := by
       (∃ interface ∈ records.interfaces, interface.id = records.ifaceName edge.2) := by native_decide
   intro first last connected
   obtain ⟨edge, member, firstName, lastName⟩ := connected
-  simpa only [Records.deployment, firstName, lastName] using checked edge member
+  obtain ⟨⟨a, ha, aid⟩, ⟨b, hb, bid⟩⟩ := checked edge member
+  exact ⟨⟨a, ha, aid.trans firstName⟩, ⟨b, hb, bid.trans lastName⟩⟩
 
 lemma link_policies : deployment.LinkPoliciesComplete := by
-  refine ⟨records.inventory, rfl, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · have checked : ∀ iface ∈ ifaces, deployment.LinkPath records.inventory iface →
         (LinkAdmission.lookup configuration.linkPolicies iface).isSome = true := by
-      unfold Deployment.LinkPath
-      dsimp only [Records.inventory, Records.configuration, dataPlaneModelFromRecords]
+      simp only [MscNetwork.LinkPath, PacketProcessing.Inventory.LinkPath]
+      dsimp only [Records.inventory, Records.configuration, dataPlaneModelFromRecords,
+        TunnelForwardingModel.bridge, DataPlaneForwarding.dataPlaneModelFromRecords]
       native_decide
     intro iface member path
     exact Option.isSome_iff_exists.mp (checked iface member path)
-  · unfold Deployment.LinkPath
-    dsimp only [Records.inventory, Records.configuration, dataPlaneModelFromRecords]
+  · change ∀ entry ∈ configuration.linkPolicies, entry.1 ∈ ifaces ∧
+      ((∃ mac ∈ configuration.macsecPorts, mac.commonPort = entry.1) ∨
+       (∃ next ∈ ifaces, (entry.1, next) ∈ records.bridges ∨ (next, entry.1) ∈ records.bridges) ∨
+       ∃ l2Tunnel ∈ configuration.l2Tunnels, l2Tunnel.virtualIface = entry.1)
     native_decide
   · native_decide
 lemma recorded_source_bindings :
     (∀ entry ∈ records.entries, entry.iface ∈ ifaces ∧ ∃ network ∈ records.networks, network.id = entry.network) ∧
     ∀ iface ∈ List.range records.ifaceData.length, ∀ network ∈ records.networks,
-      sourceEntry records.entries iface = some network.id ↔
+      ingressEnclave records.entries iface = some network.id ↔
       ∃ interface ∈ records.interfaces, interface.id = records.ifaceName iface ∧ interface.zone = .red ∧
-        interface.managementNetwork = false ∧ interface.device ∈ network.innerComponents := by native_decide
+        interface.isManagementNetwork = false ∧ interface.device ∈ network.innerComponents := by native_decide
 
 lemma named_iface_is_recorded (interface : Interface) (member : interface ∈ records.interfaces)
     (iface : Nat) (name : interface.id = records.ifaceName iface) : iface < records.ifaceData.length := by
@@ -81,9 +83,9 @@ lemma named_iface_is_recorded (interface : Interface) (member : interface ∈ re
   have nonempty : ∀ interface ∈ records.interfaces, interface.id ≠ "unlisted-iface" := by native_decide
   exact nonempty interface member (name.trans (by simp only [Records.ifaceName, missing, Option.getD_none]))
 
-lemma source_entries : ∀ iface network, deviceBinding.sourceEntry iface = some network ↔
+lemma source_entries : ∀ iface network, deviceBinding.ingressEnclave iface = some network ↔
       ∃ interface ∈ deployment.interfaces, interface.id = deviceBinding.ifaceName iface ∧
-        interface.zone = .red ∧ interface.managementNetwork = false ∧ ∃ red ∈ deployment.networks,
+        interface.zone = .red ∧ interface.isManagementNetwork = false ∧ ∃ red ∈ deployment.networks,
           red.id = network ∧ interface.device ∈ red.innerComponents := by
   intro iface network
   constructor
@@ -103,7 +105,7 @@ lemma source_entries : ∀ iface network, deviceBinding.sourceEntry iface = some
       ⟨interface, member, name, zone, management, inner⟩
 
 lemma macsec_key_inventory : deviceBinding.MACsecKeyInventory := by
-  have checked : ∀ iface ∈ records.macIfaces,
+  have checked : ∀ iface ∈ records.macsecPorts,
       ∀ association ∈ iface.transmitAssociation.toList ++ iface.receiveAssociations,
       ∃ reference ∈ records.macMaterials, reference.1 = association ∧
         records.macsecMaterial association = some (List.replicate 32
@@ -120,33 +122,26 @@ lemma ipsec_key_inventory : deviceBinding.IPsecKeyInventory :=
   public_sa_inventory_sound deviceBinding records.installations records.epoch records.ipsecMaterial
     rfl rfl (fun _ => rfl) (fun _ => rfl) rfl public_sa_inventory_checks ipsec_material_valid
 
+lemma network_well_formed : deployment.WellFormed := by native_decide
+
 lemma static_bindings : DeviceDeploymentBindings deviceBinding ifaces deployment := by
-  refine ⟨processing_bound, interface_links, link_policies, ?_, macsec_key_inventory,
-    ipsec_key_inventory, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, source_entries, ?_, ?_⟩
+  refine ⟨processing_bound, processing_coherent.2, ?_, interface_links, link_policies, ?_, macsec_key_inventory,
+    ipsec_key_inventory, ?_, ?_, ?_, source_entries, ?_, ?_⟩
+  · simp [Records.deployment]
   · exact ⟨records.inventory, rfl, ⟨fun _ => 64, fun _ => 64⟩, rfl,
       fun _ _ => by change 0 < 64 ∧ 64 ≤ 255 ∧ 0 < 64 ∧ 64 ≤ 255; native_decide⟩
   · native_decide
   · intro tunnel member
     exact ⟨tunnel, member, rfl, rfl⟩
   · native_decide
-  · native_decide
-  · native_decide
-  · have checked : ∀ interface ∈ records.interfaces, ∃ iface ∈ ifaces,
-        records.ifaceName iface = interface.id ∧ records.componentName (configuration.ip.owner iface) = interface.device := by native_decide
-    intro interface member
-    obtain ⟨iface, present, name, owner⟩ := checked interface member
-    exact ⟨iface, name, owner⟩
-  · native_decide
-  · intro first last linked
-    exact ⟨(first,last), linked, rfl, rfl⟩
-  · have checked : ∀ iface ∈ records.macIfaces,
+  · have checked : ∀ iface ∈ records.macsecPorts,
         ∀ association ∈ iface.transmitAssociation.toList, ∃ tunnel ∈ records.tunnels,
         tunnel.id = records.macsecTunnel association ∧ tunnel.protocol = .macsec ∧
         tunnel.keyContext = records.macsecKeyName association.keyGeneration ∧
-        tunnel.sender = records.componentName (configuration.ip.owner iface.physicalIface) ∧
-        ∀ peer ∈ records.macIfaces,
+        tunnel.sender = records.componentName (configuration.ip.owner iface.commonPort) ∧
+        ∀ peer ∈ records.macsecPorts,
           (∃ installed ∈ peer.receiveAssociations, SameMACWireIdentity association installed) →
-          tunnel.receiver = records.componentName (configuration.ip.owner peer.physicalIface) := by native_decide
+          tunnel.receiver = records.componentName (configuration.ip.owner peer.commonPort) := by native_decide
     intro iface member association installed
     exact checked iface member association (by simp [installed])
   · have checked : ∀ record ∈ records.installations, ∀ policy ∈
@@ -154,7 +149,7 @@ lemma static_bindings : DeviceDeploymentBindings deviceBinding ifaces deployment
         | .outbound => (DataPlaneForwarding.deviceAt records.deviceData record.installation.device).egressPolicies
         | .inbound => (DataPlaneForwarding.deviceAt records.deviceData record.installation.device).ingressPolicies),
         DataPlaneForwarding.saMatchesPolicy record.installation.association policy →
-        ∃ tunnel ∈ records.tunnels, tunnel.id = records.ipsecTunnel (policy.seal record.installation.association) ∧
+        ∃ tunnel ∈ records.tunnels, tunnel.id = records.ipsecTunnel (policy.saTuple record.installation.association) ∧
         tunnel.protocol = .ipsec ∧
         deployment.AddressOwner record.installation.association.sender = some tunnel.sender ∧
         deployment.AddressOwner record.installation.association.receiver = some tunnel.receiver := by native_decide

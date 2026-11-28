@@ -153,6 +153,7 @@ def main():
                 pre[did+"/"+kind]=digest(stable(kind,body).encode())
         observed_names = {p["ifname"] for p in parsed(rows["interfaces"][0]) or []}
         if a.public_key_contexts and d["role"] in {"inner","outer"}:
+            observe(did,"ipv4-default-ttl",["cat","/proc/sys/net/ipv4/ip_default_ttl"])
             observe(did,"public-key-context",["sh","-c",
                 'if test -e "$1"; then cat "$1"; else echo null; fi',"sh","/run/tdn-public-key-context.json"])
         if a.traffic_control:

@@ -7,28 +7,28 @@ inductive DistributedState (Logical Header Byte : Type) where
   | pieces (located : List (Logical × PayloadFragment Header Byte))
 
 inductive DistributedStep {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
     DistributedState Logical Header Byte → Option Action →
     DistributedState Logical Header Byte → Prop where
-  | packet {before after action} (step : system.Tr before action after) :
-      DistributedStep system encode (.whole before) (some action) (.whole after)
+  | packet {before after action} (step : lts.Tr before action after) :
+      DistributedStep lts encode (.whole before) (some action) (.whole after)
   | fragment {state pieces} (valid : ValidPieces (encode state) pieces) :
-      DistributedStep system encode (.whole state) none
+      DistributedStep lts encode (.whole state) none
         (.pieces (pieces.map (fun piece => (state, piece))))
   | movePiece {earlier later before after action piece}
-      (step : system.Tr before action after)
+      (step : lts.Tr before action after)
       (header : (encode before).header = (encode after).header)
       (bytes : (encode before).bytes = (encode after).bytes) :
-      DistributedStep system encode (.pieces (earlier ++ (before, piece) :: later))
+      DistributedStep lts encode (.pieces (earlier ++ (before, piece) :: later))
         (some action) (.pieces (earlier ++ (after, piece) :: later))
   | reassemble {state pieces} (valid : ValidPieces (encode state) pieces) :
-      DistributedStep system encode (.pieces (pieces.map (fun piece => (state, piece))))
+      DistributedStep lts encode (.pieces (pieces.map (fun piece => (state, piece))))
         none (.whole state)
 
 def distributed {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte) :
     Cslib.LTS (DistributedState Logical Header Byte) (Option Action) where
-  Tr := DistributedStep system encode
+  Tr := DistributedStep lts encode
 
 def DistributedInvariant {Logical Header Byte : Type}
     (encode : Logical → PayloadDatagram Header Byte) (invariant : Logical → Prop) :
@@ -38,9 +38,9 @@ def DistributedInvariant {Logical Header Byte : Type}
       invariant entry.1 ∧ entry.2.header = (encode entry.1).header
 
 lemma distributed_step_preserves {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
-    (invariant : Logical → Prop) (preserved : system.TrInv invariant) :
-    (distributed system encode).TrInv (DistributedInvariant encode invariant) := by
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
+    (invariant : Logical → Prop) (preserved : lts.TrInv invariant) :
+    (distributed lts encode).TrInv (DistributedInvariant encode invariant) := by
   intro before action after step valid
   cases step with
   | packet step => exact preserved _ _ _ step valid
@@ -62,13 +62,13 @@ lemma distributed_step_preserves {Logical Header Byte Action : Type}
     exact (valid (state, piece) (List.mem_map.mpr ⟨piece, member, rfl⟩)).1
 
 theorem distributed_forwarding_preserves {Logical Header Byte Action : Type}
-    (system : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
-    (invariant : Logical → Prop) (preserved : system.TrInv invariant)
+    (lts : Cslib.LTS Logical Action) (encode : Logical → PayloadDatagram Header Byte)
+    (invariant : Logical → Prop) (preserved : lts.TrInv invariant)
     {before after : DistributedState Logical Header Byte} {actions : List (Option Action)}
-    (run : (distributed system encode).MTr before actions after)
+    (run : (distributed lts encode).MTr before actions after)
     (initial : DistributedInvariant encode invariant before) :
     DistributedInvariant encode invariant after :=
-  Cslib.LTS.mtrInv_of_trInv (distributed_step_preserves system encode invariant preserved)
+  Cslib.LTS.mtrInv_of_trInv (distributed_step_preserves lts encode invariant preserved)
     before actions after run initial
 
 end TDN.Fragmentation

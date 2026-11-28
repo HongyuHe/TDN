@@ -1,5 +1,5 @@
 import TDN.Requirements.OuterToGrayInterfaceAllowlist
-import TDN.Models.MultiProtocolHeaderCoherence
+import TDN.Models.MultiProtocolHeaderInvariants
 import TDN.Models.RawIkeAndUdpEspByteOffsets
 
 namespace TDN.Requirements.Msc
@@ -12,16 +12,16 @@ lemma IPsecPacket.not_ethernet (packet : PacketPolicy.Packet) (ipsec : IPsecPack
   · simp [ike.1]
   · simp [udpESP.1]
 
-lemma IPsecPacket.inner_pair_is_ip (d : Deployment) (traffic : Traffic)
+lemma IPsecPacket.inner_pair_is_ip (net : MscNetwork) (traffic : Traffic)
     (source destination : String) (ipsec : IPsecPacket traffic.packet)
-    (noCarriers : d.carrierBindings = []) (pair : d.InnerPair traffic source destination) :
+    (noL2Tunnels : net.l2TunnelBindings = []) (pair : net.InnerPair traffic source destination) :
     traffic.sourceDevice = some source ∧ traffic.destinationDevice = some destination ∧
-      (∃ interface ∈ d.interfaces, interface.device = source ∧ interface.zone = .gray ∧
+      (∃ interface ∈ net.interfaces, interface.device = source ∧ interface.zone = .gray ∧
         interface.address = some traffic.packet.source) ∧
-      ∃ interface ∈ d.interfaces, interface.device = destination ∧ interface.zone = .gray ∧
+      ∃ interface ∈ net.interfaces, interface.device = destination ∧ interface.zone = .gray ∧
         interface.address = some traffic.packet.destination := by
   have nonEthernet := IPsecPacket.not_ethernet traffic.packet ipsec
-  rcases pair with ordinary | link | mka | carrier
+  rcases pair with ordinary | link | mka | l2Tunnel
   · simpa only [Interface.PacketAddress, nonEthernet, false_and, ↓reduceIte] using ordinary
   · obtain ⟨association, bytes, _, _, alternatives⟩ := link
     rcases alternatives with ⟨macsec, _⟩ | ⟨mka, _⟩
@@ -29,26 +29,26 @@ lemma IPsecPacket.inner_pair_is_ip (d : Deployment) (traffic : Traffic)
     · exact False.elim (nonEthernet mka.1.1)
   · obtain ⟨_, _, _, _, mka, _⟩ := mka
     exact False.elim (nonEthernet mka.1.1)
-  · obtain ⟨binding, member, _⟩ := carrier
-    simp [noCarriers] at member
+  · obtain ⟨binding, member, _⟩ := l2Tunnel
+    simp [noL2Tunnels] at member
 
-def InnerIPsecAddressCoverage (d : Deployment) (pairs : List InnerIpsecPair) : Prop :=
-  ∀ tunnel ∈ d.tunnels, tunnel.layer = .inner →
-    ∀ source ∈ d.interfaces, source.device = tunnel.sender → source.zone = .gray →
-      ∀ destination ∈ d.interfaces, destination.device = tunnel.receiver → destination.zone = .gray →
+def InnerIPsecAddressCoverage (net : MscNetwork) (pairs : List InnerIpsecPair) : Prop :=
+  ∀ tunnel ∈ net.tunnels, tunnel.layer = .inner →
+    ∀ source ∈ net.interfaces, source.device = tunnel.sender → source.zone = .gray →
+      ∀ destination ∈ net.interfaces, destination.device = tunnel.receiver → destination.zone = .gray →
         ∃ record ∈ pairs, source.address = some record.endpoints.sourceAddress ∧
           destination.address = some record.endpoints.destinationAddress
 
-instance (d : Deployment) (pairs : List InnerIpsecPair) :
-    Decidable (InnerIPsecAddressCoverage d pairs) := by
+instance (net : MscNetwork) (pairs : List InnerIpsecPair) :
+    Decidable (InnerIPsecAddressCoverage net pairs) := by
   unfold InnerIPsecAddressCoverage
   infer_instance
 
-lemma appropriate_inner_ipsec_has_record (d : Deployment) (pairs : List InnerIpsecPair)
-    (udp : d.udpBindings = []) (carrier : d.carrierBindings = [])
-    (innerUsesIpsec : ∀ tunnel ∈ d.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
-    (coverage : InnerIPsecAddressCoverage d pairs) (traffic : Traffic)
-    (appropriate : d.AppropriateInnerTunnel traffic) :
+lemma appropriate_inner_ipsec_has_record (net : MscNetwork) (pairs : List InnerIpsecPair)
+    (udp : net.udpBindings = []) (l2Tunnel : net.l2TunnelBindings = [])
+    (innerUsesIpsec : ∀ tunnel ∈ net.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
+    (coverage : InnerIPsecAddressCoverage net pairs) (traffic : Traffic)
+    (appropriate : net.AppropriateInnerTunnel traffic) :
     IPsecPacket traffic.packet ∧ ∃ record ∈ pairs,
       traffic.packet.source = record.endpoints.sourceAddress ∧
       traffic.packet.destination = record.endpoints.destinationAddress := by
@@ -58,10 +58,10 @@ lemma appropriate_inner_ipsec_has_record (d : Deployment) (pairs : List InnerIps
     rcases protocol with ⟨_, protocol⟩ | ⟨macsec, _⟩
     · rcases protocol with native | configured
       · exact native
-      · simp [Deployment.ConfiguredUDPProtocol, Deployment.UDPModePacket, udp] at configured
+      · simp [MscNetwork.ConfiguredUDPProtocol, MscNetwork.UDPModePacket, udp] at configured
     · simp [tunnelUsesIpsec] at macsec
   obtain ⟨_, _, source, destination⟩ :=
-    IPsecPacket.inner_pair_is_ip d traffic tunnel.sender tunnel.receiver ipsec carrier pair
+    IPsecPacket.inner_pair_is_ip net traffic tunnel.sender tunnel.receiver ipsec l2Tunnel pair
   obtain ⟨sourceInterface, sourceMember, sourceOwner, sourceGray, sourceAddress⟩ := source
   obtain ⟨destinationInterface, destinationMember, destinationOwner, destinationGray,
     destinationAddress⟩ := destination
@@ -70,19 +70,19 @@ lemma appropriate_inner_ipsec_has_record (d : Deployment) (pairs : List InnerIps
   exact ⟨ipsec, record, recordMember, Option.some.inj (sourceAddress.symm.trans first),
     Option.some.inj (destinationAddress.symm.trans second)⟩
 
-lemma outer_ipsec_allowance_has_record (d : Deployment) (pairs : List InnerIpsecPair)
-    (udp : d.udpBindings = []) (carrier : d.carrierBindings = [])
-    (mechanisms : ∀ tunnel ∈ d.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
-    (coverage : InnerIPsecAddressCoverage d pairs)
-    (noApproved : ∀ component traffic, ¬ d.policyApproved component traffic)
-    (noManagement : ∀ component traffic, ¬ d.grayManagementService component traffic)
+lemma outer_ipsec_allowance_has_record (net : MscNetwork) (pairs : List InnerIpsecPair)
+    (udp : net.udpBindings = []) (l2Tunnel : net.l2TunnelBindings = [])
+    (mechanisms : ∀ tunnel ∈ net.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
+    (coverage : InnerIPsecAddressCoverage net pairs)
+    (noApproved : ∀ component traffic, ¬ net.policyApproved component traffic)
+    (noManagement : ∀ component traffic, ¬ net.grayManagementService component traffic)
     (component : String) (traffic : Traffic)
-    (allowance : OuterPolicyAllowance d component false traffic) :
+    (allowance : OuterPolicyAllowance net component false traffic) :
     IPsecPacket traffic.packet ∧ ∃ record ∈ pairs,
       traffic.packet.source = record.endpoints.sourceAddress ∧
       traffic.packet.destination = record.endpoints.destinationAddress := by
   rcases allowance with ⟨_, sameLevel | management⟩ | ⟨cdp, _⟩ | ⟨_, approved⟩
-  · exact appropriate_inner_ipsec_has_record d pairs udp carrier mechanisms coverage traffic sameLevel.2
+  · exact appropriate_inner_ipsec_has_record net pairs udp l2Tunnel mechanisms coverage traffic sameLevel.2
   · exact False.elim (noManagement component traffic management.1)
   · cases cdp
   · exact False.elim (noApproved component traffic approved)

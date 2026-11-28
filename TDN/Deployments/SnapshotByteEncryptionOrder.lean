@@ -48,13 +48,13 @@ lemma all_byte_outer_placement : ∀ d ∈ domains, ∀ iface,
   · exact byte_outer_placement4
 
 theorem every_assembled_black_byte_has_inner_before_outer {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileShared_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (packetPresent : ⟨.network finish, bytes⟩ ∈ after)
     (ready : finish.datapathStage = .egressReady) (black : finish.iface ∈ TDN.Deployments.ProfileShared_DataPlane.blackIfaces)
     (byte : ReassemblyOrigins.ByteOrigin Byte Nat Nat) (bytePresent : byte ∈ bytes) :
@@ -98,13 +98,13 @@ lemma all_byte_outer_placement : ∀ d ∈ domains, ∀ iface,
   · exact byte_outer_placement2
 
 theorem every_assembled_black_byte_has_inner_before_outer {Byte : Type}
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (lts config)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (UniformDomainResponses.responseConfig config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways uniformResponseOwners)
-      (Requirements.RedByteOrigin config redSources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (Requirements.RedByteOrigin config redSources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (packetPresent : ⟨.network finish, bytes⟩ ∈ after)
     (ready : finish.datapathStage = .egressReady) (black : finish.iface ∈ TDN.Deployments.ProfileBaseline_DataPlane.blackIfaces)
     (byte : ReassemblyOrigins.ByteOrigin Byte Nat Nat) (bytePresent : byte ∈ bytes) :

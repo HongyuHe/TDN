@@ -1,4 +1,4 @@
-import TDN.Models.DataPlaneForwarding
+import TDN.Models.IpForwardingTables
 
 namespace TDN.FragmentHeaders
 open PacketPolicy
@@ -8,7 +8,7 @@ def availableWithoutTransport : MatchCondition → Bool
   | _ => true
 
 def rule (r : PacketAclRule) : Filter.FirstMatchRule Packet :=
-  ⟨fun packet => r.atoms.all
+  ⟨fun packet => r.matchConditions.all
     (fun atom => availableWithoutTransport atom && decide (atom.matchesPacket packet)), r.verdict⟩
 
 lemma fragment_match_implies_completed_match (r : PacketAclRule) (packet : Packet)
@@ -60,7 +60,7 @@ lemma fragment_rule_ignores_unavailable_transport (r : PacketAclRule) (packet : 
       (fun atom => availableWithoutTransport atom && decide (atom.matchesPacket packet)) := by
     funext atom
     cases atom <;> rfl
-  exact congrArg (fun predicate => r.atoms.all predicate) same
+  exact congrArg (fun predicate => r.matchConditions.all predicate) same
 
 theorem every_transport_completion_covers_accepted_fragment (rules : List PacketAclRule)
     (onlyAllows : ∀ r ∈ rules, r.verdict = .allow)

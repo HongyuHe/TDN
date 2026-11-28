@@ -12,7 +12,7 @@ set_option maxRecDepth 1000000
 lemma captured_iface_names_nodup : records.ifaceNames.Nodup := by
   native_decide
 
-lemma captured_structure (base : Deployment) :
+lemma captured_structure (base : MscNetwork) :
     ProcessingStructuralChecks (records.deployment base) records.inventory := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold_check_parameters; native_decide

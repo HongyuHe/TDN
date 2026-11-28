@@ -6,17 +6,17 @@ import TDN.Models.Ipv4OptionsIpsecMasks
 namespace TDN.Requirements.Msc
 open Compliance DeriveEndpointInputOutputRules MultiProtocolForwarding
 
-def GrayRevocationServiceAbsent (d : Deployment) : Prop :=
-  ∀ device ∈ d.devices, device.kind ≠ .revocationService
+def GrayRevocationServiceAbsent (net : MscNetwork) : Prop :=
+  ∀ device ∈ net.devices, device.kind ≠ .revocationService
 
-instance (d : Deployment) : Decidable (GrayRevocationServiceAbsent d) := by
+instance (net : MscNetwork) : Decidable (GrayRevocationServiceAbsent net) := by
   unfold GrayRevocationServiceAbsent
   infer_instance
 
-lemma gray_revocation_http_is_absent (d : Deployment) (checks : GrayRevocationServiceAbsent d)
-    (traffic : Traffic) (supported : d.Supported traffic) : ¬ RevocationHTTP traffic := by
-  have noEndpoint : d.RevocationEndpoint traffic.packet = false := by
-    unfold Deployment.RevocationEndpoint
+lemma gray_revocation_http_is_absent (net : MscNetwork) (checks : GrayRevocationServiceAbsent net)
+    (traffic : Traffic) (supported : net.Supported traffic) : ¬ RevocationHTTP traffic := by
+  have noEndpoint : net.RevocationEndpoint traffic.packet = false := by
+    unfold MscNetwork.RevocationEndpoint
     apply Bool.eq_false_iff.mpr
     intro hit
     obtain ⟨device, member, matched⟩ := List.any_eq_true.mp hit
@@ -26,21 +26,21 @@ lemma gray_revocation_http_is_absent (d : Deployment) (checks : GrayRevocationSe
   rw [supported.1] at http
   exact Bool.false_ne_true (noEndpoint.symm.trans http.2)
 
-lemma gray_ipsec_allowance_has_record (d : Deployment) (pairs : List InnerIpsecPair)
-    (udp : d.udpBindings = []) (carrier : d.carrierBindings = [])
-    (mechanisms : ∀ tunnel ∈ d.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
-    (coverage : InnerIPsecAddressCoverage d pairs) (revocation : GrayRevocationServiceAbsent d)
+lemma gray_ipsec_allowance_has_record (net : MscNetwork) (pairs : List InnerIpsecPair)
+    (udp : net.udpBindings = []) (l2Tunnel : net.l2TunnelBindings = [])
+    (mechanisms : ∀ tunnel ∈ net.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
+    (coverage : InnerIPsecAddressCoverage net pairs) (revocation : GrayRevocationServiceAbsent net)
     (interface : Interface)
-    (noApproved : ∀ traffic, ¬ d.policyApproved interface.device traffic)
-    (noManagement : ∀ traffic, ¬ d.grayManagementService interface.device traffic)
-    (traffic : Traffic) (supported : d.Supported traffic)
-    (allowance : GrayPolicyAllowance d interface traffic) :
+    (noApproved : ∀ traffic, ¬ net.policyApproved interface.device traffic)
+    (noManagement : ∀ traffic, ¬ net.grayManagementService interface.device traffic)
+    (traffic : Traffic) (supported : net.Supported traffic)
+    (allowance : GrayPolicyAllowance net interface traffic) :
     IPsecPacket traffic.packet ∧ ∃ record ∈ pairs,
       traffic.packet.source = record.endpoints.sourceAddress ∧
       traffic.packet.destination = record.endpoints.destinationAddress := by
   rcases allowance with ⟨_, _, appropriate⟩ | http | management | ⟨_, approved⟩
-  · exact appropriate_inner_ipsec_has_record d pairs udp carrier mechanisms coverage traffic appropriate
-  · exact False.elim (gray_revocation_http_is_absent d revocation traffic supported http)
+  · exact appropriate_inner_ipsec_has_record net pairs udp l2Tunnel mechanisms coverage traffic appropriate
+  · exact False.elim (gray_revocation_http_is_absent net revocation traffic supported http)
   · exact False.elim (noManagement traffic management.2.2.2.1)
   · exact False.elim (noApproved traffic approved)
 
@@ -55,29 +55,29 @@ instance (inventory : PacketProcessing.Inventory) : Decidable (DeviceNamesUnique
   unfold DeviceNamesUniqueByComponent
   infer_instance
 
-def GrayIncomingSource (d : Deployment) (inventory : PacketProcessing.Inventory)
+def GrayIncomingSource (net : MscNetwork) (inventory : PacketProcessing.Inventory)
     (device : String) (iface source : Nat) : Prop :=
-  ∃ incoming ∈ d.interfaces, inventory.ifaceName iface = incoming.id ∧
-    incoming.device = device ∧ d.reachableSource incoming.id source
+  ∃ incoming ∈ net.interfaces, inventory.ifaceName iface = incoming.id ∧
+    incoming.device = device ∧ net.reachableSource incoming.id source
 
-instance (d : Deployment) (inventory : PacketProcessing.Inventory) (device : String)
-    (iface source : Nat) [∀ interface, DecidablePred (d.reachableSource interface)] :
-    Decidable (GrayIncomingSource d inventory device iface source) := by
+instance (net : MscNetwork) (inventory : PacketProcessing.Inventory) (device : String)
+    (iface source : Nat) [∀ interface, DecidablePred (net.reachableSource interface)] :
+    Decidable (GrayIncomingSource net inventory device iface source) := by
   unfold GrayIncomingSource
   infer_instance
 
-lemma forward_permission_has_known_source_at_actual_iface (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
+lemma forward_permission_has_known_source_at_actual_iface (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
     (unique : DeviceNamesUniqueByComponent inventory)
     (interface : Interface) (traffic : Traffic)
     (iface : Nat) (member : iface ∈ inventory.ifaces)
     (owner : inventory.componentName (inventory.configuration.ip.owner iface) = interface.device)
     (ingress : inventory.configuration.ip.interfaceName iface = traffic.packet.ingress)
-    (permission : d.GrayForwardPermission interface .forward traffic) :
-    GrayIncomingSource d inventory interface.device iface traffic.packet.source := by
+    (permission : net.GrayForwardPermission interface .forward traffic) :
+    GrayIncomingSource net inventory interface.device iface traffic.packet.source := by
   obtain ⟨actual, actualMember, incoming, incomingMember, name, incomingOwner,
     actualOwner, actualIngress, source⟩ :=
-    forward_permission_records_the_actual_incoming_source_check d inventory present interface traffic permission
+    forward_permission_records_the_actual_incoming_source_check net inventory present interface traffic permission
   have same := unique actual actualMember iface member (actualOwner.trans owner.symm)
     (actualIngress.trans ingress.symm)
   subst actual
@@ -87,10 +87,10 @@ lemma forward_context_without_inbound_policies_has_empty_authentication
     (configuration : TunnelForwardingModel) (processing : HeaderProcessing)
     (mode : configuration.headerProcessing = some processing) (bounds : HeaderBounds processing)
     (context : PacketProcessing.Context) (hook : context.hook = .forward)
-    (coherent : context.entry.frame.HeadersCoherent)
+    (coherent : context.entry.frame.HeadersWellFormed)
     (atHook : context.AtHook configuration)
     (noInbound : configuration.ip.ingressPolicies context.entry.iface = []) :
-    context.state.authenticated = [] := by
+    context.state.authenticatedInboundPolicies = [] := by
   obtain ⟨visible, actual⟩ := atHook
   rw [hook] at actual
   obtain ⟨entered, route, ingress, _, routed, _⟩ := actual

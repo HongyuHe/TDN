@@ -3,7 +3,7 @@ import TDN.Models.RawPacketDecodeAndHooks
 namespace TDN.PacketPolicy
 
 def PacketAclRule.withContext (context : List MatchCondition) (rule : PacketAclRule) : PacketAclRule :=
-  { rule with atoms := context ++ rule.atoms }
+  { rule with matchConditions := context ++ rule.matchConditions }
 
 def contextProgram (context : List MatchCondition) (rules : List PacketAclRule) : List PacketAclRule :=
   rules.map (PacketAclRule.withContext context)
@@ -35,7 +35,7 @@ lemma context_rule_requires_context (context : List MatchCondition) (rule : Pack
     (matched : (rule.withContext context).toFilter.accepts packet = true) :
     ∀ atom ∈ context, atom.matchesPacket packet := by
   intro atom member
-  exact matching_atom matched (List.mem_append_left rule.atoms member)
+  exact matching_condition matched (List.mem_append_left rule.matchConditions member)
 
 theorem context_program_rejects_wrong_context (context : List MatchCondition) (rules : List PacketAclRule)
     (packet : Packet) (wrong : ∃ atom ∈ context, ¬ atom.matchesPacket packet) :
@@ -128,12 +128,5 @@ theorem link_context_preserves_native_admission (configuration : TunnelForwardin
   · rintro ⟨encoded, selected, describes, admitted⟩
     exact ⟨encoded, selected, describes,
       (LinkAdmission.contextual_link_admission_preserves_actual_hook ..).mpr admitted⟩
-
-theorem link_context_preserves_native_step_admission (configuration : TunnelForwardingModel)
-    (before : TunnelForwardingState) (operation : TunnelForwardingAction) (after : TunnelForwardingState) :
-    configuration.withLinkContext.LinkStepAdmitted before operation after ↔
-      configuration.LinkStepAdmitted before operation after := by
-  simp only [TunnelForwardingModel.LinkStepAdmitted, link_context_preserves_native_admission]
-  rfl
 
 end TDN.MultiProtocolForwarding

@@ -29,9 +29,9 @@ def contextFor (originDomain : Nat) : IpsecFlowEndpoints :=
   (contexts.find? (fun selected => selected.originDomain == originDomain)).getD (contexts.head (by native_decide))
 
 lemma recorded_flow_parameters : ∀ selected ∈ contexts,
-    selected.innerStamp.tag = 1 ∧ selected.outerStamp.tag = 2 ∧
-    ipsecTunnel records selected.innerStamp = selected.flow.innerTunnel ∧
-    ipsecTunnel records selected.outerStamp = selected.flow.outerTunnel := by native_decide
+    selected.innerSaTuple.tag = 1 ∧ selected.outerSaTuple.tag = 2 ∧
+    ipsecTunnel records selected.innerSaTuple = selected.flow.innerTunnel ∧
+    ipsecTunnel records selected.outerSaTuple = selected.flow.outerTunnel := by native_decide
 
 lemma recorded_outgoing_policies : ∀ selected ∈ contexts,
     ∀ iface ∈ records.inventory.ifaces, ∀ policy ∈ capturedConfiguration.ip.egressPolicies iface,

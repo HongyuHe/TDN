@@ -1,7 +1,7 @@
 import TDN.Models.IndexedLookupTree
 import TDN.Models.AclFlowCoverageMasks
 
-/-! An allow-rule hint includes checked exclusions for every earlier deny rule. -/
+/-! An AclPermitLookup identifies an allow rule and a condition that excludes the traffic from each earlier deny rule. -/
 namespace TDN.PacketPolicy
 open LookupHints
 
@@ -10,7 +10,7 @@ structure AclRuleIndex where
   allowed : LookupTree PacketAclRule
   deriving DecidableEq
 
-structure AclPermitLookupHint where
+structure AclPermitLookup where
   ruleIndex : List Bool
   rejectedAtoms : List Nat
   deriving DecidableEq
@@ -26,13 +26,13 @@ def checkAclPrefix (mask : AclFlowSelector) : List PacketAclRule → List Nat �
   | [], [] => true
   | rule :: rest, index :: indices =>
       (decide (rule.verdict = .allow) ||
-        ((rule.atoms[index]?).map (fun atom => decide (mask.Rejects atom))).getD false) &&
+        ((rule.matchConditions[index]?).map (fun atom => decide (mask.Rejects atom))).getD false) &&
         checkAclPrefix mask rest indices
   | _, _ => false
 
 lemma checked_acl_prefix_is_safe (mask : AclFlowSelector) (rules : List PacketAclRule) (indices : List Nat)
     (checked : checkAclPrefix mask rules indices = true) :
-    ∀ rule ∈ rules, rule.verdict = .allow ∨ ∃ atom ∈ rule.atoms, mask.Rejects atom := by
+    ∀ rule ∈ rules, rule.verdict = .allow ∨ ∃ atom ∈ rule.matchConditions, mask.Rejects atom := by
   induction rules generalizing indices with
   | nil => simp
   | cons rule rest ih =>
@@ -40,10 +40,10 @@ lemma checked_acl_prefix_is_safe (mask : AclFlowSelector) (rules : List PacketAc
     | nil => simp [checkAclPrefix] at checked
     | cons index indices =>
       have parts := Bool.and_eq_true_iff.mp checked
-      have head : rule.verdict = .allow ∨ ∃ atom ∈ rule.atoms, mask.Rejects atom := by
+      have head : rule.verdict = .allow ∨ ∃ atom ∈ rule.matchConditions, mask.Rejects atom := by
         rcases Bool.or_eq_true_iff.mp parts.1 with allowed | rejected
         · exact Or.inl (of_decide_eq_true allowed)
-        · cases found : rule.atoms[index]? with
+        · cases found : rule.matchConditions[index]? with
           | none => simp [found] at rejected
           | some atom =>
             exact Or.inr ⟨atom, List.mem_of_getElem? found, of_decide_eq_true (by simpa [found] using rejected)⟩
@@ -51,7 +51,7 @@ lemma checked_acl_prefix_is_safe (mask : AclFlowSelector) (rules : List PacketAc
 
 lemma allow_only_rules_permit (mask : AclFlowSelector) (rules : List PacketAclRule)
     (allowed : ∀ rule ∈ rules, rule.verdict = .allow)
-    (hint : ∃ rule ∈ rules, ∀ atom ∈ rule.atoms, mask.Allows atom) :
+    (hint : ∃ rule ∈ rules, ∀ atom ∈ rule.matchConditions, mask.Allows atom) :
     mask.IsPermittedByAclChain rules := by
   induction rules with
   | nil => simp at hint
@@ -64,7 +64,7 @@ lemma allow_only_rules_permit (mask : AclFlowSelector) (rules : List PacketAclRu
         ih (fun item member => allowed item (List.mem_cons_of_mem _ member)) ⟨rule, later, covers⟩⟩
 
 lemma safe_prefix_preserves_permit (mask : AclFlowSelector) (earlierRules rest : List PacketAclRule)
-    (safe : ∀ rule ∈ earlierRules, rule.verdict = .allow ∨ ∃ atom ∈ rule.atoms, mask.Rejects atom)
+    (safe : ∀ rule ∈ earlierRules, rule.verdict = .allow ∨ ∃ atom ∈ rule.matchConditions, mask.Rejects atom)
     (permit : mask.IsPermittedByAclChain rest) : mask.IsPermittedByAclChain (earlierRules ++ rest) := by
   induction earlierRules with
   | nil => exact permit
@@ -72,14 +72,14 @@ lemma safe_prefix_preserves_permit (mask : AclFlowSelector) (earlierRules rest :
     exact Or.inr ⟨safe first (by simp),
       ih (fun item member => safe item (List.mem_cons_of_mem _ member))⟩
 
-def checkAclPermit (index : AclRuleIndex) (mask : AclFlowSelector) (hint : AclPermitLookupHint) : Bool :=
+def checkAclPermit (index : AclRuleIndex) (mask : AclFlowSelector) (hint : AclPermitLookup) : Bool :=
   checkAclPrefix mask index.earlierRules hint.rejectedAtoms &&
     match index.allowed.lookup hint.ruleIndex with
     | none => false
-    | some rule => decide (∀ atom ∈ rule.atoms, mask.Allows atom)
+    | some rule => decide (∀ atom ∈ rule.matchConditions, mask.Allows atom)
 
 theorem checked_acl_hint_proves_permit (index : AclRuleIndex) (valid : index.Valid)
-    (mask : AclFlowSelector) (hint : AclPermitLookupHint)
+    (mask : AclFlowSelector) (hint : AclPermitLookup)
     (checked : checkAclPermit index mask hint = true) : mask.IsPermittedByAclChain index.rules := by
   have parts := Bool.and_eq_true_iff.mp checked
   apply safe_prefix_preserves_permit _ _ _ (checked_acl_prefix_is_safe _ _ _ parts.1)

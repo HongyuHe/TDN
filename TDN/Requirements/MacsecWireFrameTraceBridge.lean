@@ -9,26 +9,26 @@ structure RoutedMacsecCase where
   header : PacketPolicy.Packet
   application : List UInt8
   originDomain : Nat
-  mac : MACIface
+  mac : MacsecSecY
   peerIface : Nat
 
 def RoutedMacsecCase.entry (sample : RoutedMacsecCase) : MultiProtocolForwarding.TunnelForwardingState :=
   { iface := sample.entryIface
     datapathStage := .received
-    enteredIface := sample.entryIface
+    ingressIface := sample.entryIface
     frame := { payload := LinkAdmission.payloadCode sample.application
                originDomain := sample.originDomain
                body := .datagram sample.header }
-    authenticated := []
-    tracking := "new" }
+    authenticatedInboundPolicies := []
+    conntrackState := "new" }
 
 def RoutedMacsecCase.entered (sample : RoutedMacsecCase) : MultiProtocolForwarding.TunnelForwardingState :=
-  { sample.entry with initialEntry := false, datapathStage := .ingress }
+  { sample.entry with isInitialEntry := false, datapathStage := .ingress }
 
 def RoutedMacsecCase.routed (sample : RoutedMacsecCase) (configuration : TunnelForwardingModel) :
     MultiProtocolForwarding.TunnelForwardingState :=
   { sample.entered with
-    initialEntry := false
+    isInitialEntry := false
     iface := sample.route.egress
     datapathStage := .routed
     frame := configuration.forwardedFrame sample.entry.frame }
@@ -38,18 +38,18 @@ def RoutedMacsecCase.forwardedHeader (sample : RoutedMacsecCase) : PacketPolicy.
 
 def RoutedMacsecCase.filtered (sample : RoutedMacsecCase) (configuration : TunnelForwardingModel) :
     MultiProtocolForwarding.TunnelForwardingState :=
-  { sample.routed configuration with initialEntry := false, datapathStage := .filtered }
+  { sample.routed configuration with isInitialEntry := false, datapathStage := .filtered }
 
 def RoutedMacsecCase.egressReady (sample : RoutedMacsecCase) (configuration : TunnelForwardingModel) :
     MultiProtocolForwarding.TunnelForwardingState :=
-  { sample.filtered configuration with initialEntry := false, datapathStage := .egressReady }
+  { sample.filtered configuration with isInitialEntry := false, datapathStage := .egressReady }
 
 def RoutedMacsecCase.RoutingChecks (sample : RoutedMacsecCase) (configuration : TunnelForwardingModel) : Prop :=
-  sample.route.ingress = sample.entryIface ∧ sample.route.egress = sample.mac.logicalIface ∧
+  sample.route.ingress = sample.entryIface ∧ sample.route.egress = sample.mac.controlledPort ∧
     DataPlaneForwarding.SelectedFibRoute configuration.ip.routes sample.route sample.header ∧
     1 < sample.header.hopLimit ∧ sample.header.hopLimit ≤ 255 ∧
     PacketPolicy.AclAllows (configuration.ip.forwardRules sample.route.egress)
-      (configuration.ip.forwardFallback sample.route.egress)
+      (configuration.ip.forwardDefaultPolicy sample.route.egress)
       (policyHeader configuration (sample.routed configuration) sample.forwardedHeader) ∧
     DataPlaneForwarding.lookupSpdPolicies (configuration.ip.egressPolicies sample.route.egress)
       sample.forwardedHeader = []
@@ -62,28 +62,29 @@ instance (sample : RoutedMacsecCase) (configuration : TunnelForwardingModel) :
 lemma routed_macsec_case_reaches_logical_output (sample : RoutedMacsecCase)
     (configuration : TunnelForwardingModel) (processing : HeaderProcessing)
     (mode : configuration.headerProcessing = some processing)
-    (checks : sample.RoutingChecks configuration) :
-    (lts configuration).MTr sample.entry [.receive, .route, .forwardFilter, .forwardWithoutEncap]
+    (checks : sample.RoutingChecks configuration)
+    (tracking : "new" ∈ configuration.trackingStates := by exact List.Mem.head _) :
+    (DeviceDatapath.lts configuration).MTr sample.entry [.receive, .route, .forwardFilter, .forwardWithoutEncap]
       (sample.egressReady configuration) ∧
-    (sample.egressReady configuration).iface = sample.mac.logicalIface ∧
+    (sample.egressReady configuration).iface = sample.mac.controlledPort ∧
     (sample.egressReady configuration).datapathStage = .egressReady ∧
     (sample.egressReady configuration).frame.payload = LinkAdmission.payloadCode sample.application := by
-  obtain ⟨ingress, egress, selected, _, _, accepted, noIPsec⟩ := checks
+  obtain ⟨ingress, egress, selected, ttl, _, accepted, noIPsec⟩ := checks
   have initialVisible : configuration.visibleHeader sample.entry.frame = some sample.header := by
-    simp [RoutedMacsecCase.entry, TunnelForwardingModel.visibleHeader, mode, TunnelFrame.visibleHeader, Body.visibleHeader]
+    simp [RoutedMacsecCase.entry, TunnelForwardingModel.visibleHeader, mode, TunnelFrame.visibleHeader, EncapStack.visibleHeader]
   have outputVisible : configuration.visibleHeader (sample.routed configuration).frame =
       some sample.forwardedHeader := by
     simp [RoutedMacsecCase.routed, RoutedMacsecCase.entry, RoutedMacsecCase.forwardedHeader,
       TunnelForwardingModel.visibleHeader, TunnelForwardingModel.forwardedFrame, mode, TunnelFrame.forwarded, TunnelFrame.visibleHeader,
-      Body.visibleHeader]
-  have received : MultiProtocolForwarding.TunnelForwardingStep configuration sample.entry .receive sample.entered :=
-    .receive rfl initialVisible "new"
-  have routed : MultiProtocolForwarding.TunnelForwardingStep configuration sample.entered .route (sample.routed configuration) :=
-    .route sample.route rfl initialVisible selected ingress
-  have filtered : MultiProtocolForwarding.TunnelForwardingStep configuration (sample.routed configuration) .forwardFilter
-      (sample.filtered configuration) := .forwardFilter rfl outputVisible accepted
-  have plain : MultiProtocolForwarding.TunnelForwardingStep configuration (sample.filtered configuration) .forwardWithoutEncap
-      (sample.egressReady configuration) := .forwardWithoutEncap rfl outputVisible noIPsec
+      EncapStack.visibleHeader]
+  have received : DeviceDatapath.Step configuration sample.entry .receive sample.entered :=
+    .receive (DeviceDatapath.mem_receive rfl initialVisible "new" tracking)
+  have routed : DeviceDatapath.Step configuration sample.entered .route (sample.routed configuration) :=
+    .routing (IpRouting.mem_transit sample.route rfl initialVisible ⟨selected, ingress⟩ ttl)
+  have filtered : DeviceDatapath.Step configuration (sample.routed configuration) .forwardFilter
+      (sample.filtered configuration) := .filter (NetfilterAcl.mem_forward rfl outputVisible accepted)
+  have plain : DeviceDatapath.Step configuration (sample.filtered configuration) .forwardWithoutEncap
+      (sample.egressReady configuration) := .ipsec (IpsecXfrm.mem_bypass rfl outputVisible noIPsec)
   refine ⟨.stepL received (.stepL routed (.stepL filtered (.stepL plain .refl))), egress, rfl, ?_⟩
   simp [RoutedMacsecCase.egressReady, RoutedMacsecCase.filtered, RoutedMacsecCase.routed,
     RoutedMacsecCase.entry, TunnelForwardingModel.forwardedFrame, mode]

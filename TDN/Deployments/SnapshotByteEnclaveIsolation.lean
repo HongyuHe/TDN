@@ -58,11 +58,11 @@ lemma all_byte_source_domains : ∀ iface ∈ redSources, ∀ d,
   simpa using present
 
 theorem every_assembled_delivered_byte_preserves_full_label {Byte : Type}
-    {after : List (ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction DataPlaneForwarding.ForwardingAction)}
-    (run : (ByteFlows.lts (lts config) (Requirements.RedByteOrigin config redSources)
-      PlaintextAssembly).MTr [] actions after)
-    (packet : ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+    {after : List (ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
+    {actions : List (ByteFlows.ByteFlowAction MultiProtocolForwarding.TunnelForwardingAction)}
+    (run : (ByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config)) (Requirements.RedByteOrigin config redSources)
+      MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (packet : ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : packet ∈ after) (delivered : packet.state.datapathStage = .delivered)
     (destinationDomain : Nat) (recipient : config.ifaceSecurityDomain packet.state.iface = some destinationDomain) :
     ∀ byte ∈ packet.bytes, fullLevel byte.domain = fullLevel destinationDomain := by
@@ -90,14 +90,14 @@ lemma all_byte_black_checks : ∀ d ∈ domains, ∀ iface ∈ TDN.Deployments.P
     all_goals native_decide
 
 theorem every_assembled_black_byte_has_both_layers {Byte : Type}
-    {after : List (ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction DataPlaneForwarding.ForwardingAction)}
-    (run : (ByteFlows.lts (lts config) (Requirements.RedByteOrigin config redSources)
-      PlaintextAssembly).MTr [] actions after)
-    (packet : ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+    {after : List (ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
+    {actions : List (ByteFlows.ByteFlowAction MultiProtocolForwarding.TunnelForwardingAction)}
+    (run : (ByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config)) (Requirements.RedByteOrigin config redSources)
+      MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (packet : ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : packet ∈ after) (ready : packet.state.datapathStage = .egressReady)
     (black : packet.state.iface ∈ TDN.Deployments.ProfileShared_DataPlane.blackIfaces) :
-    ∀ byte ∈ packet.bytes, packet.state.frame.encapLayerIds = [2, byte.domain + 10] :=
+    ∀ byte ∈ packet.bytes, packet.state.frame.body.protectionLayers = [2, byte.domain + 10] :=
   Requirements.assembled_packet_at_black_keeps_each_byte_protected config redSources domains
     TDN.Deployments.ProfileShared_DataPlane.blackIfaces byteLayout byteAllowed (fun d => d + 10) 2
     all_byte_domain_conditions all_byte_source_domains all_byte_source_checks
@@ -151,11 +151,11 @@ lemma all_byte_source_domains : ∀ iface ∈ redSources, ∀ d,
   simpa using present
 
 theorem every_assembled_delivered_byte_preserves_full_label {Byte : Type}
-    {after : List (ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction DataPlaneForwarding.ForwardingAction)}
-    (run : (ByteFlows.lts (lts config) (Requirements.RedByteOrigin config redSources)
-      PlaintextAssembly).MTr [] actions after)
-    (packet : ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+    {after : List (ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
+    {actions : List (ByteFlows.ByteFlowAction MultiProtocolForwarding.TunnelForwardingAction)}
+    (run : (ByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config)) (Requirements.RedByteOrigin config redSources)
+      MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (packet : ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : packet ∈ after) (delivered : packet.state.datapathStage = .delivered)
     (destinationDomain : Nat) (recipient : config.ifaceSecurityDomain packet.state.iface = some destinationDomain) :
     ∀ byte ∈ packet.bytes, fullLevel byte.domain = fullLevel destinationDomain := by
@@ -177,14 +177,14 @@ lemma all_byte_black_checks : ∀ d ∈ domains, ∀ iface ∈ TDN.Deployments.P
     all_goals native_decide
 
 theorem every_assembled_black_byte_has_both_layers {Byte : Type}
-    {after : List (ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction DataPlaneForwarding.ForwardingAction)}
-    (run : (ByteFlows.lts (lts config) (Requirements.RedByteOrigin config redSources)
-      PlaintextAssembly).MTr [] actions after)
-    (packet : ByteFlows.PacketBytes DataPlaneForwarding.ForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+    {after : List (ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
+    {actions : List (ByteFlows.ByteFlowAction MultiProtocolForwarding.TunnelForwardingAction)}
+    (run : (ByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config)) (Requirements.RedByteOrigin config redSources)
+      MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (packet : ByteFlows.PacketBytes MultiProtocolForwarding.TunnelForwardingState (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (present : packet ∈ after) (ready : packet.state.datapathStage = .egressReady)
     (black : packet.state.iface ∈ TDN.Deployments.ProfileBaseline_DataPlane.blackIfaces) :
-    ∀ byte ∈ packet.bytes, packet.state.frame.encapLayerIds = [2, byte.domain + 10] :=
+    ∀ byte ∈ packet.bytes, packet.state.frame.body.protectionLayers = [2, byte.domain + 10] :=
   Requirements.assembled_packet_at_black_keeps_each_byte_protected config redSources domains
     TDN.Deployments.ProfileBaseline_DataPlane.blackIfaces byteLayout byteAllowed (fun d => d + 10) 2
     all_byte_domain_conditions all_byte_source_domains all_byte_source_checks

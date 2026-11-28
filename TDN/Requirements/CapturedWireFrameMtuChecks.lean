@@ -33,9 +33,9 @@ lemma checked_ip_frame_describes_native (encoded : LinkAdmission.EthernetFrame)
   exact ⟨actualApplication, payload⟩
 
 lemma checked_macsec_frame_describes_native (encoded : LinkAdmission.EthernetFrame)
-    (native : LayeredFrame.TunnelFrame) (association : MacsecAssociation) (inner : Body)
-    (body : native.body = .macsec association inner)
-    (checks : encoded.DescribesBody (.macsec association inner)) : encoded.Describes native := by
+    (native : LayeredFrame.TunnelFrame) (association : MacsecAssociation) (inner : EncapStack)
+    (body : native.body = .macsecEncrypted association inner)
+    (checks : encoded.DescribesBody (.macsecEncrypted association inner)) : encoded.Describes native := by
   unfold LinkAdmission.EthernetFrame.Describes TunnelFrame.visibleHeader
   rw [body]
   refine ⟨checks, ?_⟩
@@ -60,8 +60,8 @@ instance (encoded : LinkAdmission.EthernetFrame) (association : MacsecAssociatio
   infer_instance
 
 lemma checked_macsec_wire_frame_describes_native (encoded : LinkAdmission.EthernetFrame)
-    (native : LayeredFrame.TunnelFrame) (association : MacsecAssociation) (inner : Body)
-    (body : native.body = .macsec association inner)
+    (native : LayeredFrame.TunnelFrame) (association : MacsecAssociation) (inner : EncapStack)
+    (body : native.body = .macsecEncrypted association inner)
     (checks : MACsecFullFrameChecks encoded association) : encoded.Describes native := by
   apply checked_macsec_frame_describes_native encoded native association inner body
   exact checks

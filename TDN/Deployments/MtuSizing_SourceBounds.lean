@@ -5,16 +5,16 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel StandardDa
 
 
 def wireMaterial (installations : List PublicSaRecord) (material : String → IpsecKeyMaterial)
-    (wireSeal : DataPlaneForwarding.TunnelSaStamp) : IpsecKeyMaterial :=
+    (wireSaTuple : DataPlaneForwarding.EspSaTuple) : IpsecKeyMaterial :=
   match installations.find? (fun record => record.installation.direction == .outbound &&
-    SAWireKey record.installation.association == SealWireKey wireSeal) with
+    SAWireKey record.installation.association == SaTupleWireKey wireSaTuple) with
   | some record => material record.materialReference
   | none => material "unlisted-IPsec-material"
 
 
 def capturedCodec (installations : List PublicSaRecord) (material : String → IpsecKeyMaterial)
     (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
-    (parameters : DataPlaneForwarding.TunnelSaStamp → IpsecFrameEncoding.Parameters) : IpsecFrameEncoding.Codec IpsecKeyMaterial :=
+    (parameters : DataPlaneForwarding.EspSaTuple → IpsecFrameEncoding.Parameters) : IpsecFrameEncoding.Codec IpsecKeyMaterial :=
   { primitive := { primitive with salt := IpsecKeyMaterial.salt },
     key := wireMaterial installations material, parameters := parameters }
 

@@ -19,7 +19,7 @@ def msc_traffic_flow_confidentiality (uses : List TrafficFlowConfidentialityUse)
 def ScheduledCoverGuarantee (config : CoverTraffic.ScheduleConfig) : Prop :=
   config.Valid ∧
   ∀ firstDeadline actions finish,
-    (CoverTraffic.system config).MTr (CoverTraffic.initial firstDeadline) actions finish →
+    (CoverTraffic.lts config).MTr (CoverTraffic.initial firstDeadline) actions finish →
       CoverTraffic.Safe config finish
 
 structure CoverInstallation where

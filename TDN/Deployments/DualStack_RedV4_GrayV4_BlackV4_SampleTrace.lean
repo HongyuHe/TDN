@@ -1,5 +1,4 @@
-import TDN.Import.ForwardingTrace
-import TDN.Models.IpsecEgressCorrespondence
+import TDN.Import.IpTrace
 import TDN.Deployments.DualStack_RedV4_GrayV4_BlackV4
 
 namespace TDN.Deployments.DualStack_RedV4_GrayV4_BlackV4
@@ -8,20 +7,20 @@ open DataPlaneForwarding
 set_option maxRecDepth 1000000
 set_option linter.unusedSimpArgs false
 
-replay_forwarding_trace config from "../../data/evidence/spec006-fragment-offset/spec005-size-field/spec004-wire-fields/DualStack_RedV4_GrayV4_BlackV4_SampleTrace.json"
+read_ip_trace forwardingModel from "../../data/evidence/spec006-fragment-offset/spec005-size-field/spec004-wire-fields/DualStack_RedV4_GrayV4_BlackV4_SampleTrace.json"
 
-lemma witness_initial_stack : EncapStackConsistent config expectedEncapStack witnessState0 := by
-  exact ⟨⟨⟨rfl, rfl, Or.inl rfl, rfl⟩, rfl⟩, rfl⟩
+lemma recorded_step_gaps : rejectedRecordedSteps = [5, 11, 17, 22, 27, 32] := by native_decide
 
-theorem recorded_outer_esp_egress (model : MultiProtocolForwarding.TunnelForwardingModel)
-    (ip : model.ip = config) (processing : MultiProtocolForwarding.HeaderProcessing)
-    (headers : model.headerProcessing = some processing)
-    (links : ∀ a b, model.ip.link a b → model.physicalLink a b) :
-    (MultiProtocolForwarding.lts model).MTr (IpsecEgress.asTunnelState witnessState14)
-      [.route, .linkTransmit] (IpsecEgress.asTunnelState witnessState16) := by
-  apply IpsecEgress.egress_trace model processing headers links (actions := [.route, .transmit])
-  rw [ip]
-  exact .stepL ⟨by native_decide, rfl, witness_step14⟩
-    (.stepL ⟨by native_decide, witness_step15⟩ .refl)
+lemma recorded_initial_stack :
+    MultiProtocolForwarding.EncapStackConsistent forwardingModel expectedEncapStack recordedState0.packetState := by
+  apply Requirements.multi_protocol_red_initial_invariant forwardingModel expectedEncapStack redSources sources_checked
+  exact ⟨by native_decide, rfl, rfl, Or.inl ⟨rfl, _, rfl⟩⟩
+
+theorem recorded_outer_esp_egress :
+    (DeviceDatapath.lts forwardingModel).MTr recordedState14.packetState
+      [.route, .linkTransmit] recordedState16.packetState := by
+  have route : DeviceDatapath.Step forwardingModel recordedState14.packetState .route recordedState15.packetState := by native_decide
+  have wire : DeviceDatapath.Step forwardingModel recordedState15.packetState .linkTransmit recordedState16.packetState := by native_decide
+  exact .stepL route (.stepL wire .refl)
 
 end TDN.Deployments.DualStack_RedV4_GrayV4_BlackV4

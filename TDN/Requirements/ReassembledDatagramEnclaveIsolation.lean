@@ -1,13 +1,14 @@
-import TDN.Requirements.PacketEnclaveIsolation
+import TDN.Models.IpEnclaveForwarding
+import TDN.Requirements.MultiProtocolPacketDefinitions
 import TDN.Models.ReassemblyBufferDomainSafety
 
 namespace TDN.Requirements
 
 def msc_same_domain_plaintext_reception (c : DataPlaneForwarding.DataPlaneModel) (sources : List Nat) : Prop :=
   ∀ start finish actions sourceDomain destinationDomain,
-    RedPayloadOrigin c sources start → c.ifaceSecurityDomain start.iface = some sourceDomain →
-    (DataPlaneForwarding.lts c).MTr start actions finish → finish.datapathStage = .received →
-    finish.frame.encapLayerIds = [] →
+    MultiProtocolRedOrigin sources start → c.ifaceSecurityDomain start.iface = some sourceDomain →
+    (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly c)).MTr start actions finish → finish.datapathStage = .received →
+    finish.frame.body.protectionLayers = [] →
     c.ifaceSecurityDomain finish.iface = some destinationDomain → sourceDomain = destinationDomain
 
 theorem received_domain_from_local_checks
@@ -18,34 +19,35 @@ theorem received_domain_from_local_checks
       expectedEncapStack iface = [] ∧ c.canOriginateTraffic iface ∧ allowed iface)
     (recipientCheck : ∀ iface, allowed iface →
       c.ifaceSecurityDomain iface = none ∨ c.ifaceSecurityDomain iface = some domain)
-    {start finish : DataPlaneForwarding.ForwardingState} {actions : List DataPlaneForwarding.ForwardingAction} {recipient : Nat}
-    (origin : RedPayloadOrigin c sources start)
+    {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction} {recipient : Nat}
+    (origin : MultiProtocolRedOrigin sources start)
     (domainAtSource : c.ifaceSecurityDomain start.iface = some domain)
-    (run : (DataPlaneForwarding.lts c).MTr start actions finish)
+    (run : (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly c)).MTr start actions finish)
     (received : finish.datapathStage = .received)
     (recipientAtEnd : c.ifaceSecurityDomain finish.iface = some recipient) :
     domain = recipient := by
-  have initial := red_origin_has_domain_invariant c expectedEncapStack allowed sources domain sourceCheck
-    origin domainAtSource
-  have preserved := DataPlaneForwarding.forwarding_preserves_enclave_invariant c expectedEncapStack allowed
+  obtain ⟨member, entry, clear, source⟩ := origin
+  have initial := MultiProtocolForwarding.initial_enclave_invariant c expectedEncapStack allowed
+    source entry clear (sourceCheck _ member domainAtSource)
+  have preserved := MultiProtocolForwarding.execution_preserves_enclave_invariant c expectedEncapStack allowed
     conditions run initial
-  simp only [DataPlaneForwarding.DomainInvariant, received] at preserved
+  simp only [MultiProtocolForwarding.EnclaveInvariant, received] at preserved
   rcases recipientCheck finish.iface preserved.2 with absent | same
   · simp [recipientAtEnd] at absent
   · exact Option.some.inj (same.symm.trans recipientAtEnd)
 
 structure FragmentArrival where
-  start : DataPlaneForwarding.ForwardingState
-  finish : DataPlaneForwarding.ForwardingState
-  actions : List DataPlaneForwarding.ForwardingAction
+  start : MultiProtocolForwarding.TunnelForwardingState
+  finish : MultiProtocolForwarding.TunnelForwardingState
+  actions : List MultiProtocolForwarding.TunnelForwardingAction
 
 def ArrivedFragment {Header Byte : Type}
     (c : DataPlaneForwarding.DataPlaneModel) (sources : List Nat) (recipientIface : Nat)
     (arrival : FragmentArrival)
     (piece : Fragmentation.PayloadFragment Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat)) : Prop :=
-  RedPayloadOrigin c sources arrival.start ∧
-  (DataPlaneForwarding.lts c).MTr arrival.start arrival.actions arrival.finish ∧
-  arrival.finish.datapathStage = .received ∧ arrival.finish.frame.encapLayerIds = [] ∧
+  MultiProtocolRedOrigin sources arrival.start ∧
+  (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly c)).MTr arrival.start arrival.actions arrival.finish ∧
+  arrival.finish.datapathStage = .received ∧ arrival.finish.frame.body.protectionLayers = [] ∧
   arrival.finish.iface = recipientIface ∧
   ∀ byte ∈ piece.bytes,
     c.ifaceSecurityDomain arrival.start.iface = some byte.domain ∧
@@ -76,7 +78,7 @@ theorem reassembled_delivery_domain_from_checked_reception {Header Byte : Type}
     {pieces : List (Fragmentation.PayloadFragment Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
     {header : Header}
     {result : Fragmentation.PayloadDatagram Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat)}
-    (run : (ReassemblyOrigins.system
+    (run : (ReassemblyOrigins.lts
       (ArrivedFragment c sources recipientIface)).MTr [] actions pieces)
     (accepted : ReassemblyOrigins.assemble header pieces = some result) :
     ∀ byte ∈ result.bytes, byte.domain = destinationDomain :=

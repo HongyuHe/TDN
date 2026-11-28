@@ -7,7 +7,7 @@ set_option maxRecDepth 1000000
 
 def FrameAdmissionCheck (state : MultiProtocolForwarding.TunnelForwardingState) (iface : Nat) (outbound : Bool) : Prop :=
   match state.frame.body with
-  | .macsec _ _ => ∃ encoded ∈ records.macFrames,
+  | .macsecEncrypted _ _ => ∃ encoded ∈ records.macFrames,
       configuration.linkEncoding iface state.frame = some encoded.2 ∧
       encoded.2.DescribesBody state.frame.body ∧
       LinkAdmission.Admitted configuration.linkPolicies iface outbound
@@ -27,7 +27,7 @@ lemma frame_admission_from_check (state : MultiProtocolForwarding.TunnelForwardi
   next association contents =>
     obtain ⟨encoded, member, encoding, describes, admitted⟩ := checked
     refine ⟨encoded.2, encoding, ?_, admitted⟩
-    simp only [LinkAdmission.EthernetFrame.Describes, TunnelFrame.visibleHeader, shape, Body.visibleHeader]
+    simp only [LinkAdmission.EthernetFrame.Describes, TunnelFrame.visibleHeader, shape, EncapStack.visibleHeader]
     exact ⟨describes, by simp⟩
 
 end TDN.Deployments.NestedProtection_HybridIpsecMacsec

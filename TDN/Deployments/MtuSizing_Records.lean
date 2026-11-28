@@ -7,6 +7,9 @@ import TDN.Requirements.StandardEthernetWireBridge
 namespace TDN.Deployments.MtuSizing_Records
 open Compliance Requirements OuterToGray_DeviceModel
 
+structure CapturedRoutingRecords extends Records where
+  policies : List InterfacePolicy
+
 structure SourceEntry where
   iface : Nat
   network : String
@@ -30,7 +33,7 @@ structure SizingRole where
   declaredZone : String
   linkKind : String
   attached : Bool
-  managementNetwork : Bool
+  isManagementNetwork : Bool
   originalExternalData : Bool
   mtu : Nat
   role : SizingInterface
@@ -44,7 +47,7 @@ def directionalConfiguration (records : Records) (installations : List PublicSaR
       ingressSAs := fun iface => directionalStates installations (native.ip.owner iface) .inbound } }
 
 
-def sourceEntry (entries : List SourceEntry) (iface : Nat) : Option String :=
+def ingressEnclave (entries : List SourceEntry) (iface : Nat) : Option String :=
   (entries.find? (fun entry => entry.iface == iface)).map SourceEntry.network
 
 
@@ -69,7 +72,7 @@ def completeConfiguration {Key : Type} (records : Records) (installations : List
   { directionalConfiguration records installations with
     linkPolicies := policies
     linkEncoding := fun _ frame => some (IpsecFrameEncoding.linkEncoding codec frame)
-    networkBytes := fun body _ => IpsecFrameEncoding.networkLength body }
+    l3PacketBytes := fun body _ => IpsecFrameEncoding.networkLength body }
 
 
 def completeInventory {Key : Type} (records : Records) (installations : List PublicSaRecord)
@@ -81,15 +84,16 @@ def completeInventory {Key : Type} (records : Records) (installations : List Pub
 def completeDeployment {Key : Type} (records : Records) (installations : List PublicSaRecord)
     (policies : List (Nat × LinkAdmission.IfacePolicy)) (codec : IpsecFrameEncoding.Codec Key)
     (networks : List RedNetworkIdentity) (attachments : List RedNetworkAttachment)
-    (services : List ServiceRegistration) (base : Deployment) : Deployment :=
+    (services : List ServiceRegistration) (base : MscNetwork) : MscNetwork :=
   let inventory := completeInventory records installations policies codec
   let observed := records.deployment base
-  { observed with
-    processing := some inventory
-    networks := networks, redNetworkAttachments := attachments, services := services,
-    policies := nativePolicies inventory records.interfaces records.ifaceIndex,
-    physicalLink := fun first last => ∃ edge ∈ records.links,
-      records.ifaceName edge.1 = first ∧ records.ifaceName edge.2 = last }
+  (MscNetwork.ofRecords observed.devices observed.interfaces
+    { observed.snapshot.toSnapshotObservations with
+      processing := inventory,
+      services := services }
+    { observed.architecture.toMscPolicy with
+      networks := networks,
+      redNetworkAttachments := attachments })
 
 
 def settings (roles : List SizingRole) : List PacketSizing :=
@@ -104,7 +108,7 @@ def settings (roles : List SizingRole) : List PacketSizing :=
 def sourceOrigin (entries : List SourceEntry) (componentName : Nat → String)
     (domain : Nat) : PayloadOrigin :=
   match entries.find? (fun entry => entry.originDomain == domain) with
-  | some entry => .red entry.network
+  | some entry => .protectedNetwork entry.network
   | none =>
     let localDomain := domain - (entries.length + 1)
     let component := componentName (localDomain / 13)
@@ -119,15 +123,15 @@ def SourceFlow.request (flow : SourceFlow) : PacketSource.Request :=
     body := .datagram {
       source := flow.source, destination := flow.destination,
       protocol := "tcp", ingress := "", egress := "", sourcePort := 53000, destinationPort := 8080,
-      ipv4HeaderWords := 5, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "new",
+      ipv4Ihl := 5, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "new",
       payloadBytes := some payload, hopLimit := 64 },
     application := payload, networkHeaderBytes := 20, transportHeaderBytes := 20,
     mode := .stream, requestId := 133 }
 
 
-def ipsecTunnel (records : Records) (wireSeal : DataPlaneForwarding.TunnelSaStamp) : String :=
-  let sender := (records.interfaces.find? (fun interface => interface.address == some wireSeal.sender)).map Interface.device
-  let receiver := (records.interfaces.find? (fun interface => interface.address == some wireSeal.receiver)).map Interface.device
+def ipsecTunnel (records : Records) (wireSaTuple : DataPlaneForwarding.EspSaTuple) : String :=
+  let sender := (records.interfaces.find? (fun interface => interface.address == some wireSaTuple.sender)).map Interface.device
+  let receiver := (records.interfaces.find? (fun interface => interface.address == some wireSaTuple.receiver)).map Interface.device
   ((records.tunnels.find? (fun tunnel => sender == some tunnel.sender && receiver == some tunnel.receiver)).map Tunnel.id).getD
     "unlisted-IPsec-tunnel"
 
@@ -140,17 +144,17 @@ def prototype {Key : Type} (records : Records) (installations : List PublicSaRec
     state := fun _ => {
       iface := 0, datapathStage := .dropped, frame := {
         payload := 0, originDomain := 0,
-        body := .ethernet ⟨0, 0, 0, []⟩ }, enteredIface := 0, authenticated := [], tracking := "" }
+        body := .ethernet ⟨0, 0, 0, []⟩ }, ingressIface := 0, authenticatedInboundPolicies := [], conntrackState := "" }
     action := fun _ => none
     ifaceName := records.ifaceName, componentName := records.componentName
     ipsecTunnel := ipsecTunnel records
     ipsecEpoch := some epoch, ipsecInstallations := installations.map PublicSaRecord.installation
     ipsecKeyMaterial := publicKeyMaterial installations material
     macsecTunnel := fun _ => "unlisted-MACsec-tunnel", macsecKeyMaterial := fun _ => none
-    sourceEntry := sourceEntry entries, sourceProcessing := PacketSource.sourceProcessing (sourceMtu roles)
+    ingressEnclave := ingressEnclave entries, sourceProcessing := PacketSource.sourceProcessing (sourceMtu roles)
     keyName := Nat.repr, domainName := fun domain =>
       match sourceOrigin entries records.componentName domain with
-      | .red network => network
+      | .protectedNetwork network => network
       | .control component _ | .management component => component
     origin := sourceOrigin entries records.componentName }
 

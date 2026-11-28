@@ -26,7 +26,7 @@ lemma delivery_path_reaches_red_host :
 
 theorem snapshot_rg030_baseline_nonempty_payload_delivered (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     ∃ start actions last, (interpretedForwarding primitive).initial start ∧
-      (interpretedForwarding primitive).system.MTr start actions last ∧
+      (interpretedForwarding primitive).lts.MTr start actions last ∧
       last.deviceState.datapathStage = .delivered ∧ last.deviceState.iface = 142 ∧
       last.deviceState.frame.originDomain = 1 ∧ last.deviceState.frame.payload ≠ 0 ∧
       last.deviceState.frame.body.protectionLayers = [] := by
@@ -35,7 +35,7 @@ theorem snapshot_rg030_baseline_nonempty_payload_delivered (primitive : ESPWire.
   have allowed : (binding (deviceBinding primitive) records.inventory.ifaces).SourceRequestAllowed
       (interpretedDeployment primitive) deliveryPath.flow.request := by
     refine ⟨Or.inl ⟨deliveryPath.template, rfl⟩, rfl, ?_⟩
-    change sourceEntry entries deliveryPath.flow.iface = some (redNetwork deliveryPath.flow.domain) ∧
+    change ingressEnclave entries deliveryPath.flow.iface = some (redNetwork deliveryPath.flow.domain) ∧
       ∃ network ∈ networks, network.id = redNetwork deliveryPath.flow.domain
     rw [name]
     exact ⟨entry, network, networkMember, rfl⟩
@@ -44,7 +44,7 @@ theorem snapshot_rg030_baseline_nonempty_payload_delivered (primitive : ESPWire.
     change (DeviceExecutionBinding.SourceState (deviceBinding primitive) deliveryPath.flow.request deliveryPath.datagram) = _
     unfold DeviceExecutionBinding.SourceState
     rfl
-  obtain ⟨_, start, initialized, sameStart, _⟩ := (interpreted_deployment_covered primitive).2.2.2.1.2.1
+  obtain ⟨_, start, initialized, sameStart, _⟩ := (interpreted_deployment_covered primitive).sources.2.1
     deliveryPath.flow.request [deliveryPath.datagram] deliveryPath.datagram allowed delivery_source_checked.2 (by simp)
   have same : start.deviceState = deliveryPath.start := sameStart.trans sourceState
   obtain ⟨actions, last, run, finish, payload⟩ := delivery_path_reaches primitive deliveryMoves start start []

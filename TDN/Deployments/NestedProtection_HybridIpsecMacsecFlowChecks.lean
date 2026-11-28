@@ -15,7 +15,7 @@ lemma recorded_plain_bridges : ∀ edge ∈ records.bridges, expectedEncapStack 
 
 lemma flow_tunnel_checks (selected : HybridIpsecMacsecFlowEndpoints) (member : selected ∈ contexts) :
     HybridIpsecMacsecFlowTunnelChecks deviceBinding selected.flow selected.RemoteHeader
-      (· = selected.innerStamp) (· = selected.outerAssociation)
+      (· = selected.innerSaTuple) (· = selected.outerAssociation)
       (selected.PlainAllowed configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface := by
   refine ⟨rfl, route_owners, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro first last body same allowed
@@ -45,15 +45,15 @@ lemma flow_tunnel_checks (selected : HybridIpsecMacsecFlowEndpoints) (member : s
 
 lemma step_preserves_selected_flow (selected : HybridIpsecMacsecFlowEndpoints) (member : selected ∈ contexts)
     {before after : MultiProtocolForwarding.TunnelForwardingState} {operation : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep configuration before operation after)
+    (step : DeviceDatapath.Step configuration before operation after)
     (safe : HybridIpsecMacsecFlowInvariant deviceBinding selected.flow selected.RemoteHeader
-      (· = selected.innerStamp) (· = selected.outerAssociation)
+      (· = selected.innerSaTuple) (· = selected.outerAssociation)
       (selected.PlainAllowed configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface before) :
     HybridIpsecMacsecFlowInvariant deviceBinding selected.flow selected.RemoteHeader
-      (· = selected.innerStamp) (· = selected.outerAssociation)
+      (· = selected.innerSaTuple) (· = selected.outerAssociation)
       (selected.PlainAllowed configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface after :=
   hybrid_ipsec_macsec_step_preserves_flow_tunnel_names deviceBinding selected.flow selected.RemoteHeader
-    (· = selected.innerStamp) (· = selected.outerAssociation)
+    (· = selected.innerSaTuple) (· = selected.outerAssociation)
     (selected.PlainAllowed configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface
     (flow_tunnel_checks selected member) headered_stack_conditions
     ⟨fun _ => 64, fun _ => 64⟩ rfl (fun _ => ⟨by change 64 ≤ 255; native_decide, by change 64 ≤ 255; native_decide⟩) step safe
@@ -69,7 +69,7 @@ lemma recorded_context_networks : ∀ selected ∈ contexts,
     ∃ network ∈ records.networks, selected.flow.sourceNetwork = network.id := by native_decide
 
 lemma source_encap_stacks (iface : Nat) (network : String)
-    (source : sourceEntry records.entries iface = some network) : expectedEncapStack iface = [] := by
+    (source : ingressEnclave records.entries iface = some network) : expectedEncapStack iface = [] := by
   have checked : ∀ entry ∈ records.entries, expectedEncapStack entry.iface = [] := by native_decide
   obtain ⟨entry, member, same, _⟩ := source_entry_is_recorded records.entries iface network source
   rw [← same]

@@ -1,26 +1,26 @@
-import TDN.Models.EncapStackPreservation
+import TDN.Models.Datapath.IpInterfaceConditions
 import Lean.Elab.Tactic.Omega
 
 namespace TDN.DataPlaneForwarding
 
 def IfaceCompatible (rule : PacketPolicy.PacketAclRule) (ingress egress : String) : Prop :=
-  ∀ atom ∈ rule.atoms, match atom with
+  ∀ atom ∈ rule.matchConditions, match atom with
     | .ingress name => name = ingress
     | .egress name => name = egress
     | _ => True
 
 def ImpossibleAuthentication (rule : PacketPolicy.PacketAclRule) (authenticated : List Nat) : Prop :=
-  ∃ atom ∈ rule.atoms, match atom with
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .inboundPolicy id => id ∉ authenticated
     | _ => False
 
 def HasOutboundGuard (rule : PacketPolicy.PacketAclRule) : Prop :=
-  ∃ atom ∈ rule.atoms, match atom with
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .outboundPolicy _ => True
     | _ => False
 
 def ExcludesSelector (rule : PacketPolicy.PacketAclRule) (association : IpsecPolicy) : Prop :=
-  ∃ atom ∈ rule.atoms, match atom with
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .sourceRange low high => high < association.sourceLow ∨ association.sourceHigh < low
     | .destinationRange low high =>
         high < association.destinationLow ∨ association.destinationHigh < low
@@ -57,14 +57,14 @@ lemma matched_ifaces_compatible {rule : PacketPolicy.PacketAclRule} {packet : Pa
     (matched : rule.toFilter.accepts packet = true) :
     IfaceCompatible rule packet.ingress packet.egress := by
   intro atom member
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp_all [PacketPolicy.MatchCondition.matchesPacket]
 
 lemma matching_authentication_possible {rule : PacketPolicy.PacketAclRule}
     {packet : PacketPolicy.Packet} (matched : rule.toFilter.accepts packet = true) :
     ¬ ImpossibleAuthentication rule packet.matchedInboundPolicyIds := by
   rintro ⟨atom, member, impossible⟩
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp_all [PacketPolicy.MatchCondition.matchesPacket]
 
 lemma excluded_selector_cannot_match {rule : PacketPolicy.PacketAclRule}
@@ -73,7 +73,7 @@ lemma excluded_selector_cannot_match {rule : PacketPolicy.PacketAclRule}
     (matched : rule.toFilter.accepts packet = true) :
     association.matches packet = false := by
   obtain ⟨atom, member, disjoint⟩ := excluded
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   unfold IpsecPolicy.matches
   apply decide_eq_false
   cases atom <;> simp only at disjoint <;> try contradiction
@@ -88,18 +88,18 @@ def RuleStackCheck (c : DataPlaneModel) (expectedEncapStack : Nat → List Nat)
       association.tag :: encapStackAfterIngress expectedEncapStack entry authenticated = expectedEncapStack iface)
 
 lemma checked_rule_stack_effect {c : DataPlaneModel} {expectedEncapStack : Nat → List Nat}
-    {iface : Nat} {frame : IpsecFrame} {authenticated : List Nat} {rule : PacketPolicy.PacketAclRule}
-    (ingress : frame.packet.ingress = c.interfaceName frame.enteredIface)
-    (checked : RuleStackCheck c expectedEncapStack frame.enteredIface iface authenticated rule)
+    {iface : Nat} {frame : IngressPacket} {authenticated : List Nat} {rule : PacketPolicy.PacketAclRule}
+    (ingress : frame.packet.ingress = c.interfaceName frame.ingressIface)
+    (checked : RuleStackCheck c expectedEncapStack frame.ingressIface iface authenticated rule)
     (matched : rule.toFilter.accepts (policyPacket c iface frame authenticated) = true) :
     (lookupSpdPolicies (c.egressPolicies iface) frame.packet = [] →
-      encapStackAfterIngress expectedEncapStack frame.enteredIface authenticated = expectedEncapStack iface) ∧
+      encapStackAfterIngress expectedEncapStack frame.ingressIface authenticated = expectedEncapStack iface) ∧
     (∀ association ∈ lookupSpdPolicies (c.egressPolicies iface) frame.packet,
-      association.tag :: encapStackAfterIngress expectedEncapStack frame.enteredIface authenticated = expectedEncapStack iface) := by
+      association.tag :: encapStackAfterIngress expectedEncapStack frame.ingressIface authenticated = expectedEncapStack iface) := by
   have ifaces := matched_ifaces_compatible matched
   have auth := matching_authentication_possible matched
   rcases checked with incompatible | impossible | ⟨plain, encryption⟩
-  · exact False.elim (incompatible (by simpa [policyPacket, ingress] using ifaces))
+  · exact False.elim (incompatible (by simpa [policyPacket, DataPlaneModel.aclPacket, ingress] using ifaces))
   · exact False.elim (auth impossible)
   · constructor
     · intro empty
@@ -119,15 +119,15 @@ lemma checked_rule_stack_effect {c : DataPlaneModel} {expectedEncapStack : Nat �
       · exact same
 
 theorem checked_hook_stack_effect (c : DataPlaneModel) (expectedEncapStack : Nat → List Nat)
-    (rules : List PacketPolicy.PacketAclRule) (iface : Nat) (frame : IpsecFrame) (authenticated : List Nat)
-    (ingress : frame.packet.ingress = c.interfaceName frame.enteredIface)
+    (rules : List PacketPolicy.PacketAclRule) (iface : Nat) (frame : IngressPacket) (authenticated : List Nat)
+    (ingress : frame.packet.ingress = c.interfaceName frame.ingressIface)
     (checked : ∀ rule ∈ rules, rule.verdict = .allow →
-      RuleStackCheck c expectedEncapStack frame.enteredIface iface authenticated rule)
+      RuleStackCheck c expectedEncapStack frame.ingressIface iface authenticated rule)
     (accepted : TDN.PacketPolicy.AclAllows rules .deny (policyPacket c iface frame authenticated)) :
     (lookupSpdPolicies (c.egressPolicies iface) frame.packet = [] →
-      encapStackAfterIngress expectedEncapStack frame.enteredIface authenticated = expectedEncapStack iface) ∧
+      encapStackAfterIngress expectedEncapStack frame.ingressIface authenticated = expectedEncapStack iface) ∧
     (∀ association ∈ lookupSpdPolicies (c.egressPolicies iface) frame.packet,
-      association.tag :: encapStackAfterIngress expectedEncapStack frame.enteredIface authenticated = expectedEncapStack iface) := by
+      association.tag :: encapStackAfterIngress expectedEncapStack frame.ingressIface authenticated = expectedEncapStack iface) := by
   obtain ⟨filtered, member, matched, allow⟩ :=
     Filter.allowed_has_matching_allow _ _ accepted
   obtain ⟨rule, inRules, rfl⟩ := List.mem_map.mp member

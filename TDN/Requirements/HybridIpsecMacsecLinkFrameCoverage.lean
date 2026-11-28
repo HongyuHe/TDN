@@ -5,19 +5,19 @@ open Compliance LayeredFrame MultiProtocolForwarding DataPlaneForwarding
 
 def LinkPathMACsecFramed (configuration : TunnelForwardingModel) (state : MultiProtocolForwarding.TunnelForwardingState) : Prop :=
   configuration.LinkPath state.iface →
-    ∃ association body, state.frame.body = .macsec association body
+    ∃ association body, state.frame.body = .macsecEncrypted association body
 
 structure HybridIpsecMacsecFlowLinkChecks {S A : Type} (binding : DeviceExecutionBinding S A)
     (selected : HybridIpsecMacsecFlowEndpoints) (expectedEncapStack : Nat → List Nat) : Prop where
-  noCarriers : binding.configuration.carriers = []
-  protectFrames : ∀ iface ∈ binding.configuration.macIfaces, iface.settings.protectFrames = true
+  noL2Tunnels : binding.configuration.l2Tunnels = []
+  protectFrames : ∀ iface ∈ binding.configuration.macsecPorts, iface.settings.protectFrames = true
   pathStack : ∀ iface, binding.configuration.LinkPath iface → expectedEncapStack iface = [2,1]
-  logicalOutside : ∀ iface ∈ binding.configuration.macIfaces, ¬ binding.configuration.LinkPath iface.logicalIface
+  logicalOutside : ∀ iface ∈ binding.configuration.macsecPorts, ¬ binding.configuration.LinkPath iface.controlledPort
   physicalSources : ∀ first last, binding.configuration.physicalLink first last →
     binding.configuration.LinkPath last → binding.configuration.LinkPath first
   routeOutside : ∀ frame header route,
-    frame.HeadersCoherent → binding.configuration.visibleHeader frame = some header →
-    FlowMixedBody binding selected.flow selected.RemoteHeader (· = selected.innerStamp) (· = selected.outerAssociation) frame.body →
+    frame.HeadersWellFormed → binding.configuration.visibleHeader frame = some header →
+    FlowMixedBody binding selected.flow selected.RemoteHeader (· = selected.innerSaTuple) (· = selected.outerAssociation) frame.body →
     (frame.body.protectionLayers = [] → selected.PlainAllowed binding.configuration.ip.owner route.egress frame.body) →
     SelectedFibRoute binding.configuration.ip.routes route header → ¬ binding.configuration.LinkPath route.egress
 
@@ -25,39 +25,44 @@ lemma hybrid_ipsec_macsec_step_preserves_link_path_framing {S A : Type} (binding
     (selected : HybridIpsecMacsecFlowEndpoints) (expectedEncapStack : Nat → List Nat)
     (checks : HybridIpsecMacsecFlowLinkChecks binding selected expectedEncapStack)
     {before after : MultiProtocolForwarding.TunnelForwardingState} {operation : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep binding.configuration before operation after)
+    (step : DeviceDatapath.Step binding.configuration before operation after)
     (safeBefore : HybridIpsecMacsecFlowInvariant binding selected.flow selected.RemoteHeader
-      (· = selected.innerStamp) (· = selected.outerAssociation)
+      (· = selected.innerSaTuple) (· = selected.outerAssociation)
       (selected.PlainAllowed binding.configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface before)
     (safeAfter : HybridIpsecMacsecFlowInvariant binding selected.flow selected.RemoteHeader
-      (· = selected.innerStamp) (· = selected.outerAssociation)
+      (· = selected.innerSaTuple) (· = selected.outerAssociation)
       (selected.PlainAllowed binding.configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface after)
     (framed : LinkPathMACsecFramed binding.configuration before) :
     LinkPathMACsecFramed binding.configuration after := by
-  cases step
+  cases_datapath step
   all_goals dsimp only [LinkPathMACsecFramed] at framed ⊢
   all_goals try { simpa only [TunnelForwardingModel.forwarded_frame_body] using framed }
-  case route route stage visible selectedRoute entry =>
+  case routeDecision _ route stage visible permission =>
+    obtain ⟨selectedRoute, entry⟩ := permission
     exact fun path => False.elim (checks.routeOutside before.frame _ route safeBefore.1.1 visible
       safeBefore.2.1 (by simpa only [TunnelForwardingModel.forwarded_frame_body] using safeAfter.2.2.1) selectedRoute path)
-  case routeLocalOutput route stage visible selectedRoute entry =>
+  case routeLocalOutputDecision _ route stage visible permission =>
+    obtain ⟨selectedRoute, entry⟩ := permission
     exact fun path => False.elim (checks.routeOutside before.frame _ route safeBefore.1.1 visible
       safeBefore.2.1 safeAfter.2.2.1 selectedRoute path)
-  case routeOuterPacket route stage visible selectedRoute entry =>
+  case routeOuterPacketDecision _ route stage visible permission =>
+    obtain ⟨selectedRoute, entry⟩ := permission
     exact fun path => False.elim (checks.routeOutside before.frame _ route safeBefore.1.1 visible
       safeBefore.2.1 safeAfter.2.2.1 selectedRoute path)
-  case encryptIPsec policy association stage visible matched installed bound =>
+  case encryptIPsecDecision _ policy association stage visible permission =>
+    obtain ⟨matched, installed, bound⟩ := permission
     intro path
     have shape := safeAfter.1.2.2.1
     have valid := safeAfter.2.1
     simp only [TunnelForwardingModel.ipsec_frame_body, FlowMixedBody] at valid
-    have impossible : (policy.seal association).tag = 2 := by
-      have layers : (policy.seal association).tag :: before.frame.body.protectionLayers = [2,1] := by
-        simpa only [TunnelForwardingModel.ipsec_frame_body, Body.protectionLayers, checks.pathStack before.iface path] using shape
+    have impossible : (policy.saTuple association).tag = 2 := by
+      have layers : (policy.saTuple association).tag :: before.frame.body.protectionLayers = [2,1] := by
+        simpa only [TunnelForwardingModel.ipsec_frame_body, EncapStack.protectionLayers, checks.pathStack before.iface path] using shape
       exact (List.cons.inj layers).1
     have one := valid.1.2.1
     omega
-  case decryptIPsec policy association body header stage encrypted configured installed bound visible matched tracking =>
+  case decryptIPsecDecision policy association body header stage encrypted visible permission tracking =>
+    obtain ⟨configured, installed, bound, matched⟩ := permission
     intro path
     obtain ⟨transmitted, contents, macsec⟩ := framed path
     rw [macsec] at encrypted
@@ -79,7 +84,7 @@ lemma hybrid_ipsec_macsec_step_preserves_link_path_framing {S A : Type} (binding
   case protectMACsec iface association configured stage logical enabled protection installed limited =>
     have invalid := safeAfter.2.1
     cases mode : binding.configuration.headerProcessing <;>
-      simp only [TunnelForwardingModel.macsecPduFrame, mode, TunnelFrame.pushHeader, FlowMixedBody] at invalid
+      simp only [TunnelForwardingModel.macsecFrameWithOptions, mode, TunnelFrame.pushHeader, FlowMixedBody] at invalid
   case decryptMACsec iface association transmitted body configured stage physical encrypted installed spi =>
     intro path
     exact False.elim (checks.logicalOutside iface configured path)
@@ -89,6 +94,6 @@ lemma hybrid_ipsec_macsec_step_preserves_link_path_framing {S A : Type} (binding
   case uncheckedMACsec iface configured stage physical unchecked =>
     intro path
     exact False.elim (checks.logicalOutside iface configured path)
-  all_goals simp_all only [checks.noCarriers, List.not_mem_nil]
+  all_goals simp_all only [checks.noL2Tunnels, List.not_mem_nil]
 
 end TDN.Requirements.Msc

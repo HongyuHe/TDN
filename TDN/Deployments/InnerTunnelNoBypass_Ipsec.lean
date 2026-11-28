@@ -13,9 +13,9 @@ lemma ingress_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
   · intro payload first last connected
     exact bridge_receive_components (first,last) connected
   · intro state header component owned selected unauthenticated
-    obtain ⟨member, enteredOwner⟩ := receive_target_index _ state.enteredIface component selected
-    have entered := gray_iface_owner state.enteredIface member
-    have ownerSame := inner_owner_name_forces_index (capturedConfiguration.ip.owner state.enteredIface)
+    obtain ⟨member, enteredOwner⟩ := receive_target_index _ state.ingressIface component selected
+    have entered := gray_iface_owner state.ingressIface member
+    have ownerSame := inner_owner_name_forces_index (capturedConfiguration.ip.owner state.ingressIface)
       entered.1 (capturedConfiguration.ip.owner state.iface) (owned.trans enteredOwner.symm)
     have inner : innerOwner ((configuration primitive).ip.owner state.iface) := by
       change innerOwner (capturedConfiguration.ip.owner state.iface)
@@ -79,11 +79,11 @@ lemma component_coverage (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
   exact checked device member layer
 
 lemma component_parameters (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    ∀ component ∈ components, (interpretedDeployment primitive).InScope component.id →
-      (component.protocol = .ipsec → component.espTunnelMode = true ∧ component.associatedIPTunnel = true) ∧
+    ∀ component ∈ components,
+      (component.protocol = .ipsec → component.isEspTunnelMode = true ∧ component.hasAssociatedIPTunnel = true) ∧
       (false = true → component.outboundMACPolicy = true) ∧
       (false = true → component.inboundMACPolicy = true) := by
-  intro component member relevant
+  intro component member
   obtain ⟨record, selected, same⟩ := List.mem_map.mp member
   subst component
   have stored : record ∈ tunnelModeBindings := (List.mem_filter.mp selected).1
@@ -92,10 +92,10 @@ lemma component_parameters (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     fun impossible => Bool.noConfusion impossible⟩
 
 theorem snapshot_rg029_ipsec_inner_tunnel_no_bypass (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    inner_tunnel_no_bypass (interpretedDeployment primitive) (interpretedForwarding primitive) components false false := by
+    inner_tunnel_no_bypass (interpretedDeployment primitive).architecture (interpretedForwarding primitive) components false false := by
   have covered := interpreted_deployment_covered primitive
   exact inner_tunnel_no_bypass_from_outbound_and_inbound_checks (interpretedDeployment primitive)
-    (interpretedForwarding primitive) components false false receiveTarget covered
+    (interpretedForwarding primitive) components false false receiveTarget (interpreted_network_well_formed primitive) covered
     (ipsecLayerOutboundChecks (interpretedForwarding primitive) (interpretedDeployment primitive) expectedStack innerOwner
       ⟨fun _ => 64, fun _ => 64⟩ covered (outbound_checks primitive))
     (ipsecIngressDeviceGuard (interpretedForwarding primitive).deviceDataPlane (interpretedDeployment primitive) .inner receiveTarget

@@ -32,15 +32,22 @@ def identifier(value):
 from tdn_evidence.parsers.packet_policy import parse_rule
 
 
+def tuple_list(rows):
+    return lean_list(["⟨" + ", ".join(str(x) for x in row) + "⟩" for row in rows])
+
+
 def lean_atom(atom):
-    kind=atom["kind"]
-    if kind in {"sourceRange","destinationRange"}:
-        return "." + kind + " " + str(atom["low"]) + " " + str(atom["high"])
-    if kind in {"sourcePorts","destinationPorts","connectionStates"}:
-        values=lean_list([str(v) if type(v) is int else quoted(v) for v in atom["values"]])
+    kind = {"ipv4HeaderWords": "ipv4Ihl", "networkBytesRange": "l3PacketBytesRange"}.get(
+        atom["kind"], atom["kind"])
+    if kind in {"ipsecUDPFraming", "ipsecUDPFramingWithOptions", "ipsecUDPReplyFramingWithOptions"}:
+        return f".{kind}"
+    if kind in {"sourceRange", "destinationRange", "l3PacketBytesRange"}:
+        return f".{kind} {atom['low']} {atom['high']}"
+    if kind in {"sourcePorts", "destinationPorts", "connectionStates", "ipv6NextHeaders", "etherTypes"}:
+        values = lean_list([str(item) if isinstance(item, int) else quoted(item) for item in atom["values"]])
         return f".{kind} {values}"
-    value=atom["value"]
-    return f".{kind} " + (str(value) if type(value) is int else quoted(value))
+    value = atom["value"]
+    return f".{kind} " + (str(value) if isinstance(value, int) else quoted(value))
 
 
 def guarded(rule,inside,outside):

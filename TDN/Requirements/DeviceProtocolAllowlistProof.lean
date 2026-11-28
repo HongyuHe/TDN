@@ -3,34 +3,35 @@ import TDN.Requirements.DerivePerimeterContext
 namespace TDN.Requirements.Msc
 open Compliance MultiProtocolForwarding
 
-theorem admitted_native_boundary_has_ipsec_protocol (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
+theorem admitted_native_boundary_has_ipsec_protocol (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
     (processing : HeaderProcessing) (mode : inventory.configuration.headerProcessing = some processing)
     (bounds : HeaderBounds processing) (interface : String)
     (routed : ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface →
       DeriveDataPlaneFromDeviceRecords.RoutedIface inventory iface)
     (checks : ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface →
-      ∀ policy ∈ d.policies, policy.interface = interface →
+      ∀ policy ∈ net.policies, policy.interface = interface →
         policy.defaultVerdict = .deny ∧ ∀ rule ∈ policy.rules, rule.verdict = .allow →
           DeviceProtocolRule (inventory.configuration.ip.interfaceName iface) policy.direction rule)
     (direction : Direction) (traffic : Traffic)
-    (accepted : d.DeviceBoundaryAccepts interface direction traffic) :
+    (accepted : net.DeviceBoundaryAccepts interface direction traffic) :
     IPsecPacket traffic.packet := by
   obtain ⟨actual, same, filtering, filteringMember, context, supported, admitted,
     coherent, iface, ifaceMember, ifaceName, view, trafficSupported⟩ := accepted
-  have identity : actual = inventory := Option.some.inj (same.symm.trans present)
+  have identity : actual = inventory := same.symm.trans present
+  clear same
   subst actual
   obtain ⟨atHook, location, hookDirection⟩ :=
-    supported_native_context_has_packet_hook d inventory present filtering direction context supported
+    supported_native_context_has_packet_hook net inventory present filtering direction context supported
   have raw : filtering.id = interface →
       IPsecPacket (context.Packet inventory.configuration) ∨
         if direction = .inbound then (context.Packet inventory.configuration).matchedInboundPolicyIds ≠ []
         else (context.Packet inventory.configuration).matchedOutboundPolicyIds ≠ [] := by
     intro name
-    have acceptedRaw : d.PermitsOnInterface interface direction
-        (d.Observe (context.Packet inventory.configuration)) := by
+    have acceptedRaw : net.PermitsOnInterface interface direction
+        (net.Observe (context.Packet inventory.configuration)) := by
       exact ⟨context.hook, name ▸ admitted⟩
-    exact admitted_native_packet_has_protocol_or_annotation d inventory present interface routed checks
+    exact admitted_native_packet_has_protocol_or_annotation net inventory present interface routed checks
       direction _ acceptedRaw
   have visible : inventory.configuration.visibleHeader context.state.frame = some context.header := by
     have rawVisible : context.state.frame.visibleHeader = some context.header := atHook.1
@@ -38,7 +39,7 @@ theorem admitted_native_boundary_has_ipsec_protocol (d : Deployment)
   generalize packetIdentity : traffic.packet = packet at view ⊢
   cases direction with
   | inbound =>
-    have incomingName := device_inbound_context_has_interface_name d inventory filtering context atHook location
+    have incomingName := device_inbound_context_has_interface_name net inventory filtering context atHook location
     have entryIface : iface = context.entry.iface := by cases view; rfl
     have name : filtering.id = interface := incomingName.symm.trans
       ((congrArg inventory.ifaceName entryIface.symm).trans ifaceName)
@@ -55,9 +56,9 @@ theorem admitted_native_boundary_has_ipsec_protocol (d : Deployment)
           (configured_ipsec_suffix_has_ipsec_boundary_header inventory.configuration protect route header boundaryVisible)
       | forwardWithoutEncap step datapathStage =>
         have sameIface : ready.iface = context.state.iface := by
-          have same : ready.iface = filtered.iface := by cases step <;> simp_all
+          have same : ready.iface = filtered.iface := by cases_datapath step <;> simp_all
           exact same.trans preserved.2.1
-        have outgoingName := device_outbound_context_has_interface_name d inventory filtering context location
+        have outgoingName := device_outbound_context_has_interface_name net inventory filtering context location
         have name : filtering.id = interface := outgoingName.symm.trans
           ((congrArg inventory.ifaceName sameIface.symm).trans ifaceName)
         have permitted : IPsecPacket (context.Packet inventory.configuration) ∨

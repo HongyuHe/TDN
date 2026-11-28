@@ -19,7 +19,7 @@ for label, namespace in [("shared", "ProfileShared_DataPlane"), ("baseline", "Pr
                 "open DataPlaneForwarding", "set_option maxRecDepth 1000000",
                 "def responseGateways : List Nat := " + lean_list([str(n) for n in numbers]),
                 "lemma table_driven_gateway_response_guards : ∀ device ∈ responseGateways,",
-                "    (deviceAt devices device).outputFallback = .deny ∧",
+                "    (deviceAt devices device).outputDefaultPolicy = .deny ∧",
                 "    ∀ rule ∈ (deviceAt devices device).outputRules, rule.verdict = .allow →",
                 "      KernelResponses.SafeResponseRule rule := by",
                 "  unfold responseGateways devices; decide",

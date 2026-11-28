@@ -16,7 +16,7 @@ structure Records where
   nativeIfaces : List DataPlaneForwarding.IfaceData
   routes : List DataPlaneForwarding.FibRoute
   links : List (Nat × Nat)
-  macIfaces : List MACIface
+  macsecPorts : List MacsecSecY
   linkPolicies : List (Nat × LinkAdmission.IfacePolicy)
   sourceCase : RoutedMacsecCase
   sourceFrame : LinkAdmission.EthernetFrame
@@ -38,11 +38,11 @@ def Records.componentName (records : Records) (owner : Nat) : String :=
   records.ownerNames[owner]?.getD "unlisted-owner"
 
 def Records.configuration (records : Records) : TunnelForwardingModel :=
-  { dataPlaneModelFromRecords records.nativeDevices records.nativeIfaces records.routes records.links [] records.macIfaces [] with
+  { dataPlaneModelFromRecords records.nativeDevices records.nativeIfaces records.routes records.links [] records.macsecPorts [] with
     headerProcessing := some ⟨fun _ => 64, fun _ => 64⟩
     linkPolicies := records.linkPolicies
     linkEncoding := fun iface _ =>
-      if iface ∈ records.macIfaces.map MACIface.physicalIface then some records.physicalFrame else none }
+      if iface ∈ records.macsecPorts.map MacsecSecY.commonPort then some records.physicalFrame else none }
 
 def Records.inventory (records : Records) : PacketProcessing.Inventory :=
   { ifaces := List.range records.nativeIfaces.length
@@ -58,44 +58,41 @@ def devices : List Device :=
    ⟨"A", "sender", .macsec, some .outer, ⟨"test", {}, {}, {}⟩, true⟩,
    ⟨"B", "receiver", .macsec, some .outer, ⟨"test", {}, {}, {}⟩, true⟩]
 
-def Records.deployment (records : Records) (base : Deployment) : Deployment :=
-  { base with
-    processing := some records.inventory
-    devices := devices
-    interfaces := records.interfaces
-    policies := []
-    deviceScope := none
-    services := []
-    managementServices := []
-    managementExchanges := []
-    managementHistory := []
-    udpBindings := []
-    carrierBindings := []
-    policyApproved := fun _ _ => False
-    aoApproved := fun _ _ => False
-    intendedPeer := fun source destination => (source, destination) ∈ [("A", "B"), ("B", "A")]
-    grayWorkstation := fun _ => False }
+def Records.deployment (records : Records) (base : MscNetwork) : MscNetwork :=
+  (MscNetwork.ofRecords devices records.interfaces
+    { base.snapshot.toSnapshotObservations with
+      processing := records.inventory,
+      services := [],
+      managementServices := [],
+      managementExchanges := [],
+      managementHistory := [],
+      udpBindings := [],
+      l2TunnelBindings := [] }
+    { base.architecture.toMscPolicy with
+      policyApproved := fun _ _ => False,
+      aoApproved := fun _ _ => False,
+      intendedPeer := fun source destination => (source, destination) ∈ [("A", "B"), ("B", "A")] })
 
 def Records.physicalReady (records : Records) : MultiProtocolForwarding.TunnelForwardingState :=
   let ready := records.sourceCase.egressReady records.configuration
   { ready with
-    initialEntry := false
-    iface := records.sourceCase.mac.physicalIface
+    isInitialEntry := false
+    iface := records.sourceCase.mac.commonPort
     frame := if records.sourceCase.mac.settings.protectFrames then
-      records.configuration.macsecFrame ready.frame
+      records.configuration.encryptedMacsecFrame ready.frame
         (records.sourceCase.mac.transmitAssociation.getD ⟨0, 0, 0, 0⟩)
       else ready.frame }
 
 def Records.wired (records : Records) : MultiProtocolForwarding.TunnelForwardingState :=
   { records.physicalReady with
-    initialEntry := false
+    isInitialEntry := false
     iface := records.sourceCase.peerIface
     datapathStage := .received
-    authenticated := [] }
+    authenticatedInboundPolicies := [] }
 
 def Records.packet (records : Records) (direction : Direction) : PacketPolicy.Packet :=
   PhysicalBoundaryPacket records.configuration
-    (if direction = .outbound then records.sourceCase.mac.physicalIface else records.sourceCase.peerIface)
+    (if direction = .outbound then records.sourceCase.mac.commonPort else records.sourceCase.peerIface)
     direction records.physicalFrame
 
 end TDN.Deployments.BoundaryMacsec

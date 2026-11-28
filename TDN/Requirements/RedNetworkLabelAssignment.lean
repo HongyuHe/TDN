@@ -16,10 +16,12 @@ def labeledComponent (assigned : List RedLabelAssignment) (device : Device) : De
   { device with level := ((assigned.find? (fun row => row.innerDevice == device.id)).map
       RedLabelAssignment.level).getD device.level }
 
-def deploymentWithRedLabels (d : Deployment) (assigned : List RedLabelAssignment) : Deployment :=
-  { d with
-    networks := d.networks.map (labeledNetwork assigned)
-    devices := d.devices.map (labeledComponent assigned) }
+def deploymentWithRedLabels (net : MscNetwork) (assigned : List RedLabelAssignment) : MscNetwork :=
+  { net with architecture := { net.architecture with
+      networks := net.networks.map (labeledNetwork assigned)
+      deviceLabels := ⟨net.devices.map (labeledComponent assigned), by
+        rw [List.map_map, ← net.architecture.deviceLabels.property]
+        rfl⟩ } }
 
 private lemma exists_mapped_record {α β : Type} (f : α → β) (xs : List α) (p : β → Prop) :
     (∃ y ∈ xs.map f, p y) ↔ ∃ x ∈ xs, p (f x) := by
@@ -30,28 +32,34 @@ private lemma exists_mapped_record {α β : Type} (f : α → β) (xs : List α)
   · rintro ⟨x, member, ok⟩
     exact ⟨f x, List.mem_map.mpr ⟨x, member, rfl⟩, ok⟩
 
-theorem red_label_assignment_preserves_coverage {S A : Type} (model : ForwardingModel S A)
-    (d : Deployment) (assigned : List RedLabelAssignment)
-    (redName : Nat → String) (red : ∀ domain, model.deviceDataPlane.origin domain = .red (redName domain))
-    (udp : d.udpBindings = []) (covered : model.CoversDeployment d) :
-    model.CoversDeployment (deploymentWithRedLabels d assigned) := by
-  obtain ⟨processing, faithful, steps, sources, history, links, linkPolicies, headers, reachable,
-    macsecKeys, ipsecKeys, nonempty, peers, unique, interfaces, tunnels, indices, records,
-    physical, entries, macsec, ipsec⟩ := covered
-  refine ⟨?_, faithful, steps, ?_, history, links, linkPolicies, headers, reachable,
-    macsecKeys, ipsecKeys, ?_, peers, ?_, interfaces, tunnels, indices, records, physical, ?_,
-    macsec, ipsec⟩
-  · exact ⟨processing.1, by simp [Deployment.UDPBindingsCoherent, deploymentWithRedLabels, udp],
-      processing.2.2⟩
-  · simpa only [ForwardingModel.SourceCoverage, DeviceExecutionBinding.SourceInitial,
-      DeviceExecutionBinding.SourceDatagram, DeviceExecutionBinding.SourceRequestAllowed,
-      red, deploymentWithRedLabels, List.forall_mem_map, exists_mapped_record, labeledNetwork] using sources
-  · simpa only [deploymentWithRedLabels, ne_eq, List.map_eq_nil_iff] using nonempty
+lemma red_label_assignment_preserves_well_formed (net : MscNetwork) (assigned : List RedLabelAssignment)
+    (wellFormed : net.WellFormed) : (deploymentWithRedLabels net assigned).WellFormed := by
+  obtain ⟨⟨innerRefs, tunnelRefs⟩, deviceIDs, interfaceIDs, tunnelIDs⟩ := wellFormed
+  refine ⟨⟨?_, tunnelRefs⟩, ?_, interfaceIDs, tunnelIDs⟩
+  · intro network member
+    obtain ⟨original, present, rfl⟩ := List.mem_map.mp member
+    exact innerRefs original present
   · intro first firstMember last lastMember same
-    obtain ⟨a, aMember, rfl⟩ := List.mem_map.mp firstMember
-    obtain ⟨b, bMember, rfl⟩ := List.mem_map.mp lastMember
-    exact congrArg (labeledComponent assigned) (unique a aMember b bMember same)
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp firstMember
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp lastMember
+    exact congrArg (labeledComponent assigned) (deviceIDs a ha b hb same)
+
+theorem red_label_assignment_preserves_coverage {S A : Type} (model : ForwardingModel S A)
+    (net : MscNetwork) (assigned : List RedLabelAssignment)
+    (redName : Nat → String) (red : ∀ domain, model.deviceDataPlane.origin domain = .protectedNetwork (redName domain))
+    (covered : model.AlignWith net) :
+    model.AlignWith (deploymentWithRedLabels net assigned) := by
+  have sources : model.SourceCoverage (deploymentWithRedLabels net assigned) := by
+    simpa only [ForwardingModel.SourceCoverage, ForwardingModel.CoversSources, MscNetwork.sourceScope,
+      DeviceExecutionBinding.SourceInitial, DeviceExecutionBinding.SourceDatagram,
+      DeviceExecutionBinding.SourceRequestAllowed, red, deploymentWithRedLabels, MscNetwork.networks,
+      List.forall_mem_map, exists_mapped_record, labeledNetwork] using covered.sources
+  refine ⟨{ covered.snapshot with sourceCoverage := sources },
+    ⟨covered.alignment.mkaPeers, covered.alignment.l2TunnelEndpoints, ?_, covered.alignment.peers, ?_,
+      covered.alignment.macsecTunnels, covered.alignment.ipsecTunnels⟩⟩
+  · simpa only [deploymentWithRedLabels, MscNetwork.networks, ne_eq, List.map_eq_nil_iff] using covered.alignment.redNetworks
   · intro iface name
-    simpa only [deploymentWithRedLabels, exists_mapped_record, labeledNetwork] using entries iface name
+    simpa only [deploymentWithRedLabels, MscNetwork.networks, exists_mapped_record, labeledNetwork] using
+      covered.alignment.sourceEntries iface name
 
 end TDN.Requirements.Msc

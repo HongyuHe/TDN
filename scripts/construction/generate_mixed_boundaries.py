@@ -1,6 +1,7 @@
 """Apply arbitrary-input boundary checks to all retained mixed mechanisms."""
 import json
 import os
+import re
 from pathlib import Path
 from network_names import tunnel_matrix_module, forwarding_lean
 
@@ -12,7 +13,7 @@ RUN = Path(os.environ["TDN_OUTPUT_DIR"])
 def main():
     blocks = ["import TDN.Requirements.HybridIpsecMacsecTunnelBoundaries",
               "import TDN.Models.TableDrivenMultiProtocolAuth",
-              "import TDN.Deployments.SnapshotMixedDeliverySuite"]
+              "import TDN.Deployments.SnapshotHybridIpsecMacsecDeliverySuite"]
     metadata = []
     reports = [(p, False) for p in sorted((RUN / "pairing-execution-v7").glob("*.json"))]
     reports += [(p, True) for p in sorted((RUN / "bridged-macsec-execution-v8").glob("*.json"))]
@@ -25,14 +26,14 @@ def main():
                    "open MultiProtocolForwarding LayeredFrame",
                    "set_option maxRecDepth 1000000"]
         for tag in [1, 2]:
-            blocks.append(f"""lemma carrier_inbound_checks_{tag} :
-    TableDrivenCarrierInputChecks devices ifaces carriers {tag} := by
-  unfold TableDrivenCarrierInputChecks
+            blocks.append(f"""lemma l2_tunnel_inbound_checks_{tag} :
+    TableDrivenL2TunnelInputChecks devices ifaces l2Tunnels {tag} := by
+  unfold TableDrivenL2TunnelInputChecks
   decide
 
-lemma carrier_input_preserves_boundary_{tag} : CarrierInputCheck config expectedEncapStack {tag} :=
-  table_driven_carrier_input_checks_sound devices ifaces routes links bridges macIfaces carriers {tag}
-    carrier_inbound_checks_{tag}
+lemma l2_tunnel_input_preserves_boundary_{tag} : L2TunnelInputCheck config expectedEncapStack {tag} :=
+  table_driven_l2_tunnel_input_checks_sound devices ifaces routes links bridges macsecPorts l2Tunnels {tag}
+    l2_tunnel_inbound_checks_{tag}
 """)
         for device in ["IA", "IB", "OA", "OB"]:
             tag = 1 if device.startswith("I") else 2
@@ -45,13 +46,14 @@ lemma carrier_input_preserves_boundary_{tag} : CarrierInputCheck config expected
             inside = boundary_port("red" if tag == 1 else "gray")
             outside = boundary_port("gray" if tag == 1 else "black")
             name = "mixedBoundary" + device
+            proof_name = "mixed_boundary_" + device.lower()
             blocks.append(f"""def {name} := Requirements.mixedTunnelBoundary config expectedEncapStack
   [{inside}] [{outside}] {tag} {component}
 
-lemma {name}_nonempty_attachments :
+lemma {proof_name}_nonempty_attachments :
     ([{inside}] : List Nat) ≠ [] ∧ ([{outside}] : List Nat) ≠ [] := by native_decide
 
-lemma {name}_ip_tags : ∀ entry, config.ip.owner entry = {component} →
+lemma {proof_name}_ip_tags : ∀ entry, config.ip.owner entry = {component} →
     ∀ policy ∈ config.ip.ingressPolicies entry, policy.tag = {tag} := by
   have checked : ∀ policy ∈ (DataPlaneForwarding.deviceAt devices {component}).ingressPolicies,
       policy.tag = {tag} := by native_decide
@@ -61,22 +63,23 @@ lemma {name}_ip_tags : ∀ entry, config.ip.owner entry = {component} →
   rw [owner] at member
   exact checked policy member
 
-lemma {name}_mac_tags : ∀ iface ∈ config.macIfaces,
-    config.ip.owner iface.physicalIface = {component} →
+lemma {proof_name}_mac_tags : ∀ iface ∈ config.macsecPorts,
+    config.ip.owner iface.commonPort = {component} →
     ∀ association ∈ iface.receiveAssociations, association.tag = {tag} := by
-  change ∀ iface ∈ macIfaces, (DataPlaneForwarding.ifaceAt ifaces iface.physicalIface).owner = {component} →
+  change ∀ iface ∈ macsecPorts, (DataPlaneForwarding.ifaceAt ifaces iface.commonPort).owner = {component} →
     ∀ association ∈ iface.receiveAssociations, association.tag = {tag}
   decide
 
-theorem {name}_no_bypass : Requirements.BoundaryNoBypass {name} :=
-  Requirements.mixed_tunnel_boundary_from_local_checks config expectedEncapStack [{inside}] [{outside}] {tag} {component}
-    mixed_local_conditions carrier_input_preserves_boundary_{tag}
-    {name}_ip_tags {name}_mac_tags (by native_decide) (by native_decide)
+theorem {proof_name}_no_bypass : Requirements.BoundaryNoBypass {name} :=
+  Requirements.multi_protocol_tunnel_boundary_from_local_checks config expectedEncapStack [{inside}] [{outside}] {tag} {component}
+    mixed_local_conditions l2_tunnel_input_preserves_boundary_{tag}
+    {proof_name}_ip_tags {proof_name}_mac_tags (by native_decide) (by native_decide)
 """)
             direction = "Reverse" if device.endswith("A") else "Forward"
             label = direction + ("VLAN0" if bridged else "")
             trace_path = RUN / "mixed-traces" / (tunnel_matrix_module(namespace, label) + ".json")
             trace = json.loads(trace_path.read_text())
+            label = label.replace("VLAN", "Vlan")
             first = next(i for i, state in enumerate(trace["states"])
                          if state["phase"] == "received" and state["port"] == outside)
             last = next(i for i, state in enumerate(trace["states"])
@@ -85,26 +88,33 @@ theorem {name}_no_bypass : Requirements.BoundaryNoBypass {name} :=
             require(all(inverse_ports[s["port"]].startswith(device + ":")
                         for s in trace["states"][first:last + 1]), "Positive segment leaves selected component")
             actions = "[" + ", ".join("." + action for action in trace["actions"][first:last]) + "]"
+            source = (Path("TDN/Deployments") / (trace_path.stem + ".lean")).read_text()
+            known = {int(i) for i in re.findall(r"^lemma useful_step(\d+) : DeviceDatapath.Step", source, re.M)}
+            rejected = {int(i) for i in re.findall(r"^lemma recorded_step(\d+)_rejected :", source, re.M)}
+            missing = [index for index in range(first, last) if index not in known]
+            require(all(index in rejected for index in missing), "A recorded step has no Lean replay result")
+            metadata.append({"configuration": namespace, "device": device, "component": component,
+                             "tag": tag, "inside": inside, "outside": outside, "report": str(path),
+                             "candidate_trace": str(trace_path), "unverified_steps": missing, "first": first, "last": last,
+                             "proof": "TDN.Deployments." + namespace + "." + name + "_no_bypass"})
+            if missing:
+                continue
             proof = "Cslib.LTS.MTr.refl"
             for index in reversed(range(first, last)):
                 proof = ("Cslib.LTS.MTr.stepL ⟨" + label + ".useful_step" + str(index) +
                          ", by native_decide, by native_decide⟩ (" + proof + ")")
-            blocks.append(f"""theorem {name}_positive_inbound :
+            blocks.append(f"""theorem {proof_name}_positive_inbound :
     ∃ start actions finish, {name}.inboundEntry start ∧
-      {name}.system.MTr start actions finish ∧ {name}.inboundExit finish := by
+      {name}.lts.MTr start actions finish ∧ {name}.inboundExit finish := by
   refine ⟨{label}.usefulState{first}, {actions}, {label}.usefulState{last}, ?_, ?_, ?_⟩
-  · simp only [{name}, Requirements.mixedTunnelBoundary]
-    decide
+  · refine ⟨rfl, by native_decide, rfl, ?_, rfl⟩
+    simp only [{label}.usefulState{first}, MultiProtocolForwarding.L2TunnelBodies] <;> native_decide
   · exact {proof}
   · simp only [{name}, Requirements.mixedTunnelBoundary]
     decide
 """)
-            metadata.append({"configuration": namespace, "device": device, "component": component,
-                             "tag": tag, "inside": inside, "outside": outside, "report": str(path),
-                             "positive_trace": str(trace_path), "first": first, "last": last,
-                             "proof": "TDN.Deployments." + namespace + "." + name + "_no_bypass"})
         blocks.append("end TDN.Deployments." + namespace)
-    Path("TDN/Deployments/SnapshotMixedTunnelBoundaries.lean").write_text(forwarding_lean("\n\n".join(blocks)) + "\n")
+    Path("TDN/Deployments/SnapshotHybridIpsecMacsecTunnelBoundaries.lean").write_text(forwarding_lean("\n\n".join(blocks)) + "\n")
     (RUN / "mixed_tunnel_boundaries.json").write_text(json.dumps({
         "applications": metadata,
         "scope": [
@@ -112,7 +122,7 @@ theorem {name}_no_bypass : Requirements.BoundaryNoBypass {name} :=
             "Every inward crossing requires an actual receiving IPsec or MACsec operation at the selected component and on the same payload.",
             "MACsec receive uses SCI/AN. A local generation label or untrusted role annotation is not an additional wire guard.",
             "Outgoing input inherits the surrounding protected-payload invariant. Copied local responses and backend fragment composition remain separately active.",
-            "All seven cases include actual positive inward component segments. Full RG029/030 optional configuration and global Outer Gray-origin accounting remain separate."
+            "Each reported positive segment uses packet steps admitted by the Lean datapath. The per-device record lists rejected step indices."
         ]}, indent=2) + "\n")
     print(json.dumps({"configurations": len(reports), "boundary_applications": len(metadata)}))
 

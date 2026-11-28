@@ -54,11 +54,11 @@ def WitnessChecked (w : GrayPathWitness) : Prop :=
 
 instance (w : GrayPathWitness) : Decidable (WitnessChecked w) := by unfold WitnessChecked; infer_instance
 
-theorem matches_document_witness (topology : GrayTopology)
+theorem matches_document_witness (net : TDN.Compliance.MscNetwork) (topology : GrayTopology)
     (edge : ∀ a b, (a,b) ∈ edges → topology.edge a b)
-    (inner : ∀ d ∈ inners, topology.inner d) (outer : ∀ d ∈ outers, topology.outer d)
-    (firewall : ∀ d ∈ firewalls, topology.grayFirewall d)
-    (w : GrayPathWitness) (checked : WitnessChecked w) : w.Checked topology := by
+    (inner : ∀ d ∈ inners, net.IsLayer d .inner) (outer : ∀ d ∈ outers, net.IsLayer d .outer)
+    (firewall : ∀ d ∈ firewalls, net.IsDevice d .grayFirewall)
+    (w : GrayPathWitness) (checked : WitnessChecked w) : w.Checked net topology := by
   obtain ⟨fw, i, o, first, second⟩ := checked
   exact ⟨firewall _ fw, inner _ i, outer _ o, valid_path_sound edge _ _ _ first, valid_path_sound edge _ _ _ second⟩
 

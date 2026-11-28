@@ -54,12 +54,12 @@ lemma transport_template_protocol_bound (packet : PacketPolicy.Packet) (bytes : 
 
 def NetworkTemplate (packet : PacketPolicy.Packet) : Prop :=
   (packet.source < 2^32 ∧ packet.destination < 2^32 ∧
-    5 ≤ packet.ipv4HeaderWords ∧ packet.ipv4HeaderWords ≤ 15) ∨
+    5 ≤ packet.ipv4Ihl ∧ packet.ipv4Ihl ≤ 15) ∨
   (2^128 ≤ packet.source ∧ packet.source < 2^129 ∧
-    2^128 ≤ packet.destination ∧ packet.destination < 2^129 ∧ packet.ipv4HeaderWords = 0)
+    2^128 ≤ packet.destination ∧ packet.destination < 2^129 ∧ packet.ipv4Ihl = 0)
 
 def networkHeaderSize (packet : PacketPolicy.Packet) : Nat :=
-  if packet.source < 2^32 then 4 * packet.ipv4HeaderWords else 40
+  if packet.source < 2^32 then 4 * packet.ipv4Ihl else 40
 
 def networkProtocolLimit (packet : PacketPolicy.Packet) : Nat :=
   if packet.source < 2^32 then 65535 else 65575

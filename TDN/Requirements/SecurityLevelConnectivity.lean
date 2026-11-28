@@ -13,13 +13,13 @@ def ConnectivityEvent (networks : List RedNetworkIdentity) (source : String) : N
 
 lemma source_events_identify_network {S A : Type} (binding : DeviceExecutionBinding S A)
     (networks : List RedNetworkIdentity) (state : TunnelForwardingState) (source : String)
-    (origin : binding.origin state.frame.originDomain = .red source) :
+    (origin : binding.origin state.frame.originDomain = .protectedNetwork source) :
     ∀ event ∈ (packetBinding binding).SourceEvents state, ConnectivityEvent networks source event := by
   intro event member
   dsimp only [DeviceExecutionBinding.SourceEvents] at member
-  change event ∈ (if state.initialEntry then
+  change event ∈ (if state.isInitialEntry then
     match binding.origin state.frame.originDomain with
-    | .red network => if binding.sourceEntry state.iface = some network ∧
+    | .protectedNetwork network => if binding.ingressEnclave state.iface = some network ∧
         (packetBinding binding).LayerIds state.frame.body = [] then
           [.inject ⟨state.frame.originDomain, state.frame.payload⟩ network,
            .receive ⟨state.frame.originDomain, state.frame.payload⟩ (binding.ifaceName state.iface) [] .protectedData]
@@ -40,8 +40,8 @@ lemma source_events_identify_network {S A : Type} (binding : DeviceExecutionBind
 lemma ipsec_delivery_events_preserve_level {S A : Type} (binding : DeviceExecutionBinding S A)
     (networks : List RedNetworkIdentity) (selected : IpsecFlowEndpoints) (layout : Nat → List Nat)
     {before after : TunnelForwardingState} {operation : TunnelForwardingAction}
-    (step : TunnelForwardingStep binding.configuration before operation after)
-    (safe : IPsecFlowInvariant binding selected.flow selected.RemoteHeader selected.AllowedStamp
+    (step : DeviceDatapath.Step binding.configuration before operation after)
+    (safe : IPsecFlowInvariant binding selected.flow selected.RemoteHeader selected.AllowsEspSa
       (selected.PlainAllowed binding.configuration.ip.owner) layout before)
     (ends : ∀ domain, binding.configuration.ip.ifaceSecurityDomain before.iface = some domain →
       (selected.SourceSide (binding.configuration.ip.owner before.iface) ∨
@@ -51,17 +51,17 @@ lemma ipsec_delivery_events_preserve_level {S A : Type} (binding : DeviceExecuti
     ∀ event ∈ (packetBinding binding).OperationEvents before operation after,
       ConnectivityEvent networks selected.flow.sourceNetwork event := by
   intro event member
-  cases step <;>
+  cases_datapath step <;>
     simp only [packetBinding, DeviceExecutionBinding.withProjection, DeviceExecutionBinding.OperationEvents] at member
-  case deliver domain stage body recipient =>
+  case deliver _ domain stage body recipient =>
     simp only [recipient, List.mem_singleton] at member
     subst event
-    have owners := safe.2.2 (by simp [body, Body.protectionLayers])
+    have owners := safe.2.2 (by simp [body, EncapStack.protectionLayers])
     exact ends domain recipient (owners.imp_right And.left)
   case deliverEthernet header domain stage body recipient =>
     simp only [recipient, List.mem_singleton] at member
     subst event
-    have owners := safe.2.2 (by simp [body, Body.protectionLayers])
+    have owners := safe.2.2 (by simp [body, EncapStack.protectionLayers])
     exact ends domain recipient (owners.imp_right And.left)
   all_goals try split at member
   all_goals simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -70,7 +70,7 @@ lemma ipsec_delivery_events_preserve_level {S A : Type} (binding : DeviceExecuti
 lemma forwarding_events_preserve_level {S A : Type} (model : ForwardingModel S A)
     (networks : List RedNetworkIdentity) (source : S → String) (invariant : S → Prop)
     (initialized : ∀ state, model.initial state → invariant state)
-    (advance : ∀ before action after, invariant before → model.system.Tr before action after →
+    (advance : ∀ before action after, invariant before → model.lts.Tr before action after →
       invariant after ∧ source after = source before ∧
       ∀ event ∈ model.events action, ConnectivityEvent networks (source before) event)
     (valid : model.history.Valid) :
@@ -117,34 +117,35 @@ lemma unclassified_networks_are_included (networks : List RedNetworkIdentity) (i
   have checked := List.mem_filter.mp listed
   exact ⟨network, checked.1, rfl, beq_iff_eq.mp checked.2⟩
 
-theorem scoped_connectivity_from_forwarding {S A : Type} (d : Deployment) (model : ForwardingModel S A)
+theorem red_network_connectivity_from_forwarding {S A : Type} (net : MscNetwork) (model : ForwardingModel S A)
     (authenticated established required : List (String × String)) (unclassified : List String)
     (source : S → String) (invariant : S → Prop)
-    (covered : model.CoversDeployment d)
-    (dedicated : DedicatedInnerAssignments d.networks)
-    (devices : ∀ network ∈ d.networks, ∀ inner ∈ network.innerComponents,
-      ∃ device ∈ d.devices, device.id = inner ∧ device.layer = some .inner ∧
+    (wellFormed : net.WellFormed) (covered : model.AlignWith net)
+    (dedicated : DedicatedInnerAssignments net.networks)
+    (devices : ∀ network ∈ net.networks, ∀ inner ∈ network.innerComponents,
+      ∃ device ∈ net.devices, device.id = inner ∧ device.layer = some .inner ∧
         device.level = network.level)
     (peers : ∀ pair ∈ authenticated ++ established,
-      ∃ first ∈ d.devices, ∃ last ∈ d.devices,
+      ∃ first ∈ net.devices, ∃ last ∈ net.devices,
         first.id = pair.1 ∧ last.id = pair.2 ∧ first.layer = some .inner ∧
         last.layer = some .inner ∧ first.level = last.level)
     (initialized : ∀ state, model.initial state → invariant state)
-    (steps : ∀ before action after, invariant before → model.system.Tr before action after →
+    (steps : ∀ before action after, invariant before → model.lts.Tr before action after →
       invariant after ∧ source after = source before ∧
-      ∀ event ∈ model.events action, ConnectivityEvent d.networks (source before) event)
+      ∀ event ∈ model.events action, ConnectivityEvent net.networks (source before) event)
     (paths : ∀ pair ∈ required, ∃ start actions finish payload,
       model.initial start ∧ model.ForwardsAlongTrace start actions finish ∧
       Before (model.TraceEvents actions) (.inject payload pair.1) (.deliver payload pair.2 []))
-    (inventory : unclassified = unclassifiedNetworkIds d.networks) :
-    scoped_security_level_connectivity d model authenticated established required unclassified :=
-  ⟨covered, dedicated, devices, peers,
+    (inventory : unclassified = unclassifiedNetworkIds net.networks) :
+    red_network_connectivity net model authenticated established required unclassified :=
+  ⟨wellFormed, covered, dedicated, devices, peers,
     forwarding_events_preserve_level model _ source invariant initialized steps covered.validHistory,
     paths, fun id member => unclassified_networks_are_included _ _ (inventory ▸ member)⟩
 
 theorem security_level_connectivity_from_forwarding {S A : Type} (context : ComplianceContext S A)
     (source : S → String) (invariant : S → Prop)
-    (covered : context.model.CoversDeployment {context.deployment with deviceScope := none})
+    (wellFormed : context.deployment.WellFormed)
+    (covered : context.model.AlignWith context.deployment)
     (dedicated : DedicatedInnerAssignments context.deployment.networks)
     (devices : ∀ network ∈ context.deployment.networks, ∀ inner ∈ network.innerComponents,
       ∃ device ∈ context.deployment.devices, device.id = inner ∧ device.layer = some .inner ∧
@@ -154,7 +155,7 @@ theorem security_level_connectivity_from_forwarding {S A : Type} (context : Comp
         first.id = pair.1 ∧ last.id = pair.2 ∧ first.layer = some .inner ∧
         last.layer = some .inner ∧ first.level = last.level)
     (initialized : ∀ state, context.model.initial state → invariant state)
-    (steps : ∀ before action after, invariant before → context.model.system.Tr before action after →
+    (steps : ∀ before action after, invariant before → context.model.lts.Tr before action after →
       invariant after ∧ source after = source before ∧
       ∀ event ∈ context.model.events action, ConnectivityEvent context.deployment.networks (source before) event)
     (paths : ∀ pair ∈ context.requiredConnectivity, ∃ start actions finish payload,
@@ -172,10 +173,10 @@ theorem security_level_connectivity_from_forwarding {S A : Type} (context : Comp
       context.EnterpriseGrayMeaning (.enclaveNetwork id) ∧
       ∀ group : Fin 76, group.val + 1 ≠ 8 → context.RequirementGroupSpec (.enclaveNetwork id) group) :
     security_level_connectivity context := by
-  have completeConnectivity : scoped_security_level_connectivity {context.deployment with deviceScope := none}
+  have completeConnectivity : red_network_connectivity context.deployment
       context.model context.authenticatedInnerPairs context.establishedInnerTunnels
       context.requiredConnectivity context.includedUnclassified :=
-    scoped_connectivity_from_forwarding _ _ _ _ _ _ source invariant covered dedicated devices peers
+    red_network_connectivity_from_forwarding _ _ _ _ _ _ source invariant wellFormed covered dedicated devices peers
       initialized steps paths inventory
   have closed : ReferencesClosed roster := by
     intro solution member id referenced
@@ -192,18 +193,18 @@ theorem security_level_connectivity_from_forwarding {S A : Type} (context : Comp
   · exact duties group connectivity
 
 lemma checked_ipsec_step_events {S A : Type} (prototype : DeviceExecutionBinding S A)
-    (ifaces : List Nat) (d : Deployment) (networks : List RedNetworkIdentity)
+    (ifaces : List Nat) (net : MscNetwork) (networks : List RedNetworkIdentity)
     (layout : Nat → List Nat) (selected : IpsecFlowEndpoints) {before after : State ifaces}
-    {action : Action ifaces} (step : (model prototype ifaces d {}).system.Tr before action after)
-    (origin : prototype.origin before.deviceState.frame.originDomain = .red selected.flow.sourceNetwork)
-    (safe : IPsecFlowInvariant prototype selected.flow selected.RemoteHeader selected.AllowedStamp
+    {action : Action ifaces} (step : (model prototype ifaces net {}).lts.Tr before action after)
+    (origin : prototype.origin before.deviceState.frame.originDomain = .protectedNetwork selected.flow.sourceNetwork)
+    (safe : IPsecFlowInvariant prototype selected.flow selected.RemoteHeader selected.AllowsEspSa
       (selected.PlainAllowed prototype.configuration.ip.owner) layout before.deviceState)
     (ends : ∀ domain, prototype.configuration.ip.ifaceSecurityDomain before.deviceState.iface = some domain →
       (selected.SourceSide (prototype.configuration.ip.owner before.deviceState.iface) ∨
         selected.DestinationSide (prototype.configuration.ip.owner before.deviceState.iface)) →
       ∃ first ∈ networks, ∃ second ∈ networks, first.id = selected.flow.sourceNetwork ∧
         second.id = prototype.domainName domain ∧ first.level = second.level) :
-    ∀ event ∈ (model prototype ifaces d {}).events action,
+    ∀ event ∈ (model prototype ifaces net {}).events action,
       ConnectivityEvent networks selected.flow.sourceNetwork event := by
   obtain ⟨first, last, _, accepted⟩ := step
   subst before
@@ -226,7 +227,7 @@ theorem cohosted_encryptors_violate_unclassified_duty {S A : Type} (context : Co
   have duties := whole.2.2 included member
   obtain ⟨_, inventory, _, checked⟩ := duties
   have separation : PhysicalRoleSeparation context.records
-      (context.ScopedDeployment (.enclaveNetwork included)) := checked (4 : Fin 76) trivial
+      context.deployment := checked (4 : Fin 76) trivial
   obtain ⟨innerDevice, innerMember, innerId, _⟩ := innerRole
   obtain ⟨outerDevice, outerMember, outerId, _⟩ := outerRole
   obtain ⟨first, firstMember, firstId⟩ := inventory.1 innerDevice innerMember

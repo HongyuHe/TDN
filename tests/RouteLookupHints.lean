@@ -9,7 +9,7 @@ def preferred : FibRoute := ⟨0, 2, 32, 63, 27, 5, 10⟩
 def equalCost : FibRoute := ⟨0, 3, 32, 63, 27, 5, 10⟩
 def routes : LookupTree FibRoute := .branch (.leaf fallback) (.branch (.leaf preferred) (.leaf equalCost))
 
-def valid : FibRouteLookupHint :=
+def valid : FibRouteLookup :=
   { destination := 42
     winners := .node (some [true, false]) .empty .empty
     retained := .branch (.leaf preferred) (.leaf equalCost)
@@ -41,7 +41,7 @@ example (packet : PacketPolicy.Packet) (destination : packet.destination = 42) :
     ¬ SelectedFibRoute routes.values fallback packet := by
   rw [checked_route_hint_selects_exact_routes routes valid (by native_decide) fallback packet destination]
   native_decide
-example (routes : LookupTree FibRoute) (hint : FibRouteLookupHint)
+example (routes : LookupTree FibRoute) (hint : FibRouteLookup)
     (checked : hint.check routes = true) (packet : PacketPolicy.Packet)
     (destination : packet.destination = hint.destination) :
     ∀ route, SelectedFibRoute routes.values route packet ↔ route ∈ hint.retained.values :=

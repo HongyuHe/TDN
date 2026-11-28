@@ -13,7 +13,7 @@ lemma captured_routes_and_source_payload_are_nonempty :
     ∀ records ∈ [protectedCase, unprotectedAllowed, unprotectedDenied],
       records.sourceCase.RoutingChecks records.configuration ∧
       records.sourceCase.application ≠ [] ∧ records.inventory.ifaces ≠ [] ∧
-      records.macIfaces ≠ [] ∧ records.linkPolicies ≠ [] := by
+      records.macsecPorts ≠ [] ∧ records.linkPolicies ≠ [] := by
   native_decide
 
 lemma captured_frames_describe_actual_native_output :
@@ -38,26 +38,19 @@ lemma captured_frames_describe_actual_native_output :
       · rfl
 
 lemma protected_native_macsec_and_wire_steps :
-    MultiProtocolForwarding.TunnelForwardingStep protectedCase.configuration
+    DeviceDatapath.Step protectedCase.configuration
       (protectedCase.sourceCase.egressReady protectedCase.configuration) .encryptMACsec protectedCase.physicalReady ∧
-    MultiProtocolForwarding.TunnelForwardingStep protectedCase.configuration protectedCase.physicalReady .linkTransmit protectedCase.wired := by
-  constructor
-  · exact .encryptMACsec protectedCase.sourceCase.mac
-      (protectedCase.sourceCase.mac.transmitAssociation.getD ⟨0, 0, 0, 0⟩)
-      (by native_decide) rfl rfl ⟨rfl, rfl⟩
-  · exact .linkTransmit protectedCase.sourceCase.peerIface rfl (by native_decide)
+    DeviceDatapath.Step protectedCase.configuration protectedCase.physicalReady .linkTransmit protectedCase.wired := by
+  native_decide
 
 lemma protect_off_native_macsec_and_wire_steps :
-    MultiProtocolForwarding.TunnelForwardingStep unprotectedAllowed.configuration
+    DeviceDatapath.Step unprotectedAllowed.configuration
       (unprotectedAllowed.sourceCase.egressReady unprotectedAllowed.configuration) .forwardWithoutEncap unprotectedAllowed.physicalReady ∧
-    MultiProtocolForwarding.TunnelForwardingStep unprotectedAllowed.configuration unprotectedAllowed.physicalReady .linkTransmit unprotectedAllowed.wired := by
-  constructor
-  · exact .unprotectedMACsec unprotectedAllowed.sourceCase.mac
-      (by native_decide) rfl rfl rfl rfl
-  · exact .linkTransmit unprotectedAllowed.sourceCase.peerIface rfl (by native_decide)
+    DeviceDatapath.Step unprotectedAllowed.configuration unprotectedAllowed.physicalReady .linkTransmit unprotectedAllowed.wired := by
+  native_decide
 
 theorem captured_protected_payload_follows_native_route_macsec_and_wire :
-    (lts protectedCase.configuration).MTr protectedCase.sourceCase.entry
+    (DeviceDatapath.lts protectedCase.configuration).MTr protectedCase.sourceCase.entry
       [.receive, .route, .forwardFilter, .forwardWithoutEncap, .encryptMACsec, .linkTransmit] protectedCase.wired := by
   have routed := (routed_macsec_case_reaches_logical_output protectedCase.sourceCase
     protectedCase.configuration ⟨fun _ => 64, fun _ => 64⟩ rfl
@@ -68,7 +61,7 @@ theorem captured_protected_payload_follows_native_route_macsec_and_wire :
         (.stepL protected_native_macsec_and_wire_steps.2 .refl)⟩
 
 theorem captured_protect_off_payload_follows_native_route_and_plain_wire :
-    (lts unprotectedAllowed.configuration).MTr unprotectedAllowed.sourceCase.entry
+    (DeviceDatapath.lts unprotectedAllowed.configuration).MTr unprotectedAllowed.sourceCase.entry
       [.receive, .route, .forwardFilter, .forwardWithoutEncap, .forwardWithoutEncap, .linkTransmit] unprotectedAllowed.wired := by
   have routed := (routed_macsec_case_reaches_logical_output unprotectedAllowed.sourceCase
     unprotectedAllowed.configuration ⟨fun _ => 64, fun _ => 64⟩ rfl
@@ -79,19 +72,19 @@ theorem captured_protect_off_payload_follows_native_route_and_plain_wire :
         (.stepL protect_off_native_macsec_and_wire_steps.2 .refl)⟩
 
 def PhysicalChecks (records : Records) : Prop :=
-  records.sourceCase.mac ∈ records.configuration.macIfaces ∧
-  records.sourceCase.mac.physicalIface ∈ records.inventory.ifaces ∧
+  records.sourceCase.mac ∈ records.configuration.macsecPorts ∧
+  records.sourceCase.mac.commonPort ∈ records.inventory.ifaces ∧
   records.sourceCase.peerIface ∈ records.inventory.ifaces ∧
   records.sender ∈ records.interfaces ∧ records.receiver ∈ records.interfaces ∧
-  records.ifaceName records.sourceCase.mac.physicalIface = records.sender.id ∧
-  records.configuration.ip.interfaceName records.sourceCase.mac.physicalIface = records.sender.id ∧
+  records.ifaceName records.sourceCase.mac.commonPort = records.sender.id ∧
+  records.configuration.ip.interfaceName records.sourceCase.mac.commonPort = records.sender.id ∧
   records.sender.device = records.componentName
-    (records.configuration.ip.owner records.sourceCase.mac.physicalIface) ∧
+    (records.configuration.ip.owner records.sourceCase.mac.commonPort) ∧
   records.ifaceName records.sourceCase.peerIface = records.receiver.id ∧
   records.configuration.ip.interfaceName records.sourceCase.peerIface = records.receiver.id ∧
   records.receiver.device = records.componentName (records.configuration.ip.owner records.sourceCase.peerIface) ∧
-  (∃ mac ∈ records.configuration.macIfaces, mac.physicalIface = records.sourceCase.peerIface) ∧
-  LinkAdmission.Admitted records.configuration.linkPolicies records.sourceCase.mac.physicalIface true
+  (∃ mac ∈ records.configuration.macsecPorts, mac.commonPort = records.sourceCase.peerIface) ∧
+  LinkAdmission.Admitted records.configuration.linkPolicies records.sourceCase.mac.commonPort true
     (records.packet .outbound) ∧
   LinkAdmission.Admitted records.configuration.linkPolicies records.sourceCase.peerIface false
     (records.packet .inbound)
@@ -104,7 +97,7 @@ lemma captured_permitted_physical_programs_and_bindings :
     PhysicalChecks protectedCase ∧ PhysicalChecks unprotectedAllowed := by
   native_decide
 
-lemma observed_physical_packet_is_supported (records : Records) (base : Deployment)
+lemma observed_physical_packet_is_supported (records : Records) (base : MscNetwork)
     (direction : Direction) :
     (records.deployment base).Supported ((records.deployment base).Observe (records.packet direction)) := by
   refine ⟨rfl, ?_⟩
@@ -112,8 +105,8 @@ lemma observed_physical_packet_is_supported (records : Records) (base : Deployme
   change ("" : String) = "established" at established
   exact False.elim ((by native_decide : ("" : String) ≠ "established") established)
 
-lemma device_physical_program_acceptance (records : Records) (base : Deployment)
-    (wire : MultiProtocolForwarding.TunnelForwardingStep records.configuration records.physicalReady .linkTransmit records.wired)
+lemma device_physical_program_acceptance (records : Records) (base : MscNetwork)
+    (wire : DeviceDatapath.Step records.configuration records.physicalReady .linkTransmit records.wired)
     (describes : records.physicalFrame.Describes records.physicalReady.frame)
     (checks : PhysicalChecks records) :
     (records.deployment base).PhysicalBoundaryAccepts records.sender.id .outbound
@@ -123,7 +116,7 @@ lemma device_physical_program_acceptance (records : Records) (base : Deployment)
   obtain ⟨mac, ifaceMember, peerMember, senderMember, receiverMember, name, nativeName,
     owner, peerName, peerNativeName, peerOwner, peerMAC, outAllow, inAllow⟩ := checks
   constructor
-  · exact ⟨records.inventory, rfl, records.sourceCase.mac.physicalIface, ifaceMember,
+  · exact ⟨records.inventory, rfl, records.sourceCase.mac.commonPort, ifaceMember,
       Or.inl ⟨records.sourceCase.mac, mac, rfl⟩, name, nativeName,
       records.sender, senderMember, rfl, owner, records.physicalFrame,
       .outbound records.physicalReady records.wired records.physicalFrame wire describes,
@@ -134,7 +127,7 @@ lemma device_physical_program_acceptance (records : Records) (base : Deployment)
       .inbound records.physicalReady records.wired records.physicalFrame wire describes,
       rfl, observed_physical_packet_is_supported records base .inbound, inAllow⟩
 
-theorem protected_frames_are_observed_at_both_physical_boundaries (base : Deployment) :
+theorem protected_frames_are_observed_at_both_physical_boundaries (base : MscNetwork) :
     (protectedCase.deployment base).PhysicalBoundaryAccepts protectedCase.sender.id .outbound
       ((protectedCase.deployment base).Observe (protectedCase.packet .outbound)) ∧
     (protectedCase.deployment base).PhysicalBoundaryAccepts protectedCase.receiver.id .inbound
@@ -142,7 +135,7 @@ theorem protected_frames_are_observed_at_both_physical_boundaries (base : Deploy
   device_physical_program_acceptance protectedCase base protected_native_macsec_and_wire_steps.2
     captured_frames_describe_actual_native_output.1 captured_permitted_physical_programs_and_bindings.1
 
-theorem protection_disabled_plaintext_is_observed_at_both_boundaries (base : Deployment) :
+theorem protection_disabled_plaintext_is_observed_at_both_boundaries (base : MscNetwork) :
     (unprotectedAllowed.deployment base).PhysicalBoundaryAccepts unprotectedAllowed.sender.id .outbound
       ((unprotectedAllowed.deployment base).Observe (unprotectedAllowed.packet .outbound)) ∧
     (unprotectedAllowed.deployment base).PhysicalBoundaryAccepts unprotectedAllowed.receiver.id .inbound

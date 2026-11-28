@@ -17,7 +17,7 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel
 
 set_option maxRecDepth 1000000
 
-lemma all_listed_gray_interfaces_have_flow_checks (base : Deployment) :
+lemma all_listed_gray_interfaces_have_flow_checks (base : MscNetwork) :
     ∀ interface ∈ outerGrayInterfaces, ∀ direction,
       records.RouteFirstMaskLookup base interface direction := by
   intro interface member direction
@@ -48,7 +48,7 @@ lemma all_listed_gray_interfaces_have_flow_checks (base : Deployment) :
     | inbound => exact gray7_inbound_lookup base
     | outbound => exact gray7_outbound_lookup base
 
-lemma outer_gray_forward_masks_checked (base : Deployment) :
+lemma outer_gray_forward_masks_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ direction ∈ [Direction.inbound, .outbound],
@@ -58,7 +58,7 @@ lemma outer_gray_forward_masks_checked (base : Deployment) :
     (all_listed_gray_interfaces_have_flow_checks base interface
       (all_applicable_gray_interfaces_are_listed base interface member outer gray) direction)
 
-lemma outer_gray_forward_coverage_checked (base : Deployment) :
+lemma outer_gray_forward_coverage_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ direction ∈ [Direction.inbound, .outbound],

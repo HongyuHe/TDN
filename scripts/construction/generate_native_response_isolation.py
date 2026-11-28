@@ -19,7 +19,7 @@ set_option maxRecDepth 1000000
 lemma tagged_gateway_response_guards :
     Requirements.GatewayResponseGuards config {base}.responseGateways := by
   have checks : ∀ device ∈ {base}.responseGateways,
-      (deviceAt taggedDevices device).outputFallback = .deny ∧
+      (deviceAt taggedDevices device).outputDefaultPolicy = .deny ∧
       ∀ rule ∈ (deviceAt taggedDevices device).outputRules, rule.verdict = .allow →
         KernelResponses.SafeResponseRule rule := by
     simp only [{base}.responseGateways, taggedDevices,
@@ -41,7 +41,7 @@ theorem gateway_response_delivery_preserves_full_label
     (recipientLevel : config.ifaceSecurityDomain finish.iface = some recipient) :
     fullLevel source = fullLevel recipient := by
   exact congrArg fullLevel (Requirements.same_domain_delivery_with_strict_gateway_responses
-    config redSources {base}.responseGateways snapshot_rg008_ipv4_esp_delivery
+    config redSources {base}.responseGateways recorded_ip_delivery
     tagged_gateway_response_guards origin sourceLevel run delivered recipientLevel)
 
 end TDN.Deployments.{namespace}

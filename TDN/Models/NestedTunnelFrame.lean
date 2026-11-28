@@ -1,4 +1,4 @@
-import TDN.Models.DataPlaneForwarding
+import TDN.Models.IpForwardingTables
 import TDN.Models.MacsecPortProtection
 
 namespace TDN.LayeredFrame
@@ -35,85 +35,88 @@ structure EthernetHeader where
   vlanTags : List Nat
   deriving DecidableEq, Repr
 
-inductive Body where
+inductive EncapStack where
   | datagram (header : PacketPolicy.Packet)
   | ethernet (header : EthernetHeader)
-  | ipsec (authentication : DataPlaneForwarding.TunnelSaStamp) (body : Body)
-  | macsec (association : MacsecAssociation) (body : Body)
-  | macsecPdu (association : MacsecAssociation) (encryptFrames : Bool)
-      (confidentialityOffset : Nat) (body : Body)
-  | carrier (endpoint : EthernetTunnelHeader) (body : Body)
+  | ipsec (sa : DataPlaneForwarding.EspSaTuple) (body : EncapStack)
+  | macsecEncrypted (association : MacsecAssociation) (body : EncapStack)
+  | macsecWithOptions (association : MacsecAssociation) (encryptFrames : Bool)
+      (confidentialityOffset : Nat) (body : EncapStack)
+  | l2Tunnel (endpoint : EthernetTunnelHeader) (body : EncapStack)
+
+  deriving DecidableEq
 
 structure TunnelFrame where
   payload : Nat
   originDomain : Nat
-  body : Body
-  activeHeader : Option PacketPolicy.Packet := none
-  hiddenHeaders : List (Option PacketPolicy.Packet) := []
+  body : EncapStack
+  outerHeader : Option PacketPolicy.Packet := none
+  innerHeaders : List (Option PacketPolicy.Packet) := []
+  deriving DecidableEq
 
-def outerHeader (source destination : Nat) (protocol : String)
+def mkOuterHeader (source destination : Nat) (protocol : String)
     (sourcePort destinationPort : Nat) : PacketPolicy.Packet :=
   { source := source, destination := destination, protocol := protocol
     ingress := "", egress := "", sourcePort := sourcePort, destinationPort := destinationPort
-    ipv4HeaderWords := InternetAddresses.headerWords source,
+    ipv4Ihl := InternetAddresses.headerWords source,
     ipv6NextHeader := if source < 2^32 then 0 else if protocol = "esp" then 50 else 17, matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" }
 
-def Body.visibleHeader : Body → Option PacketPolicy.Packet
+def EncapStack.visibleHeader : EncapStack → Option PacketPolicy.Packet
   | .datagram header => some header
   | .ethernet _ => none
-  | .ipsec authentication _ => some (outerHeader authentication.sender authentication.receiver "esp" 0 0)
-  | .macsec _ _ | .macsecPdu _ _ _ _ => none
-  | .carrier endpoint _ => some (outerHeader endpoint.source endpoint.destination endpoint.networkProtocol
+  | .ipsec sa _ => some (mkOuterHeader sa.sender sa.receiver "esp" 0 0)
+  | .macsecEncrypted _ _ | .macsecWithOptions _ _ _ _ => none
+  | .l2Tunnel endpoint _ => some (mkOuterHeader endpoint.source endpoint.destination endpoint.networkProtocol
       endpoint.sourcePort endpoint.destinationPort)
 
-def Body.protectionLayers : Body → List Nat
+def EncapStack.protectionLayers : EncapStack → List Nat
   | .datagram _ | .ethernet _ => []
-  | .ipsec authentication body => authentication.tag :: body.protectionLayers
-  | .macsec association body => association.tag :: body.protectionLayers
-  | .carrier _ body | .macsecPdu _ _ _ body => body.protectionLayers
+  | .ipsec sa body => sa.tag :: body.protectionLayers
+  | .macsecEncrypted association body => association.tag :: body.protectionLayers
+  | .l2Tunnel _ body | .macsecWithOptions _ _ _ body => body.protectionLayers
 
-def Body.originalHeader : Body → Option PacketPolicy.Packet
+def EncapStack.originalHeader : EncapStack → Option PacketPolicy.Packet
   | .datagram header => some header
   | .ethernet _ => none
-  | .ipsec _ body | .macsec _ body | .macsecPdu _ _ _ body | .carrier _ body => body.originalHeader
+  | .ipsec _ body | .macsecEncrypted _ body | .macsecWithOptions _ _ _ body | .l2Tunnel _ body => body.originalHeader
 
-def Body.originalEthernet : Body → Option EthernetHeader
+def EncapStack.originalEthernet : EncapStack → Option EthernetHeader
   | .datagram _ => none
   | .ethernet header => some header
-  | .ipsec _ body | .macsec _ body | .macsecPdu _ _ _ body | .carrier _ body => body.originalEthernet
+  | .ipsec _ body | .macsecEncrypted _ body | .macsecWithOptions _ _ _ body | .l2Tunnel _ body => body.originalEthernet
 
-def Body.isMACsecPdu : Body → Bool
-  | .macsec _ _ | .macsecPdu _ _ _ _ => true
+def EncapStack.isMACsecPdu : EncapStack → Bool
+  | .macsecEncrypted _ _ | .macsecWithOptions _ _ _ _ => true
   | _ => false
 
-lemma macsec_has_no_routable_inner_header (association : MacsecAssociation) (body : Body) :
-    (Body.macsec association body).visibleHeader = none := rfl
+lemma macsec_has_no_routable_inner_header (association : MacsecAssociation) (body : EncapStack) :
+    (EncapStack.macsecEncrypted association body).visibleHeader = none := rfl
 
-lemma carrier_preserves_protection_layers (endpoint : EthernetTunnelHeader) (body : Body) :
-    (Body.carrier endpoint body).protectionLayers = body.protectionLayers := rfl
+lemma l2_tunnel_preserves_protection_layers (endpoint : EthernetTunnelHeader) (body : EncapStack) :
+    (EncapStack.l2Tunnel endpoint body).protectionLayers = body.protectionLayers := rfl
 
 lemma nested_outer_inner_order (outer inner : MacsecAssociation) (header : PacketPolicy.Packet) :
-    (Body.macsec outer (.macsec inner (.datagram header))).protectionLayers =
+    (EncapStack.macsecEncrypted outer (.macsecEncrypted inner (.datagram header))).protectionLayers =
       [outer.tag, inner.tag] := rfl
 
-def unwrapCarrier (localAddress remote sourcePort destinationPort localSession : Nat)
-    (envelope : Body) (protocol : String := "l2tpv3") (networkProtocol : String := "udp") :
-    Option Body :=
+def unwrapL2Tunnel (localAddress remote sourcePort destinationPort localSession : Nat)
+    (envelope : EncapStack) (protocol : String := "l2tpv3") (networkProtocol : String := "udp") :
+    Option EncapStack :=
   match envelope with
-  | .carrier endpoint body =>
+  | .l2Tunnel endpoint body =>
       if endpoint.destination = localAddress ∧ endpoint.source = remote ∧
         endpoint.sourcePort = sourcePort ∧ endpoint.destinationPort = destinationPort ∧
         endpoint.peerSession = localSession ∧ endpoint.protocol = protocol ∧
         endpoint.networkProtocol = networkProtocol then some body else none
   | _ => none
 
-theorem successful_carrier_unwrap_preserves_layers
-    (localAddress remote sourcePort destinationPort localSession : Nat) {protocol networkProtocol : String} (before after : Body)
-    (unwrapped : unwrapCarrier localAddress remote sourcePort destinationPort localSession before protocol networkProtocol = some after) :
+theorem successful_l2_tunnel_unwrap_preserves_layers
+    (localAddress remote sourcePort destinationPort localSession : Nat) {protocol networkProtocol : String} (before after : EncapStack)
+    (unwrapped : unwrapL2Tunnel localAddress remote sourcePort destinationPort localSession before protocol networkProtocol = some after) :
     after.protectionLayers = before.protectionLayers := by
-  cases before <;> simp only [unwrapCarrier] at unwrapped
+  cases before <;> simp only [unwrapL2Tunnel] at unwrapped
   all_goals try cases unwrapped
-  case carrier endpoint body =>
+  case l2Tunnel endpoint body =>
     split at unwrapped
     next matched => cases unwrapped; rfl
     next missed => cases unwrapped
@@ -125,22 +128,22 @@ namespace TDN.LayeredFrame
 def TunnelFrame.visibleHeader (frame : TunnelFrame) : Option PacketPolicy.Packet :=
   match frame.body.visibleHeader with
   | none => none
-  | some header => some (frame.activeHeader.getD header)
+  | some header => some (frame.outerHeader.getD header)
 
-def TunnelFrame.pushHeader (frame : TunnelFrame) (body : Body) (header : Option PacketPolicy.Packet) : TunnelFrame :=
+def TunnelFrame.pushHeader (frame : TunnelFrame) (body : EncapStack) (header : Option PacketPolicy.Packet) : TunnelFrame :=
   { frame with
-    body := body, activeHeader := header,
-    hiddenHeaders := frame.activeHeader :: frame.hiddenHeaders }
+    body := body, outerHeader := header,
+    innerHeaders := frame.outerHeader :: frame.innerHeaders }
 
-def TunnelFrame.popHeader (frame : TunnelFrame) (body : Body) : TunnelFrame :=
+def TunnelFrame.popHeader (frame : TunnelFrame) (body : EncapStack) : TunnelFrame :=
   { frame with
-    body := body, activeHeader := frame.hiddenHeaders.head?.getD none,
-    hiddenHeaders := frame.hiddenHeaders.drop 1 }
+    body := body, outerHeader := frame.innerHeaders.head?.getD none,
+    innerHeaders := frame.innerHeaders.drop 1 }
 
 def TunnelFrame.forwarded (frame : TunnelFrame) : TunnelFrame :=
   match frame.visibleHeader with
   | none => frame
-  | some header => { frame with activeHeader := some { header with hopLimit := header.hopLimit - 1 } }
+  | some header => { frame with outerHeader := some { header with hopLimit := header.hopLimit - 1 } }
 
 end TDN.LayeredFrame
 
@@ -162,27 +165,27 @@ namespace TDN.LayeredFrame
 def HeaderIdentity (actual nominal : PacketPolicy.Packet) : Prop :=
   { actual with hopLimit := nominal.hopLimit } = nominal ∧ actual.hopLimit ≤ 255
 
-def Body.HeadersCoherent : Body → Option PacketPolicy.Packet →
+def EncapStack.HeadersWellFormed : EncapStack → Option PacketPolicy.Packet →
     List (Option PacketPolicy.Packet) → Prop
   | .datagram nominal, active, hidden =>
       HeaderIdentity (active.getD nominal) nominal ∧ hidden = []
   | .ethernet _, active, hidden => active = none ∧ hidden = []
   | .ipsec association body, active, hidden =>
-      HeaderIdentity (active.getD (outerHeader association.sender association.receiver "esp" 0 0))
-        (outerHeader association.sender association.receiver "esp" 0 0) ∧
-      ∃ inner rest, hidden = inner :: rest ∧ body.HeadersCoherent inner rest
-  | .carrier endpoint body, active, hidden =>
-      HeaderIdentity (active.getD (outerHeader endpoint.source endpoint.destination
+      HeaderIdentity (active.getD (mkOuterHeader association.sender association.receiver "esp" 0 0))
+        (mkOuterHeader association.sender association.receiver "esp" 0 0) ∧
+      ∃ inner rest, hidden = inner :: rest ∧ body.HeadersWellFormed inner rest
+  | .l2Tunnel endpoint body, active, hidden =>
+      HeaderIdentity (active.getD (mkOuterHeader endpoint.source endpoint.destination
         endpoint.networkProtocol endpoint.sourcePort endpoint.destinationPort))
-        (outerHeader endpoint.source endpoint.destination endpoint.networkProtocol
+        (mkOuterHeader endpoint.source endpoint.destination endpoint.networkProtocol
           endpoint.sourcePort endpoint.destinationPort) ∧
-      ∃ inner rest, hidden = inner :: rest ∧ body.HeadersCoherent inner rest
-  | .macsec _ body, active, hidden | .macsecPdu _ _ _ body, active, hidden =>
+      ∃ inner rest, hidden = inner :: rest ∧ body.HeadersWellFormed inner rest
+  | .macsecEncrypted _ body, active, hidden | .macsecWithOptions _ _ _ body, active, hidden =>
       active = none ∧
-      ∃ inner rest, hidden = inner :: rest ∧ body.HeadersCoherent inner rest
+      ∃ inner rest, hidden = inner :: rest ∧ body.HeadersWellFormed inner rest
 
-def TunnelFrame.HeadersCoherent (frame : TunnelFrame) : Prop :=
-  frame.body.HeadersCoherent frame.activeHeader frame.hiddenHeaders
+def TunnelFrame.HeadersWellFormed (frame : TunnelFrame) : Prop :=
+  frame.body.HeadersWellFormed frame.outerHeader frame.innerHeaders
 
 end TDN.LayeredFrame
 

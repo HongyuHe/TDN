@@ -9,7 +9,7 @@ def interfaceLocalAddresses (interface : Interface) : List Nat :=
 
 lemma interface_local_address_member (interface : Interface) (address : Nat) :
     address ∈ interfaceLocalAddresses interface ↔ interface.HasLocalAddress address := by
-  simp [interfaceLocalAddresses, Interface.HasLocalAddress, Option.mem_toList]
+  simp [interfaceLocalAddresses, Interface.HasLocalAddress, InterfaceInventory.HasLocalAddress, Interface.inventory, Option.mem_toList]
 
 def namespaceLocalAddress (interfaces : List Interface) (owner : String) (address : Nat) : Prop :=
   ∃ interface ∈ interfaces, interface.device = owner ∧ interface.HasLocalAddress address

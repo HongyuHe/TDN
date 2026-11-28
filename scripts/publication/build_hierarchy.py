@@ -145,7 +145,7 @@ MEANINGS = {
     'SecurityLevel': 'A security label containing classification, compartments, dissemination restrictions and other controls.',
     'State': 'A modeled payload’s zone, location, security level and protection-layer list.',
     'Network': 'The configured relationships used by the payload model: endpoint levels, Inner and Outer peers, links and permitted mechanism pairings.',
-    'TunnelSaStamp': 'Records an IPsec protection-layer identifier, the installed association’s SPI, and its sender and receiver addresses.',
+    'EspSaTuple': 'Records an IPsec protection-layer identifier, the installed association’s SPI, and its sender and receiver addresses.',
     'TunnelHeader': 'One protection layer in the Red/Gray/Black architecture model, with its Inner/Outer role, endpoints, and IPsec or MACsec mechanism.',
     'DataPlaneModel': 'Supplies the forwarding tables, ordered firewall rules, IPsec policies and installed associations, interfaces, bridges, and links used by the packet model.',
     'IpsecPolicy': 'An IPsec policy with source and destination selectors, tunnel endpoints, priority, and an optional required SPI.',
@@ -212,13 +212,14 @@ def describe(node):
     if node.get('description'):
         return node['description']
     qualified = {
-        'TDN.DataPlaneForwarding.ForwardingState': 'A packet’s interface, processing stage, frame, and authenticated incoming IPsec policy identifiers.',
-        'TDN.DataPlaneForwarding.IpsecFrame': 'The packet header, payload identity, source security domain, saved encapsulation layers, and entry interface.',
-        'TDN.DataPlaneForwarding.ForwardingStep': 'One permitted routing, filtering, IPsec, bridging, transmission, or delivery operation, with the conditions required for that operation.',
-        'TDN.MultiProtocolForwarding.TunnelForwardingModel': 'The combined forwarding model: IP processing plus MACsec interfaces, carriers, bridges, physical links, and header processing.',
+        'TDN.DeviceDatapath.Step': 'One permitted forwarding operation. The routing, filter, encryption or link component supplies the next packet state.',
+        'TDN.DeviceDatapath.lts': 'The shared device model. Each path follows a sequence of permitted forwarding operations.',
+        'TDN.DeviceDatapath.nextStates': 'Computes every allowed action and resulting packet state from the current interface, packet and device tables.',
+        'TDN.MultiProtocolForwarding.ipsec_delivery_stays_in_enclave': 'A Red payload that reaches a recipient on an IPsec network finishes on an interface allowed for its source enclave.',
+        'TDN.MultiProtocolForwarding.TunnelForwardingModel': 'The forwarding tables, MACsec ports and L2 tunnels used to process a frame. The tables also supply its bridge and physical links.',
         'TDN.MultiProtocolForwarding.TunnelForwardingState': 'The current interface and processing stage of a possibly nested IPsec/MACsec frame, together with entry and authentication information.',
-        'TDN.MultiProtocolForwarding.TunnelForwardingStep': 'One permitted operation in the combined IPsec, MACsec, carrier, Ethernet, and IP forwarding model.',
-        'TDN.EncryptionLayeredFrame.Frame': 'A packet body that can contain nested IPsec, MACsec, and carrier layers, with payload identity and any saved visible headers.',
+        'TDN.LayeredFrame.TunnelFrame': 'A payload and its source domain, with nested frames and the outer and inner IP headers available to the model.',
+        'TDN.LayeredFrame.EncapStack': 'An IP datagram or Ethernet frame together with its ordered ESP, MACsec and L2 tunnel layers.',
     }
     if node['name'] in qualified:
         return qualified[node['name']]

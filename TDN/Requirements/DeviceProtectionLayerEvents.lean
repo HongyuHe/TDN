@@ -4,33 +4,33 @@ import TDN.Requirements.DataPlaneToEventTraceBridge
 namespace TDN.Requirements.Msc
 open Compliance LayeredFrame MultiProtocolForwarding
 
-lemma carrier_unwrap_preserves_tunnel_names {S A : Type} (binding : DeviceExecutionBinding S A)
+lemma l2_tunnel_unwrap_preserves_tunnel_names {S A : Type} (binding : DeviceExecutionBinding S A)
     (localAddress remote sourcePort destinationPort localSession : Nat) {protocol networkProtocol : String}
-    (before after : Body)
-    (unwrapped : unwrapCarrier localAddress remote sourcePort destinationPort localSession before protocol networkProtocol = some after) :
+    (before after : EncapStack)
+    (unwrapped : unwrapL2Tunnel localAddress remote sourcePort destinationPort localSession before protocol networkProtocol = some after) :
     binding.LayerIds after = binding.LayerIds before := by
-  cases before <;> simp only [unwrapCarrier] at unwrapped
+  cases before <;> simp only [unwrapL2Tunnel] at unwrapped
   all_goals try cases unwrapped
-  case carrier endpoint body =>
+  case l2Tunnel endpoint body =>
     split at unwrapped
     next matched => cases unwrapped; rfl
     next missed => cases unwrapped
 
 lemma layer_ids_with_tunnel_names {S A T B : Type} (binding : DeviceExecutionBinding S A)
     (state : T → MultiProtocolForwarding.TunnelForwardingState) (action : B → Option MultiProtocolForwarding.TunnelForwardingAction)
-    (body : Body) : (binding.withProjection state action).LayerIds body = binding.LayerIds body := by
+    (body : EncapStack) : (binding.withProjection state action).LayerIds body = binding.LayerIds body := by
   induction body <;> simp_all [DeviceExecutionBinding.LayerIds, DeviceExecutionBinding.withProjection]
 
 lemma device_source_events_follow_layers {S A : Type} (binding : DeviceExecutionBinding S A)
     (before : S) :
-    (protectionLayerSystem ⟨(binding.state before).frame.originDomain, (binding.state before).frame.payload⟩).MTr
+    (ProtectionLayerStep.lts ⟨(binding.state before).frame.originDomain, (binding.state before).frame.payload⟩).MTr
       (binding.LayerIds (binding.state before).frame.body) (binding.SourceEvents before)
       (binding.LayerIds (binding.state before).frame.body) := by
   dsimp only [DeviceExecutionBinding.SourceEvents]
   split
   next initial =>
     cases origin : binding.origin (binding.state before).frame.originDomain with
-    | red network =>
+    | protectedNetwork network =>
       dsimp only
       split
       next checked =>
@@ -43,8 +43,8 @@ lemma device_source_events_follow_layers {S A : Type} (binding : DeviceExecution
 
 lemma device_operation_events_follow_layers {S A : Type} (binding : DeviceExecutionBinding S A)
     {before after : MultiProtocolForwarding.TunnelForwardingState} {action : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep binding.configuration before action after) :
-    (protectionLayerSystem ⟨before.frame.originDomain, before.frame.payload⟩).MTr
+    (step : DeviceDatapath.Step binding.configuration before action after) :
+    (ProtectionLayerStep.lts ⟨before.frame.originDomain, before.frame.payload⟩).MTr
       (binding.LayerIds before.frame.body)
       ((binding.withProjection id (fun operation => some operation)).OperationEvents before action after)
       (binding.LayerIds after.frame.body) := by
@@ -53,8 +53,9 @@ lemma device_operation_events_follow_layers {S A : Type} (binding : DeviceExecut
     layer_ids_with_tunnel_names binding _ _
   dsimp only [DeviceExecutionBinding.withProjection] at names
   dsimp only [DeviceExecutionBinding.OperationEvents, DeviceExecutionBinding.withProjection, id_eq]
-  cases step <;> simp only [TunnelForwardingModel.forwarded_frame_body, TunnelForwardingModel.ipsec_frame_body,
-    TunnelForwardingModel.macsec_frame_body, TunnelForwardingModel.macsec_pdu_frame_body, TunnelForwardingModel.carrier_frame_body,
+  cases_datapath step
+  all_goals try simp only [TunnelForwardingModel.forwarded_frame_body, TunnelForwardingModel.ipsec_frame_body,
+    TunnelForwardingModel.macsec_frame_body, TunnelForwardingModel.macsec_pdu_frame_body, TunnelForwardingModel.l2_tunnel_frame_body,
     TunnelForwardingModel.restored_frame_body, DeviceExecutionBinding.LayerIds]
   all_goals try simp only [names]
   all_goals try simp_all only [DeviceExecutionBinding.LayerIds]
@@ -68,7 +69,7 @@ lemma device_operation_events_follow_layers {S A : Type} (binding : DeviceExecut
       | exact ProtectionLayerStep.receive _ _ _
       | exact ProtectionLayerStep.neutral _ _ (by trivial) }
   all_goals try {
-    have same := carrier_unwrap_preserves_tunnel_names binding _ _ _ _ _ _ _ ‹_›
+    have same := l2_tunnel_unwrap_preserves_tunnel_names binding _ _ _ _ _ _ _ ‹_›
     rw [same]
     split <;> first
       | exact Cslib.LTS.MTr.refl
@@ -76,8 +77,8 @@ lemma device_operation_events_follow_layers {S A : Type} (binding : DeviceExecut
 
 lemma device_required_events_follow_layers {S A : Type} (binding : DeviceExecutionBinding S A)
     {before after : S} {action : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep binding.configuration (binding.state before) action (binding.state after)) :
-    (protectionLayerSystem ⟨(binding.state before).frame.originDomain, (binding.state before).frame.payload⟩).MTr
+    (step : DeviceDatapath.Step binding.configuration (binding.state before) action (binding.state after)) :
+    (ProtectionLayerStep.lts ⟨(binding.state before).frame.originDomain, (binding.state before).frame.payload⟩).MTr
       (binding.LayerIds (binding.state before).frame.body) (binding.RequiredEvents before action after)
       (binding.LayerIds (binding.state after).frame.body) := by
   apply (Cslib.LTS.MTr.append_iff _).mpr
@@ -103,8 +104,8 @@ lemma required_events_with_tunnel_names {S A : Type} (binding : DeviceExecutionB
 
 lemma model_step_events_follow_layers {S A : Type} (model : ForwardingModel S A)
     (faithful : model.Faithful) {before after : S} {action : A}
-    (step : model.system.Tr before action after) :
-    (protectionLayerSystem ⟨(model.deviceDataPlane.state before).frame.originDomain,
+    (step : model.lts.Tr before action after) :
+    (ProtectionLayerStep.lts ⟨(model.deviceDataPlane.state before).frame.originDomain,
       (model.deviceDataPlane.state before).frame.payload⟩).MTr
       (model.deviceDataPlane.LayerIds (model.deviceDataPlane.state before).frame.body) (model.events action)
       (model.deviceDataPlane.LayerIds (model.deviceDataPlane.state after).frame.body) := by
@@ -118,12 +119,12 @@ lemma model_step_events_follow_layers {S A : Type} (model : ForwardingModel S A)
   | some operation =>
     rw [selected] at checked
     rw [checked.2]
-    exact device_required_events_follow_layers model.deviceDataPlane checked.1.1
+    exact device_required_events_follow_layers model.deviceDataPlane (checked.1.1)
 
 lemma forwarding_events_follow_layers {S A : Type} (model : ForwardingModel S A)
     (faithful : model.Faithful) {before after : S} {actions : List A}
     (run : model.ForwardsAlongTrace before actions after) :
-    (protectionLayerSystem ⟨(model.deviceDataPlane.state before).frame.originDomain,
+    (ProtectionLayerStep.lts ⟨(model.deviceDataPlane.state before).frame.originDomain,
       (model.deviceDataPlane.state before).frame.payload⟩).MTr
       (model.deviceDataPlane.LayerIds (model.deviceDataPlane.state before).frame.body) (actions.flatMap model.events)
       (model.deviceDataPlane.LayerIds (model.deviceDataPlane.state after).frame.body) := by
@@ -137,7 +138,7 @@ lemma forwarding_events_follow_layers {S A : Type} (model : ForwardingModel S A)
 
 lemma setup_history_events_preserve_layers (history : ObservedHistory) (valid : history.Valid)
     (payload : PayloadId) (layers : List String) :
-    (protectionLayerSystem payload).MTr layers history.Events layers := by
+    (ProtectionLayerStep.lts payload).MTr layers history.Events layers := by
   apply neutral_events_preserve_layers
   intro event member
   obtain ⟨record, stored, same⟩ := List.mem_map.mp member
@@ -146,21 +147,21 @@ lemma setup_history_events_preserve_layers (history : ObservedHistory) (valid : 
   rcases record with ⟨source, observer, localPosition, component, position, epoch, session, recorded⟩
   cases recorded <;> simp_all [HistoricalEvent.SetupOnly, ProtectionLayerNeutral]
 
-lemma initial_source_has_no_layers {S A : Type} (model : ForwardingModel S A) (d : Deployment)
-    (source : model.SourceCoverage d) {start : S} (initial : model.initial start) :
+lemma initial_source_has_no_layers {S A : Type} (model : ForwardingModel S A) (net : MscNetwork)
+    (source : model.SourceCoverage net) {start : S} (initial : model.initial start) :
     model.deviceDataPlane.LayerIds (model.deviceDataPlane.state start).frame.body = [] := by
   have plain := (source.2.2.2.1 start initial).1.2.1
   rcases plain with ⟨header, same⟩ | ⟨header, same⟩ <;>
     simp only [same, DeviceExecutionBinding.LayerIds]
 
-lemma deployment_events_follow_layers {S A : Type} (model : ForwardingModel S A) (d : Deployment)
-    (covered : model.CoversDeployment d) {start finish : S} {actions : List A}
+lemma deployment_events_follow_layers {S A : Type} (model : ForwardingModel S A) (net : MscNetwork)
+    (covered : model.AlignWith net) {start finish : S} {actions : List A}
     (initial : model.initial start) (run : model.ForwardsAlongTrace start actions finish) :
-    (protectionLayerSystem ⟨(model.deviceDataPlane.state start).frame.originDomain,
+    (ProtectionLayerStep.lts ⟨(model.deviceDataPlane.state start).frame.originDomain,
       (model.deviceDataPlane.state start).frame.payload⟩).MTr [] (model.TraceEvents actions)
       (model.deviceDataPlane.LayerIds (model.deviceDataPlane.state finish).frame.body) := by
-  have following := forwarding_events_follow_layers model covered.2.1 run
-  rw [initial_source_has_no_layers model d covered.2.2.2.1 initial] at following
+  have following := forwarding_events_follow_layers model covered.faithful run
+  rw [initial_source_has_no_layers model net covered.sources initial] at following
   exact (Cslib.LTS.MTr.append_iff _).mpr
     ⟨[], setup_history_events_preserve_layers model.history covered.validHistory _ [], following⟩
 

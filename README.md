@@ -1,4 +1,4 @@
-# Theory-defined Networking (TDN)
+# Theory-defined Networking (TDN v3.5)
 
 Theory-defined Networking (TDN) explores **networks that carry and maintain their own correctness arguments**. Network requirements span specifications, device configurations, and changing runtime state. TDN connects those sources through formal models and reusable proofs, with the aim of making network behavior easier to explain, debug, and trust.
 

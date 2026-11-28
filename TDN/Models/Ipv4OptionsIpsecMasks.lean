@@ -5,7 +5,7 @@ namespace TDN.PacketPolicy
 def IpsecForm.maskWithOptions (form : IpsecForm) (source destination : Nat)
     (ingress egress : String) (authenticated selected : List Nat) (mtu : Nat) : AclFlowSelector :=
   { form.mask source destination ingress egress authenticated selected mtu with
-    ipv4HeaderWords := none }
+    ipv4Ihl := none }
 
 lemma IpsecForm.mask_with_options_matches (form : IpsecForm) (source destination : Nat)
     (ingress egress : String) (authenticated selected : List Nat) (mtu : Nat)
@@ -14,7 +14,7 @@ lemma IpsecForm.mask_with_options_matches (form : IpsecForm) (source destination
     (ingressEq : packet.ingress = ingress) (egressEq : packet.egress = egress)
     (inbound : authenticated = packet.matchedInboundPolicyIds)
     (outbound : selected = packet.matchedOutboundPolicyIds)
-    (size : ∃ bytes, packet.networkBytes = some bytes ∧ bytes ≤ mtu) :
+    (size : ∃ bytes, packet.l3PacketBytes = some bytes ∧ bytes ≤ mtu) :
     (form.maskWithOptions source destination ingress egress authenticated selected mtu).Matches packet := by
   obtain ⟨bytes, total, bound⟩ := size
   refine ⟨sourceEq, destinationEq, fields.1, ingressEq, egressEq, fields.2.1,

@@ -24,7 +24,7 @@ def sourceHeader (request : Request) (packet : PacketPolicy.Packet) (payload : L
     PacketPolicy.Packet :=
   { packet with
     payloadBytes := some payload
-    networkBytes := some (request.Overhead + payload.length)
+    l3PacketBytes := some (request.Overhead + payload.length)
     ipv4FragmentOffset := if packet.source < 2^32 then some 0 else none }
 
 def encodeSourceDatagram (request : Request) (packet : PacketPolicy.Packet)
@@ -110,7 +110,7 @@ theorem source_ip_datagram_decodes (request : Request) (packet : PacketPolicy.Pa
     exact (Nat.add_assoc ..).symm
   refine ⟨?_, ?_, rawLength⟩
   · change actual.payloadBytes = some payload ∧
-      actual.networkBytes = some (encodeSourceDatagram request packet payload).Raw.length ∧ _
+      actual.l3PacketBytes = some (encodeSourceDatagram request packet payload).Raw.length ∧ _
     refine ⟨rfl, ?_, ?_, encodedTransport.2, ?_⟩
     · rw [rawLength]
       rfl
@@ -136,7 +136,7 @@ theorem source_ip_datagram_decodes (request : Request) (packet : PacketPolicy.Pa
   · simp only [EncodedDatagram.HeaderFrom, body]
     change actual = { packet with
       payloadBytes := some payload
-      networkBytes := some (encodeSourceDatagram request packet payload).Raw.length
+      l3PacketBytes := some (encodeSourceDatagram request packet payload).Raw.length
       ipv4FragmentOffset := if packet.source < 2^32 then some 0 else none } ∧ _
     rw [rawLength]
     exact ⟨rfl, netLength, transportLength⟩
@@ -158,7 +158,7 @@ theorem source_ip_whole_datagram_valid (request : Request) (packet : PacketPolic
     (encodeSourceDatagram request packet payload).asWhole.ValidFor request mtu := by
   obtain ⟨decoded, headerFrom, rawLength⟩ :=
     source_ip_datagram_decodes request packet payload body valid representable length
-  have packetFits : (encodeSourceDatagram request packet payload).MtuBytes ≤ mtu := by
+  have packetFits : (encodeSourceDatagram request packet payload).mtuPayloadBytes ≤ mtu := by
     change (encodeSourceDatagram request packet payload).Raw.length ≤ mtu
     rw [rawLength]
     exact fits

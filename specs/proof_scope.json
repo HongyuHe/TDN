@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "basis": "Current proof selection, 2026-11-19",
+  "basis": "Current proof selection for TDN v3.5, 2026-11-28",
   "requirements": "specs/requirement_groups.md",
   "interpretation": "Only entries with decision formal are proof targets. The other entries retain their source requirements and evidence guidance. A catalog entry can supply a condition used by a selected proof.",
   "groups": [
@@ -82,10 +82,10 @@
       "general": "TDN.Requirements.Msc.nested_layer_protection_from_local_checks",
       "application": "TDN.Deployments.NestedProtection_Baseline.snapshot_rg007_ipsec_nested_layer_protection",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.nested_layer_protection",
       "supporting_specifications": [
-        "TDN.Requirements.red_traffic_is_doubly_encrypted_on_black_links"
+        "TDN.Requirements.red_payload_has_two_layers_at_black_egress"
       ]
     },
     {
@@ -103,8 +103,8 @@
       "specification": "TDN.Requirements.Msc.security_level_connectivity",
       "review_record": "data/publication/v3.4/review-rg008-2026-11-21.json",
       "supporting_specifications": [
-        "TDN.Requirements.plaintext_delivery_preserves_security_enclave",
-        "TDN.Requirements.Msc.scoped_security_level_connectivity"
+        "TDN.Requirements.enclave_delivery_on_ipsec_network",
+        "TDN.Requirements.Msc.red_network_connectivity"
       ]
     },
     {
@@ -160,7 +160,7 @@
       "general": "TDN.Requirements.Msc.gray_firewall_path_coverage_from_edge_inventory_and_rule_atoms",
       "application": "TDN.Deployments.SnapshotProof_GrayFirewall.complete_model_rg013",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.gray_firewall_path_coverage",
       "supporting_specifications": [
         "TDN.Requirements.graph_gray_firewall_waypointing"
@@ -325,7 +325,7 @@
       "general": "TDN.Requirements.Msc.inner_tunnel_no_bypass_from_outbound_and_inbound_checks",
       "application": "TDN.Deployments.InnerTunnelNoBypass_Ipsec.snapshot_rg029_ipsec_inner_tunnel_no_bypass",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.inner_tunnel_no_bypass",
       "supporting_specifications": [
         "TDN.Requirements.state_level_inner_no_bypass"
@@ -343,7 +343,7 @@
       "general": "TDN.Requirements.Msc.outer_tunnel_no_bypass_from_local_checks",
       "application": "TDN.Deployments.OuterTunnelNoBypass_Baseline.snapshot_rg030_baseline_outer_tunnel_no_bypass",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.outer_tunnel_no_bypass",
       "supporting_specifications": [
         "TDN.Requirements.state_level_outer_no_bypass"
@@ -388,7 +388,7 @@
       "general": "TDN.Requirements.outer_firewall_placement_from_local_checks",
       "application": "TDN.Deployments.SnapshotProof_TopologyWaypointing.Baseline.configured_graph_rg034",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.outer_firewall_placement"
     },
     {
@@ -403,7 +403,7 @@
       "general": "TDN.Requirements.Msc.device_boundary_interface_filtering_from_checks",
       "application": "TDN.Deployments.Perimeter_Baseline.complete_native_boundary_policy",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.boundary_interface_filtering"
     },
     {
@@ -437,7 +437,7 @@
       "general": "TDN.Requirements.Msc.ip_and_link_header_filtering_from_inventory_and_rule_atoms",
       "application": "TDN.Deployments.SnapshotProof_HeaderFiltering.routed_ipv4_rg038",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.ip_header_and_multicast_filtering"
     },
     {
@@ -452,7 +452,7 @@
       "general": "TDN.Requirements.Msc.outer_gray_ipsec_policy_from_native_checks",
       "application": "TDN.Deployments.OuterToGray_Baseline.complete_outer_gray_policy",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.outer_gray_interface_policy"
     },
     {
@@ -467,7 +467,7 @@
       "general": "TDN.Requirements.Msc.gray_firewall_allowlist_from_native_ipsec_checks",
       "application": "TDN.Deployments.Perimeter_Baseline.complete_native_gray_firewall_allowlist",
       "proof_status": "complete_model_specification_review_PASS",
-      "review_record": "data/publication/v3.4/verdict.json",
+      "review_record": "data/publication/v3.5/verdict.json",
       "specification": "TDN.Requirements.Msc.gray_firewall_allowlist"
     },
     {

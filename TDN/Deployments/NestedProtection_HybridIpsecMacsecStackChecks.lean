@@ -16,7 +16,7 @@ lemma bridge_stacks : ∀ edge ∈ records.bridges,
     expectedEncapStack edge.1 = expectedEncapStack edge.2 := by native_decide
 
 lemma forward_defaults : ∀ device ∈ ({} : DataPlaneForwarding.DeviceData) :: records.deviceData,
-    device.forwardFallback = .deny := by native_decide
+    device.forwardDefaultPolicy = .deny := by native_decide
 
 lemma forward_rules : DataPlaneForwarding.TableDrivenRoutedForwardChecks records.deviceData records.ifaceData records.routes := by
   unfold DataPlaneForwarding.TableDrivenRoutedForwardChecks
@@ -35,19 +35,18 @@ lemma table_stack_conditions : DataPlaneForwarding.PerHopEncapConditions
 
 lemma headered_stack_conditions : HeaderedLocalConditions configuration expectedEncapStack := by
   refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · refine ⟨table_stack_conditions.routeOwner, table_stack_conditions.link, table_stack_conditions.bridge,
-      table_stack_conditions.forward, table_stack_conditions.output, table_stack_conditions.routeOuterPacket⟩
+  · refine ⟨table_stack_conditions.routeOwner, table_stack_conditions.forward, table_stack_conditions.output, table_stack_conditions.routeOuterPacket⟩
   · intro first last linked
     exact physical_stacks (first,last) linked
   · intro first last connected
     exact bridge_stacks (first,last) connected
-  · have checked : ∀ iface ∈ records.macIfaces, MACTransmitCheck records.ifaceData iface := by native_decide
+  · have checked : ∀ iface ∈ records.macsecPorts, MACTransmitCheck records.ifaceData iface := by native_decide
     intro iface member association installed
     have fact := checked iface member
     simpa only [MACTransmitCheck, installed, expectedEncapStack] using fact
   · native_decide
-  · have checked : ∀ sender ∈ records.macIfaces,
-        ∀ transmitted ∈ sender.transmitAssociation.toList, ∀ receiver ∈ records.macIfaces,
+  · have checked : ∀ sender ∈ records.macsecPorts,
+        ∀ transmitted ∈ sender.transmitAssociation.toList, ∀ receiver ∈ records.macsecPorts,
         ∀ association ∈ receiver.receiveAssociations, SameMACWireIdentity transmitted association →
           transmitted.tag = association.tag := by native_decide
     intro sender member transmitted installed receiver present association received same
@@ -56,8 +55,8 @@ lemma headered_stack_conditions : HeaderedLocalConditions configuration expected
   all_goals simp [withoutHeaderProcessing, Records.configuration, dataPlaneModelFromRecords]
 
 lemma recorded_flow_parameters : ∀ selected ∈ contexts,
-    selected.innerStamp.tag = 1 ∧ selected.outerAssociation.tag = 2 ∧
-    records.ipsecTunnel selected.innerStamp = selected.flow.innerTunnel ∧
+    selected.innerSaTuple.tag = 1 ∧ selected.outerAssociation.tag = 2 ∧
+    records.ipsecTunnel selected.innerSaTuple = selected.flow.innerTunnel ∧
     records.macsecTunnel selected.outerAssociation = selected.flow.outerTunnel := by native_decide
 
 lemma recorded_outgoing_policies : ∀ selected ∈ contexts,
@@ -107,12 +106,12 @@ lemma flow_policy_checks (selected : HybridIpsecMacsecFlowEndpoints) (member : s
     exact recorded_incoming_policies selected member iface (policy_iface_is_recorded iface policy (Or.inr configured))
       policy configured association installed bound head
   · have checked : ∀ selected ∈ contexts, ∀ route ∈ records.routes,
-        route.egress = selected.destinationLogicalIface → selected.innerStamp.receiver < route.destPrefixLow ∨
-          route.destPrefixHigh < selected.innerStamp.receiver := by native_decide
+        route.egress = selected.destinationLogicalIface → selected.innerSaTuple.receiver < route.destPrefixLow ∨
+          route.destPrefixHigh < selected.innerSaTuple.receiver := by native_decide
     exact checked selected member
-  · have checked : ∀ selected ∈ contexts, ∀ iface ∈ records.macIfaces,
+  · have checked : ∀ selected ∈ contexts, ∀ iface ∈ records.macsecPorts,
         ∀ association ∈ iface.transmitAssociation.toList,
-        iface.logicalIface = selected.destinationLogicalIface ∨ association = selected.outerAssociation := by native_decide
+        iface.controlledPort = selected.destinationLogicalIface ∨ association = selected.outerAssociation := by native_decide
     intro iface configured association installed
     exact checked selected member iface configured association (by simp [installed])
   · native_decide

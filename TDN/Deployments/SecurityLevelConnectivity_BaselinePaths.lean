@@ -12,7 +12,7 @@ load_network_records assignments : List RedLabelAssignment from "../../data/evid
 load_network_records installedChildren : List InstalledChild from "../../data/evidence/securityLevelConnectivity/Baseline.json" ["established"]
 load_network_records requiredPairs : List (String × String) from "../../data/evidence/securityLevelConnectivity/Baseline.json" ["requiredPairs"]
 load_network_records deliveries : List (DeliveryPlan DeliveryMove) from "../../data/evidence/securityLevelConnectivity/Baseline.json" ["plans"]
-def labelDeployment (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) : Deployment :=
+def labelDeployment (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) : MscNetwork :=
   deploymentWithPeerRecords (interpretedDeployment primitive) assignments
     NestedProtection_Baseline.authenticationBindings NestedProtection_Baseline.innerOuterUses
 
@@ -24,7 +24,7 @@ def installed := observedInnerPairs devices (installedChildren.map fun row => (r
 
 lemma checked_peer_inventory :
     (∀ device ∈ devices, device.layer = some .inner →
-      (∃ row ∈ NestedProtection_Baseline.authenticationBindings, row.device = device.id ∧ row.certificateAuthenticated = true) ∧
+      (∃ row ∈ NestedProtection_Baseline.authenticationBindings, row.device = device.id ∧ row.isCertificateAuthenticated = true) ∧
       ∃ child ∈ installedChildren, child.device = device.id) ∧
     (∀ row ∈ NestedProtection_Baseline.authenticationBindings, ∃ device ∈ devices, device.id = row.device) ∧
     (∀ row ∈ installedChildren, row.ike ≠ "" ∧ row.child ≠ "" ∧ row.observation ≠ "" ∧ row.capture ≠ "") ∧
@@ -71,9 +71,14 @@ theorem required_pairs_have_forwarding_traces (primitive : ESPWire.GCMPrimitive 
   rw [same] at finish
   exact ⟨actions, last, run, finish ▸ done, finish ▸ recipient⟩
 
+lemma labeled_network_well_formed (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
+    (labelDeployment primitive).WellFormed :=
+  red_label_assignment_preserves_well_formed _ assignments (interpreted_network_well_formed primitive)
+
 theorem labeled_forwarding_coverage (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    (interpretedForwarding primitive).CoversDeployment (labelDeployment primitive) :=
-  red_label_assignment_preserves_coverage (interpretedForwarding primitive) (interpretedDeployment primitive) assignments redNetwork (fun _ => rfl) rfl
+    (interpretedForwarding primitive).AlignWith (labelDeployment primitive) := by
+  apply peer_records_preserve_forwarding_coverage
+  exact red_label_assignment_preserves_coverage (interpretedForwarding primitive) (interpretedDeployment primitive) assignments redNetwork (fun _ => rfl)
     (interpreted_deployment_covered primitive)
 
 end TDN.Deployments.SecurityLevelConnectivity_Baseline

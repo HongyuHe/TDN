@@ -7,7 +7,7 @@ open Compliance Requirements Requirements.Msc MultiProtocolForwarding
 
 theorem snapshot_rg007_hybrid_ipsec_macsec_with_captured_bridge_policy (independentKeys : String → String → Prop)
     (independent : IndependentLayerKeys independentKeys) :
-    nested_layer_protection deployment forwarding flows (fun start _ _ payload => flowAt start payload) independentKeys ∧
+    nested_layer_protection deployment.architecture forwarding flows (fun start _ _ payload => flowAt start payload) independentKeys ∧
     ∀ first last, (first,last) ∈ records.bridges → ∀ frame : LinkAdmission.EthernetFrame,
       SplitBridgeAdmitted first last frame ↔
         (capturedBridgeChain (configuration.ip.owner first)).PermitsPacket

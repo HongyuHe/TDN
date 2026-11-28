@@ -10,7 +10,7 @@ set_option maxRecDepth 1000000
 lemma tagged_gateway_response_guards :
     Requirements.GatewayResponseGuards config TDN.Deployments.ProfileShared_DataPlane.responseGateways := by
   have checks : ∀ device ∈ TDN.Deployments.ProfileShared_DataPlane.responseGateways,
-      (deviceAt taggedDevices device).outputFallback = .deny ∧
+      (deviceAt taggedDevices device).outputDefaultPolicy = .deny ∧
       ∀ rule ∈ (deviceAt taggedDevices device).outputRules, rule.verdict = .allow →
         KernelResponses.SafeResponseRule rule := by
     simp only [TDN.Deployments.ProfileShared_DataPlane.responseGateways, taggedDevices,
@@ -20,12 +20,12 @@ lemma tagged_gateway_response_guards :
   exact checks (config.owner iface) member
 
 theorem gateway_response_delivery_preserves_full_label
-    {start finish : DataPlaneForwarding.ForwardingState}
-    {actions : List (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction)}
+    {start finish : MultiProtocolForwarding.TunnelForwardingState}
+    {actions : List (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction)}
     {source recipient : Nat}
-    (origin : Requirements.RedPayloadOrigin config redSources start)
+    (origin : Requirements.MultiProtocolRedOrigin redSources start)
     (sourceLevel : config.ifaceSecurityDomain start.iface = some source)
-    (run : (KernelResponses.lts (lts config)
+    (run : (KernelResponses.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (Requirements.nativeKernelResponses config TDN.Deployments.ProfileShared_DataPlane.responseGateways)).MTr
       (.network start) actions (.network finish))
     (delivered : finish.datapathStage = .delivered)
@@ -44,7 +44,7 @@ set_option maxRecDepth 1000000
 lemma tagged_gateway_response_guards :
     Requirements.GatewayResponseGuards config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways := by
   have checks : ∀ device ∈ TDN.Deployments.ProfileBaseline_DataPlane.responseGateways,
-      (deviceAt taggedDevices device).outputFallback = .deny ∧
+      (deviceAt taggedDevices device).outputDefaultPolicy = .deny ∧
       ∀ rule ∈ (deviceAt taggedDevices device).outputRules, rule.verdict = .allow →
         KernelResponses.SafeResponseRule rule := by
     simp only [TDN.Deployments.ProfileBaseline_DataPlane.responseGateways, taggedDevices,
@@ -54,12 +54,12 @@ lemma tagged_gateway_response_guards :
   exact checks (config.owner iface) member
 
 theorem gateway_response_delivery_preserves_full_label
-    {start finish : DataPlaneForwarding.ForwardingState}
-    {actions : List (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction)}
+    {start finish : MultiProtocolForwarding.TunnelForwardingState}
+    {actions : List (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction)}
     {source recipient : Nat}
-    (origin : Requirements.RedPayloadOrigin config redSources start)
+    (origin : Requirements.MultiProtocolRedOrigin redSources start)
     (sourceLevel : config.ifaceSecurityDomain start.iface = some source)
-    (run : (KernelResponses.lts (lts config)
+    (run : (KernelResponses.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly config))
       (Requirements.nativeKernelResponses config TDN.Deployments.ProfileBaseline_DataPlane.responseGateways)).MTr
       (.network start) actions (.network finish))
     (delivered : finish.datapathStage = .delivered)

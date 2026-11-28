@@ -1,12 +1,12 @@
 # Active theory scope
 
 <!-- BEGIN review status -->
-TDN v3.4 selects 10 requirement groups. General proofs for 10 have passed review under their stated assumptions.
+TDN v3.5 selects 10 requirement groups. General proofs for 10 have passed review under their stated assumptions.
 
 - The baseline deployment satisfies the full connectivity requirement. Lean checks 4 intended delivery paths.
 - The shared deployment preserves forwarding isolation and violates the inherited physical-separation duty because `V31F_I_A4` and `V31F_O_A1` share a host. Lean checks 8 intended delivery paths.
 
-[Current verdict](../data/publication/v3.4/verdict.json). [Source clauses, interpretations and evidence](../specs/requirement_clauses.md).
+[Current verdict](../data/publication/v3.5/verdict.json). [Source clauses, interpretations and evidence](../specs/requirement_clauses.md).
 <!-- END review status -->
 
 | What the proofs cover | Active requirements |
@@ -20,7 +20,11 @@ The [scope register](../specs/proof_scope.json) identifies each active specifica
 
 ## How the source is organized
 
-[MscRequirements.lean](../TDN/Requirements/MscRequirements.lean) defines the ten targets. Network models describe the steps a device can take. General theorems in [Requirements](../TDN/Requirements/) use those steps to prove properties across possible paths and packets. Files in [Deployments](../TDN/Deployments/) check the facts for a specific deployment and apply the general theorem.
+[MscRequirements.lean](../TDN/Requirements/MscRequirements.lean) and [MscNetworkRequirements.lean](../TDN/Requirements/MscNetworkRequirements.lean) define the ten targets. [DeviceDatapath.lean](../TDN/Models/DeviceDatapath.lean) combines IP, MACsec and Layer 2 operations on one packet state. Its executable successor list and transition relation are proved equivalent. The [standard bridge](../TDN/Requirements/StandardDataPlaneBridge.lean) adds the source record and required key evidence, then supplies the transitions and events stored in [ForwardingModel](../TDN/Models/ForwardingModel.lean). General theorems in [Requirements](../TDN/Requirements/) use those steps to prove properties across possible paths and packets. Files in [Deployments](../TDN/Deployments/) check the facts for a specific deployment and apply the general theorem.
+
+Nine of the ten selected requirements take an MSC network. Each checks its architecture through `MscNetwork.WellFormed`. Every inner component named by a Red network and every tunnel endpoint must appear in the captured device list. Device, interface, and tunnel IDs must identify consistent records. The trace requirements separately check that the forwarding model covers the snapshot and agrees with the declared architecture. RG-034 takes a graph and role predicates. Its catalog application obtains Inner, Outer and firewall identities from the deployment inventory. [Network validity](../TDN/Requirements/SecurityArchitecture.lean) and [forwarding-model coverage](../TDN/Models/ForwardingModel.lean).
+
+Snapshot coverage requires positive interface MTUs, forwarding routes whose interfaces share a device, and valid IPsec size records for the outbound policies. Architecture alignment checks which observed endpoints correspond to the declared tunnels. For example, adding a declared MACsec tunnel creates an obligation to match it to an observed MKA peer. [Snapshot checks](../TDN/Models/NetworkSnapshot.lean) and [architecture alignment](../TDN/Requirements/SecurityArchitecture.lean).
 
 The other 66 groups retain their source text and catalog conditions. RG-008 refers to the catalog when it requires included networks and referenced solutions to satisfy their applicable duties. The library also retains packet-size, authentication and encapsulation definitions used by selected packet proofs. For RG-054, the catalog calls for testing each selected tunnel between the actual peers in both directions.
 
@@ -38,7 +42,7 @@ RG-029 and RG-030 cover bypass at the Inner and Outer encryption boundaries. The
 
 ### How to inspect RG-008
 
-The [scoped forwarding theorem](../TDN/Requirements/SecurityLevelConnectivity.lean) proves dedicated Inner assignments, matching security levels, successful intended delivery and isolation on every forwarding trace. Both deployments use that argument. The full specification adds closed references to other solutions and inherited duties for each included unclassified network. The [baseline proof](../TDN/Deployments/SecurityLevelConnectivity_Baseline.lean) discharges those conditions with its roster. The [shared deployment](../TDN/Deployments/SecurityLevelConnectivity_Shared.lean) has eight successful paths and a physical-host counterexample to the full specification.
+The [Red-network forwarding theorem](../TDN/Requirements/SecurityLevelConnectivity.lean) proves dedicated Inner assignments, matching security levels, successful intended delivery and isolation on every forwarding trace. Both deployments use that argument. The full specification adds closed references to other solutions and inherited duties for each included unclassified network. The [baseline proof](../TDN/Deployments/SecurityLevelConnectivity_Baseline.lean) discharges those conditions with its roster. The [shared deployment](../TDN/Deployments/SecurityLevelConnectivity_Shared.lean) has eight successful paths and a physical-host counterexample to the full specification.
 
 ## Direct checks and their evidence
 

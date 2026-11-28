@@ -4,7 +4,7 @@ namespace TDN.Requirements
 open PacketPolicy
 
 def PeerOutputGuard (peer : Nat) (rule : PacketAclRule) : Prop :=
-  .egress "lo" ∈ rule.atoms ∨ .destinationRange peer peer ∈ rule.atoms
+  .egress "lo" ∈ rule.matchConditions ∨ .destinationRange peer peer ∈ rule.matchConditions
 
 instance (peer : Nat) (rule : PacketAclRule) : Decidable (PeerOutputGuard peer rule) := by
   unfold PeerOutputGuard
@@ -20,8 +20,8 @@ theorem accepted_nonloopback_output_has_peer_destination (rules : List PacketAcl
     intro target member allow candidate matched outside
     obtain ⟨rule, present, rfl⟩ := List.mem_map.mp member
     rcases checked rule present allow with loopback | destination
-    · exact False.elim (outside (matching_atom matched loopback))
-    · have bounds := matching_atom matched destination
+    · exact False.elim (outside (matching_condition matched loopback))
+    · have bounds := matching_condition matched destination
       change peer ≤ candidate.destination ∧ candidate.destination ≤ peer at bounds
       omega
   exact property external

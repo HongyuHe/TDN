@@ -11,14 +11,11 @@ load_network_records authenticationBindings : List PublicAuthenticationBinding f
 load_network_records innerOuterUses : List (String × String) from
   "../../data/evidence/nestedProtection/BaselineIPsec.json" ["innerOuterUses"]
 
-deriving instance DecidableEq for Device
-deriving instance DecidableEq for Tunnel
-
 def authenticationSettings := authenticationBindings.map PublicAuthenticationBinding.setting
 
-def authenticationDeployment (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) : Deployment :=
+def authenticationDeployment (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) : MscNetwork :=
   { certificateAuthorityView authenticationSettings (deployment primitive) with
-    innerUsesOuter := fun inner outer => (inner, outer) ∈ innerOuterUses }
+    architecture.innerUsesOuter := fun inner outer => (inner, outer) ∈ innerOuterUses }
 
 def authenticationForwarding (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :=
   StandardDataPlaneBridge.model (deviceBinding primitive) records.inventory.ifaces (authenticationDeployment primitive) {}
@@ -33,7 +30,7 @@ lemma recorded_authentication_checks : ∀ record ∈ authenticationBindings,
 lemma recorded_authentication_coverage :
     (∀ component ∈ records.components, component.layer = some .inner ∨ component.layer = some .outer →
       ∃ record ∈ authenticationBindings, record.device = component.id ∧ record.phase = "phase-0" ∧
-        record.certificateAuthenticated = true ∧ record.preSharedCAKAuthenticated = false) ∧
+        record.isCertificateAuthenticated = true ∧ record.isPreSharedCAKAuthenticated = false) ∧
     (∀ record ∈ authenticationBindings, ∃ component ∈ records.components,
       component.id = record.device ∧ (component.layer = some .inner ∨ component.layer = some .outer)) ∧
     (∀ record ∈ authenticationBindings, record.phase = "phase-1" →
@@ -44,11 +41,11 @@ lemma recorded_authentication_coverage :
 lemma other_devices_do_not_report_certificate_authentication : ∀ component ∈ records.components,
     component.layer ≠ some .inner → component.layer ≠ some .outer →
     ((authenticationSettings.find? (fun setting => setting.component == component.id)).map
-      CertificateAuthoritySetting.certificateAuthenticated).getD false = false := by native_decide
+      CertificateAuthoritySetting.isCertificateAuthenticated).getD false = false := by native_decide
 
 lemma logical_authorities_do_not_report_peer_authentication : ∀ setting ∈ authenticationSettings,
     ((authenticationSettings.find? (fun peer => peer.component == setting.authorityDevice.id)).map
-      CertificateAuthoritySetting.certificateAuthenticated).getD false = false := by native_decide
+      CertificateAuthoritySetting.isCertificateAuthenticated).getD false = false := by native_decide
 
 lemma authentication_architecture_services (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     ArchitectureServices (authenticationDeployment primitive) := by
@@ -60,7 +57,7 @@ lemma authentication_architecture_services (primitive : ESPWire.GCMPrimitive Ips
   have services := checked_certificate_settings_supply_services authenticationSettings (deployment primitive) settingsChecked
   constructor
   · constructor
-    · intro component listed relevant authenticated
+    · intro component listed authenticated
       change component ∈ records.components ++ authenticationSettings.map CertificateAuthoritySetting.authorityDevice at listed
       rcases List.mem_append.mp listed with hardware | authority
       · by_cases encryptor : component.layer = some .inner ∨ component.layer = some .outer
@@ -74,14 +71,14 @@ lemma authentication_architecture_services (primitive : ESPWire.GCMPrimitive Ips
         · have disabled := other_devices_do_not_report_certificate_authentication component hardware
             (fun inner => encryptor (Or.inl inner)) (fun outer => encryptor (Or.inr outer))
           change ((authenticationSettings.find? (fun setting => setting.component == component.id)).map
-            CertificateAuthoritySetting.certificateAuthenticated).getD false = true at authenticated
+            CertificateAuthoritySetting.isCertificateAuthenticated).getD false = true at authenticated
           rw [disabled] at authenticated
           cases authenticated
       · obtain ⟨setting, member, same⟩ := List.mem_map.mp authority
         subst component
         have disabled := logical_authorities_do_not_report_peer_authentication setting member
         change ((authenticationSettings.find? (fun peer => peer.component == setting.authorityDevice.id)).map
-          CertificateAuthoritySetting.certificateAuthenticated).getD false = true at authenticated
+          CertificateAuthoritySetting.isCertificateAuthenticated).getD false = true at authenticated
         rw [disabled] at authenticated
         cases authenticated
     · exact services.2
@@ -97,26 +94,34 @@ lemma authentication_devices_unique (primitive : ESPWire.GCMPrimitive IpsecKeyMa
     ∀ second ∈ records.components ++ authenticationSettings.map CertificateAuthoritySetting.authorityDevice,
       first.id = second.id → first = second
   native_decide
+
+lemma authentication_network_well_formed (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
+    (authenticationDeployment primitive).WellFormed := by
+  refine ⟨?_, authentication_devices_unique primitive, OuterTunnelNoBypass_BaselineNetwork.captured_interfaces_unique,
+    OuterTunnelNoBypass_BaselineNetwork.captured_tunnels_unique⟩
+  change ArchitectureReferences
+    (((records.components ++ authenticationSettings.map CertificateAuthoritySetting.authorityDevice).map Device.inventory).map DeviceInventory.id)
+    networks records.tunnels
+  native_decide
+
 lemma authentication_static_bindings (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     DeviceDeploymentBindings (deviceBinding primitive) records.inventory.ifaces (authenticationDeployment primitive) := by
   have original := OuterTunnelNoBypass_Baseline.static_bindings primitive
-  have processing : (deviceBinding primitive).ProcessingBound (authenticationDeployment primitive) := by
-    obtain ⟨inventory, same, config, ifaceNames, componentNames, macNames, carrierBindings, remaining⟩ := original.processing.2.2
-    refine ⟨original.processing.1, ?_, inventory, same, config, ifaceNames, componentNames, macNames, ?_, remaining⟩
-    · simp only [Deployment.UDPBindingsCoherent,
-        show (authenticationDeployment primitive).udpBindings = [] from rfl,
-        List.not_mem_nil, false_implies, implies_true, and_self]
-    · intro carrier member
-      change carrier ∈ [] at member
-      cases member
-  exact ⟨processing, original.interfaceLinks, original.linkPolicies, original.headerGeneration,
-    original.macsecKeys, original.ipsecKeys, original.redNetworks, original.peers,
-    authentication_devices_unique primitive, original.interfaceIDs, original.tunnelIDs,
-    original.interfaceIndices, original.ifaceRecords, original.physicalLinks, original.sourceEntries,
-    original.macsecTunnels, original.ipsecTunnels⟩
+  have udp : (authenticationDeployment primitive).snapshot.UDPBindingsWellFormed := by
+    unfold NetworkSnapshot.UDPBindingsWellFormed
+    rw [show (authenticationDeployment primitive).snapshot.udpBindings = [] from rfl]
+    simp
+  have processing : (deviceBinding primitive).ProcessingBound (authenticationDeployment primitive).snapshot :=
+    { original.processing with udpBindings := udp }
+  refine ⟨processing, original.mkaPeers, ?_, original.interfaceLinks, original.linkPolicies,
+    original.headerGeneration, original.macsecKeys, original.ipsecKeys, original.redNetworks, original.peers,
+    original.ifaceRecords, original.sourceEntries, original.macsecTunnels, original.ipsecTunnels⟩
+  intro l2Tunnel member
+  change l2Tunnel ∈ [] at member
+  cases member
 
 theorem authentication_deployment_covered (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    (authenticationForwarding primitive).CoversDeployment (authenticationDeployment primitive) := by
+    (authenticationForwarding primitive).AlignWith (authenticationDeployment primitive) := by
   have budgets := size_checks_from_captured_records records installations OuterTunnelNoBypass_Baseline.roles
     OuterTunnelNoBypass_Baseline.linkPolicies (OuterTunnelNoBypass_Baseline.codec primitive)
     OuterTunnelNoBypass_BaselineNetwork.captured_size_checks
@@ -141,11 +146,12 @@ def flowKeyContexts (selected : IpsecFlowEndpoints) : String × String :=
 def IndependentLayerKeys (independentKeys : String → String → Prop) : Prop :=
   ∀ selected ∈ contexts, independentKeys (flowKeyContexts selected).1 (flowKeyContexts selected).2
 
-def architectureInventory : Deployment :=
-  { OuterTunnelNoBypass_Baseline.baseDeployment with
-    devices := records.components ++ authenticationSettings.map CertificateAuthoritySetting.authorityDevice
-    networks := networks
-    tunnels := records.tunnels }
+def architectureInventory : MscNetwork :=
+  (MscNetwork.ofRecords (records.components ++ authenticationSettings.map CertificateAuthoritySetting.authorityDevice) OuterTunnelNoBypass_Baseline.baseDeployment.interfaces
+    OuterTunnelNoBypass_Baseline.baseDeployment.snapshot.toSnapshotObservations
+    { OuterTunnelNoBypass_Baseline.baseDeployment.architecture.toMscPolicy with
+      networks := networks,
+      tunnels := records.tunnels })
 
 def FlowIPsecInventory (selected : IpsecFlowEndpoints) : Prop :=
   ∃ inner ∈ architectureInventory.tunnels, ∃ outer ∈ architectureInventory.tunnels,
@@ -155,7 +161,7 @@ def FlowIPsecInventory (selected : IpsecFlowEndpoints) : Prop :=
     (∀ tunnel ∈ [inner, outer], ∃ sender ∈ architectureInventory.devices,
       ∃ receiver ∈ architectureInventory.devices,
       sender.id = tunnel.sender ∧ receiver.id = tunnel.receiver ∧
-      sender.infrastructure = true ∧ receiver.infrastructure = true ∧
+      sender.isInfrastructure = true ∧ receiver.isInfrastructure = true ∧
       sender.layer = some tunnel.layer ∧ receiver.layer = some tunnel.layer ∧ sender.site ≠ receiver.site ∧
       (tunnel.protocol = .ipsec → sender.kind = .vpn ∧ receiver.kind = .vpn) ∧
       (tunnel.protocol = .macsec → sender.kind = .macsec ∧ receiver.kind = .macsec)) ∧

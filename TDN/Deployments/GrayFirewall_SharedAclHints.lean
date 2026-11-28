@@ -12,7 +12,7 @@ set_option maxRecDepth 100000
 
 structure GrayAclTable where
   index : AclRuleIndex
-  permitHints : OrderedIndex AclPermitLookupHint
+  permitHints : OrderedIndex AclPermitLookup
   deriving DecidableEq
 
 load_network_records aclTables : LookupTree GrayAclTable from "../../data/evidence/lookup-hints/GrayFirewallSharedAcls.json" ["tables"]
@@ -33,14 +33,14 @@ def indexedAclPermit (interface : Interface) (direction : Direction) (mask : Acl
 
 lemma acl_tables_valid : ∀ table ∈ aclTables.values, table.index.Valid := by native_decide
 
-lemma acl_table_is_captured (base : Deployment) :
+lemma acl_table_is_captured (base : MscNetwork) :
     ∀ interface ∈ records.interfaces, (deployment base).IsDevice interface.device .grayFirewall →
-    ∀ direction ∈ [Direction.inbound, .outbound], ∀ policy ∈ records.policies,
+    ∀ direction ∈ [Direction.inbound, .outbound], ∀ policy ∈ records.projectedPolicies,
       policy.interface = interface.id → policy.direction = direction → policy.hook = .forward →
       ∃ table, aclTableFor interface direction = some table ∧ table.index.rules = policy.rules := by
   unfold_check_parameters; native_decide
 
-lemma indexed_acl_permit_sound (base : Deployment) (interface : Interface)
+lemma indexed_acl_permit_sound (base : MscNetwork) (interface : Interface)
     (member : interface ∈ records.interfaces)
     (role : (deployment base).IsDevice interface.device .grayFirewall)
     (direction : Direction) (listed : direction ∈ [Direction.inbound, .outbound])

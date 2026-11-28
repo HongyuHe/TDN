@@ -109,7 +109,8 @@ def lean_excerpt(path, name, branch=None):
         raise ValueError('Missing or ambiguous obligation declaration: ' + name)
     start = starts[0]
     end = next((i for i in range(start + 1, len(lines))
-                if re.match(r'^(?:def|structure|inductive|theorem|lemma|abbrev|namespace|end)\b', lines[i])), len(lines))
+                if lines[i].startswith(('/--', '/-!')) or
+                re.match(r'^(?:def|structure|inductive|theorem|lemma|abbrev|namespace|end)\b', lines[i])), len(lines))
     if branch is not None:
         start = next(i for i in range(start, end) if lines[i].startswith(f'  | {branch} =>'))
         end = next((i for i in range(start + 1, end) if lines[i].startswith('  | ')), end)
@@ -142,13 +143,9 @@ def obligation_catalog(out, role_ids):
             raise ValueError('Missing obligation translation: ' + rg)
         if group.get('specification'):
             name = group['specification'].removeprefix('TDN.Requirements.Msc.')
-            reference = lean_excerpt('TDN/Requirements/MscRequirements.lean', name)
-            references = [reference]
-            for primitive in dict.fromkeys(re.findall(r'\bscoped_\w+\b', reference['code'])):
-                references.append(lean_excerpt('TDN/Requirements/ScopedMscRequirements.lean', primitive))
-            if rg in {'RG-013', 'RG-034'}:
-                graph_spec = {'RG-013': 'graph_gray_firewall_waypointing', 'RG-034': 'graph_outer_firewall_placement'}[rg]
-                references.append(lean_excerpt('TDN/Requirements/MscFirewallWaypointingTheorems.lean', graph_spec))
+            path = ('TDN/Requirements/MscRequirements.lean' if rg in {'RG-008', 'RG-034'}
+                    else 'TDN/Requirements/MscNetworkRequirements.lean')
+            references = [lean_excerpt(path, name)]
             status = 'Complete model proof reviewed' if group['proof_status'] == 'PASS' else 'Complete proof unfinished'
             formalization = 'Dedicated requirement specification'
         else:
@@ -159,7 +156,7 @@ def obligation_catalog(out, role_ids):
         for declaration in curated.get('supporting_declarations', {}).get(rg, []):
             if declaration['path'] not in curated['source_hashes']:
                 raise ValueError('Unpinned obligation source: ' + declaration['path'])
-            references.append(lean_excerpt(declaration['path'], declaration['name']))
+            references.append(lean_excerpt(declaration['path'], declaration['name'], declaration.get('branch')))
         catalog[rg] = {'rg_id': rg, 'title': group['title'], 'translation': translation,
                        'status': status, 'proof_target': bool(group.get('specification')), 'formalization': formalization, 'references': references,
                        'proof_note': group['new_validation_claim']}

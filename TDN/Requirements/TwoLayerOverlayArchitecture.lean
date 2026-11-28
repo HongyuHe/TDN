@@ -38,7 +38,7 @@ structure TunnelHeader where
   deriving DecidableEq
 
 inductive Zone where
-  | red | gray | black | hostLocal
+  | red | gray | black | deviceLocal
   deriving DecidableEq
 
 namespace TwoLayerOverlay
@@ -91,7 +91,7 @@ abbrev ForwardsAlongUnderlayPath {DeviceState : Type} (step : DeviceState → De
 
 def MatchesZoneEncryptionPolicy (s : State) : Prop :=
   match s.zone with
-  | .hostLocal => False
+  | .deviceLocal => False
   | .red => s.tunnelStack = []
   | .gray => ∃ i, s.tunnelStack = [i] ∧ i.layer = .inner
   | .black => ∃ o i, s.tunnelStack = [o, i] ∧ o.layer = .outer ∧ i.layer = .inner

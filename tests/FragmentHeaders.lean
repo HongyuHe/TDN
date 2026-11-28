@@ -3,7 +3,7 @@ open TDN PacketPolicy
 
 def testPacket : Packet :=
   { source := 10, destination := 20, protocol := "tcp", ingress := "in", egress := "out",
-    sourcePort := 1234, destinationPort := 80, ipv4HeaderWords := 5,
+    sourcePort := 1234, destinationPort := 80, ipv4Ihl := 5,
     matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "NEW" }
 
 -- A noninitial fragment never supplies a TCP port through the abstract record.

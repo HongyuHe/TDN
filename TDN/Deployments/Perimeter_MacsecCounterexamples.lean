@@ -6,18 +6,18 @@ set_option synthInstance.maxSize 16384
 namespace TDN.Deployments.BoundaryMacsec
 open Compliance Requirements Requirements.Msc MultiProtocolForwarding
 
-def PriorLinkTransit (_d : Deployment) (inventory : PacketProcessing.Inventory)
+def PriorLinkTransit (_net : MscNetwork) (inventory : PacketProcessing.Inventory)
     (iface : Nat) (direction : Direction) : Prop :=
   (∃ next ∈ inventory.ifaces,
     if direction = .inbound then inventory.configuration.bridge iface next
     else inventory.configuration.bridge next iface) ∨
-  ∃ carrier ∈ inventory.configuration.carriers, carrier.virtualIface = iface
+  ∃ l2Tunnel ∈ inventory.configuration.l2Tunnels, l2Tunnel.virtualIface = iface
 
-def PriorLinkCapable (d : Deployment) (interface : String) (direction : Direction)
+def PriorLinkCapable (net : MscNetwork) (interface : String) (direction : Direction)
     (traffic : Traffic) : Prop :=
-  ∃ inventory, d.processing = some inventory ∧
+  ∃ inventory, net.processing = inventory ∧
     ∃ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface ∧
-      ((PacketIsEthernet traffic.packet ∧ PriorLinkTransit d inventory iface direction) ∨
+      ((PacketIsEthernet traffic.packet ∧ PriorLinkTransit net inventory iface direction) ∨
        (PacketMKA traffic.packet ∧
         ∃ endpoint ∈ inventory.mkaPeers,
           (if direction = .outbound then endpoint.sourceIface = iface
@@ -26,7 +26,7 @@ def PriorLinkCapable (d : Deployment) (interface : String) (direction : Directio
             PacketSource.field bytes 8 8 = endpoint.actorSCI ∧
             traffic.packet.source = endpoint.actorSCI / 65536) ∨
        (PacketMACsec traffic.packet ∧
-        ∃ mac ∈ inventory.configuration.macIfaces, mac.physicalIface = iface ∧
+        ∃ mac ∈ inventory.configuration.macsecPorts, mac.commonPort = iface ∧
           ∃ association bytes, traffic.packet.payloadBytes = some bytes ∧
             MACsecPayload association bytes ∧
             (PacketSource.field bytes 0 1 / 32 % 2 = 0 →
@@ -36,18 +36,19 @@ def PriorLinkCapable (d : Deployment) (interface : String) (direction : Directio
                 mac.settings.controlledPortEnabled = true ∧
                 mac.settings.protectFrames = true ∧ mac.settings.encryptFrames = true ∧
                 mac.settings.confidentialityOffset = 0
-            else association ∈ mac.receiveAssociations ∧ mac.validateStrict = true))
+            else association ∈ mac.receiveAssociations ∧ mac.isStrictValidation = true))
 
 instance (records : Records) : DecidableRel records.configuration.bridge := by
   intro first second
   change Decidable ((first, second) ∈ ([] : List (Nat × Nat)))
   infer_instance
 
-lemma prior_link_capability_omits_actual_protect_off_plaintext (base : Deployment) :
+lemma prior_link_capability_omits_actual_protect_off_plaintext (base : MscNetwork) :
     ¬ PriorLinkCapable (unprotectedAllowed.deployment base) unprotectedAllowed.sender.id .outbound
       ((unprotectedAllowed.deployment base).Observe (unprotectedAllowed.packet .outbound)) := by
   rintro ⟨inventory, present, iface, member, name, capable⟩
-  have identity : inventory = unprotectedAllowed.inventory := Option.some.inj present.symm
+  have identity : inventory = unprotectedAllowed.inventory := present.symm
+  clear present
   subst inventory
   have unique : ∀ iface ∈ unprotectedAllowed.inventory.ifaces,
       unprotectedAllowed.ifaceName iface = unprotectedAllowed.sender.id → iface = 3 := by
@@ -57,7 +58,7 @@ lemma prior_link_capability_omits_actual_protect_off_plaintext (base : Deploymen
   rcases capable with ethernet | mka | macsec
   · have absent : ¬ PriorLinkTransit (unprotectedAllowed.deployment base)
         unprotectedAllowed.inventory 3 .outbound := by
-      simp [PriorLinkTransit, Records.inventory, Records.configuration, dataPlaneModelFromRecords]
+      simp [PriorLinkTransit, Records.inventory, Records.configuration, dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords]
     exact absent ethernet.2
   · have notMKA : ¬ PacketMKA (unprotectedAllowed.packet .outbound) := by native_decide
     exact notMKA mka.1
@@ -72,14 +73,14 @@ lemma first_ready_observation_stops_before_actual_protect_off_output :
   have ifaces : (2 : Nat) = 3 := congrArg MultiProtocolForwarding.TunnelForwardingState.iface same
   omega
 
-lemma recorded_physical_parent_recognition_retains_actual_plaintext (base : Deployment) :
+lemma recorded_physical_parent_recognition_retains_actual_plaintext (base : MscNetwork) :
     (unprotectedAllowed.deployment base).PermitsAtHook unprotectedAllowed.sender.id .outbound .link
       ((unprotectedAllowed.deployment base).Observe (unprotectedAllowed.packet .outbound)) ∧
     (unprotectedAllowed.deployment base).PermitsAtHook unprotectedAllowed.receiver.id .inbound .link
       ((unprotectedAllowed.deployment base).Observe (unprotectedAllowed.packet .inbound)) := by
   have parents : ∀ interface ∈ [unprotectedAllowed.sender, unprotectedAllowed.receiver],
       ∀ iface ∈ unprotectedAllowed.inventory.ifaces, unprotectedAllowed.ifaceName iface = interface.id →
-        ∃ mac ∈ unprotectedAllowed.configuration.macIfaces, mac.physicalIface = iface := by
+        ∃ mac ∈ unprotectedAllowed.configuration.macsecPorts, mac.commonPort = iface := by
     native_decide
   constructor
   · exact physical_macsec_boundary_admission_is_link_admission _ _ rfl _
@@ -89,11 +90,11 @@ lemma recorded_physical_parent_recognition_retains_actual_plaintext (base : Depl
 
 def senderDevice : Device := devices[1]
 
-theorem actual_protect_off_capture_violates_pf4 (base : Deployment)
+theorem actual_protect_off_capture_violates_pf4 (base : MscNetwork)
     (required : Bool) (internal : String → Bool) (localOuter : String → String) :
-    ¬ boundary_interface_filtering (unprotectedAllowed.deployment base) required internal localOuter := by
+    ¬ boundary_interface_filtering (unprotectedAllowed.deployment base).architecture required internal localOuter := by
   apply admitted_plaintext_at_macsec_boundary_violates_requirement
-    (unprotectedAllowed.deployment base) rfl unprotectedAllowed.sender
+    (unprotectedAllowed.deployment base) unprotectedAllowed.sender
     (captured_permitted_physical_programs_and_bindings.2.2.2.2.1) senderDevice
     (by simp [Records.deployment, devices, senderDevice]) rfl rfl rfl rfl .outbound
     ((unprotectedAllowed.deployment base).Observe (unprotectedAllowed.packet .outbound))
@@ -103,19 +104,17 @@ theorem actual_protect_off_capture_violates_pf4 (base : Deployment)
   · simp [ApprovedControl, Records.deployment]
 
 lemma protect_off_filtered_attempt_has_a_real_native_prefix :
-    (lts unprotectedDenied.configuration).MTr unprotectedDenied.sourceCase.entry
+    (DeviceDatapath.lts unprotectedDenied.configuration).MTr unprotectedDenied.sourceCase.entry
       [.receive, .route, .forwardFilter, .forwardWithoutEncap, .forwardWithoutEncap] unprotectedDenied.physicalReady := by
   have routed := (routed_macsec_case_reaches_logical_output unprotectedDenied.sourceCase
     unprotectedDenied.configuration ⟨fun _ => 64, fun _ => 64⟩ rfl
     (captured_routes_and_source_payload_are_nonempty unprotectedDenied (by simp)).1).1
-  have plain : MultiProtocolForwarding.TunnelForwardingStep unprotectedDenied.configuration
-      (unprotectedDenied.sourceCase.egressReady unprotectedDenied.configuration) .forwardWithoutEncap unprotectedDenied.physicalReady :=
-    .unprotectedMACsec unprotectedDenied.sourceCase.mac (by native_decide)
-      rfl rfl rfl rfl
+  have plain : DeviceDatapath.Step unprotectedDenied.configuration
+      (unprotectedDenied.sourceCase.egressReady unprotectedDenied.configuration) .forwardWithoutEncap unprotectedDenied.physicalReady := by native_decide
   exact (Cslib.LTS.MTr.append_iff _).mpr
     ⟨unprotectedDenied.sourceCase.egressReady unprotectedDenied.configuration, routed, .stepL plain .refl⟩
 
-theorem physical_egress_filter_rejects_the_plaintext_attempt (base : Deployment) :
+theorem physical_egress_filter_rejects_the_plaintext_attempt (base : MscNetwork) :
     ¬ (unprotectedDenied.deployment base).PhysicalBoundaryAccepts unprotectedDenied.sender.id .outbound
       ((unprotectedDenied.deployment base).Observe (unprotectedDenied.packet .outbound)) := by
   apply rejected_physical_program_excludes_boundary_admission _ unprotectedDenied.inventory rfl

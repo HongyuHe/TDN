@@ -104,7 +104,7 @@ lemma all_prefixes : ∀ device ∈ devices, device.guards =
   decide
 
 lemma earlier_state_guards : ∀ device ∈ devices, ∀ rule ∈ device.earlierRules,
-    .connectionStates ["ESTABLISHED"] ∈ rule.atoms := by
+    .connectionStates ["ESTABLISHED"] ∈ rule.matchConditions := by
   unfold devices
   decide
 

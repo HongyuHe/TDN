@@ -53,6 +53,64 @@ initialize derivedCodecTypes : SimplePersistentEnvExtension Name NameSet ←
       names.foldl (fun state name => state.insert name) state) {}
   }
 
+private def captureFieldNames (typeName : Name) : List (String × String) :=
+  match typeName.toString with
+  | "TDN.Compliance.PayloadOrigin" => [("protectedNetwork", "red")]
+  | "TDN.Compliance.ManagementServiceInstance" => [("network", "domain")]
+  | "TDN.Compliance.Device" => [("isInfrastructure", "infrastructure")]
+  | "TDN.Compliance.Interface" => [("isPhysical", "physical"), ("isCipherSideData", "externalData"), ("macAddress", "linkAddress"),
+      ("isManagementNetwork", "managementNetwork")]
+  | "TDN.Compliance.Traffic" => [("isMulticast", "multicast"), ("isInnerRevocation", "innerRevocation"),
+      ("isRemoteRequest", "remoteRequest")]
+  | "TDN.Compliance.Tunnel" | "TDN.Requirements.EncryptionComponentConfiguration" =>
+      [("isEspTunnelMode", "espTunnelMode"), ("hasAssociatedIPTunnel", "associatedIPTunnel")]
+  | "TDN.Requirements.Msc.EGEncryptionComponent" => [("hasAssociatedIPTunnel", "associatedIPTunnel")]
+  | "TDN.Requirements.Msc.CertificateAuthoritySetting" | "TDN.Deployments.NestedProtection.PublicAuthenticationBinding" =>
+      [("isCertificateAuthenticated", "certificateAuthenticated"), ("isPreSharedCAKAuthenticated", "preSharedCAKAuthenticated")]
+  | "TDN.Deployments.MtuSizing_Records.SizingRole" => [("isManagementNetwork", "managementNetwork")]
+  | "TDN.MultiProtocolForwarding.MacsecSecY" =>
+      [("isStrictValidation", "validateStrict"), ("controlledPort", "logicalIface"), ("commonPort", "physicalIface")]
+  | "TDN.PacketPolicy.AclFlowSelector" => [("ipv4Ihl", "ipv4HeaderWords")]
+  | "TDN.PacketPolicy.Packet" => [("ipv4Ihl", "ipv4HeaderWords"), ("l3PacketBytes", "networkBytes")]
+  | "TDN.PacketPolicy.PacketAclRule" => [("matchConditions", "atoms")]
+  | "TDN.PacketPolicy.MatchCondition" => [("ipv4Ihl", "ipv4HeaderWords"), ("l3PacketBytesRange", "networkBytesRange")]
+  | "TDN.DataPlaneForwarding.DeviceData" => [("forwardDefaultPolicy", "forwardFallback"),
+      ("inputDefaultPolicy", "inputFallback"), ("outputDefaultPolicy", "outputFallback")]
+  | "TDN.Requirements.Msc.IpsecFlowEndpoints" =>
+      [("innerSaTuple", "innerStamp"), ("outerSaTuple", "outerStamp")]
+  | "TDN.Requirements.Msc.HybridIpsecMacsecFlowEndpoints" => [("innerSaTuple", "innerStamp")]
+  | "TDN.DataPlaneForwarding.EspSaTuple" => [("spi", "association")]
+  | "TDN.LayeredFrame.EncapStack" =>
+      [("macsecEncrypted", "macsec"), ("macsecWithOptions", "macsecPdu"), ("l2Tunnel", "carrier"),
+       ("sa", "authentication")]
+  | "TDN.LayeredFrame.TunnelFrame" => [("outerHeader", "activeHeader"), ("innerHeaders", "hiddenHeaders")]
+  | "TDN.Zone" => [("deviceLocal", "hostLocal")]
+  | "TDN.Compliance.InterfaceInventory" => [("macAddress", "linkAddress"), ("isCipherSideData", "isExternalData")]
+  | "TDN.Compliance.DeviceKind" => [("transitGrayRouter", "ordinaryGrayRouter"), ("transitGraySwitch", "ordinaryGraySwitch")]
+  | "TDN.Deployments.MacsecProtection.ProfileRecords" | "TDN.Deployments.BoundaryMacsec.Records"
+    | "TDN.Deployments.NestedProtection_HybridIpsecMacsec.Records" => [("macsecPorts", "macIfaces")]
+  | "TDN.MultiProtocolForwarding.TunnelForwardingState" =>
+      [("isInitialEntry", "initialEntry"), ("ingressIface", "enteredIface"),
+       ("authenticatedInboundPolicies", "authenticated"), ("conntrackState", "tracking")]
+  | _ => []
+
+def renameCaptureFields (names : List (String × String)) (value : Json) : Json :=
+  match value with
+  | .obj fields => Json.mkObj (fields.toList.map fun (key, entry) =>
+      ((names.lookup key).getD key, entry))
+  | .str tag => .str ((names.lookup tag).getD tag)
+  | other => other
+
+private partial def renameStackConstructors (names : List (String × String)) (value : Json) : Json :=
+  match value with
+  | .obj fields => Json.mkObj (fields.toList.map fun (tag, args) =>
+      let args := if tag == "ipsec" then renameCaptureFields names args else args
+      let args := match args.getObjVal? "body" with
+        | .ok inner => args.setObjVal! "body" (renameStackConstructors names inner)
+        | .error _ => args
+      ((names.lookup tag).getD tag, args))
+  | other => other
+
 private partial def deriveCodecs (name : Name) (visited : NameSet := {}) : CommandElabM NameSet := do
   if visited.contains name then return visited
   let visited := visited.insert name
@@ -75,6 +133,17 @@ private partial def deriveCodecs (name : Name) (visited : NameSet := {}) : Comma
       catch _ => return false
     unless existing do
       elabCommand (← `(deriving instance $(mkIdent cls):ident for $(mkIdent name):ident))
+      let names := captureFieldNames name
+      unless names.isEmpty do
+        let target := mkIdent name
+        let rename := mkIdent (if name.toString == "TDN.LayeredFrame.EncapStack" then
+          ``renameStackConstructors else ``renameCaptureFields)
+        if cls == ``ToJson then
+          elabCommand (← `(instance : ToJson $target where
+            toJson value := $rename $(quote names) (toJson value)))
+        if cls == ``FromJson then
+          elabCommand (← `(instance : FromJson $target where
+            fromJson? value := fromJson? ($rename $(quote (names.map Prod.swap)) value)))
   modifyEnv fun env => derivedCodecTypes.addEntry env name
   return visited
 

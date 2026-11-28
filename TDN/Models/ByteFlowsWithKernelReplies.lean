@@ -13,7 +13,7 @@ def assembly {S : Type} (canAssemble : S → S → Prop) :
   | .network before, .network after => canAssemble before after
   | _, _ => False
 
-def system {S B A : Type} (network : Cslib.LTS S A) (responses : KernelResponses.ReplyConfig S)
+def lts {S B A : Type} (network : Cslib.LTS S A) (responses : KernelResponses.ReplyConfig S)
     (origin : S → B → Prop) (canAssemble : S → S → Prop) :=
   ByteFlows.lts (KernelResponses.lts network responses) (source origin) (assembly canAssemble)
 
@@ -37,12 +37,12 @@ theorem all_fragment_and_response_histories_preserve_bytes {S B A : Type}
     (reassembly : ∀ before after byte, canAssemble before after →
       property byte before → property byte after)
     (guards : ∀ state, responses.generates state → ∀ iface,
-      responses.outputFallback state iface = .deny ∧
+      responses.outputDefaultPolicy state iface = .deny ∧
       ∀ rule ∈ responses.outputRules state iface,
         rule.verdict = .allow → KernelResponses.SafeResponseRule rule)
     {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState S) B)}
     {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction A))}
-    (run : (system network responses origin canAssemble).MTr [] actions after) :
+    (run : (lts network responses origin canAssemble).MTr [] actions after) :
     ByteFlows.Safe (fun byte => KernelResponses.Invariant responses (property byte)) after := by
   refine ByteFlows.all_traces_preserve_byte_properties
     (KernelResponses.lts network responses) (source origin) (assembly canAssemble)
@@ -71,11 +71,11 @@ theorem all_fragment_and_permitted_response_histories_preserve_bytes {S B A : Ty
       KernelResponses.ResponseProtocol header.protocol →
       responses.selectedRoute state header iface →
       Filter.evaluate ((responses.outputRules state iface).map PacketPolicy.PacketAclRule.toFilter)
-        (responses.outputFallback state iface) (KernelResponses.outputPacket responses header iface) = .allow →
+        (responses.outputDefaultPolicy state iface) (KernelResponses.outputPacket responses header iface) = .allow →
       responses.interfaceName iface ≠ "lo" → property byte (responses.emit state header iface))
     {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState S) B)}
     {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction A))}
-    (run : (system network responses origin canAssemble).MTr [] actions after) :
+    (run : (lts network responses origin canAssemble).MTr [] actions after) :
     ByteFlows.Safe (fun byte => KernelResponses.ProvenanceInvariant responses (property byte)) after := by
   refine ByteFlows.all_traces_preserve_byte_properties
     (KernelResponses.lts network responses) (source origin) (assembly canAssemble)

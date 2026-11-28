@@ -37,7 +37,7 @@ def grayDestination : State := ⟨.gray, 2, level, [inner]⟩
 def finish : State := ⟨.red, 2, level, []⟩
 
 example {S A : Type} (model : Compliance.ForwardingModel S A) (start finish : S) (actions : List A) :
-    model.ForwardsAlongTrace start actions finish ↔ model.system.MTr start actions finish := Iff.rfl
+    model.ForwardsAlongTrace start actions finish ↔ model.lts.MTr start actions finish := Iff.rfl
 
 example : Waypointing.ReachableWithoutWaypoint (fun _ _ : Nat => False) (fun _ => True) 0 0 := .refl
 

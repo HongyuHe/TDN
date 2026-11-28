@@ -21,7 +21,8 @@ def packet_lean(packet):
             encoded = lean_list([str(x) for x in value])
         else:
             encoded = str(value)
-        fields.append(key + " := " + encoded)
+        lean_field = {"ipv4HeaderWords": "ipv4Ihl", "networkBytes": "l3PacketBytes"}.get(key, key)
+        fields.append(lean_field + " := " + encoded)
     return "{ " + ", ".join(fields) + " }"
 
 
@@ -231,9 +232,9 @@ def main():
     require(state["phase"] == "delivered" and current["id"] == args.destination_port, "Witness did not reach destination")
     records_path.write_text(json.dumps(replay_records("TDN.Deployments." + args.namespace, states, steps), indent=2) + "\n")
     relative = os.path.relpath(records_path.resolve(), Path(args.output).resolve().parent)
-    lines = ["import TDN.Import.ForwardingTrace", "import " + args.module, "",
+    lines = ["import TDN.Import.IpTrace", "import " + args.module, "",
              "namespace TDN.Deployments." + args.namespace, "open DataPlaneForwarding", "",
-             "replay_forwarding_trace config from " + json.dumps(relative), ""]
+             "read_ip_trace forwardingModel from " + json.dumps(relative), ""]
     immediate_checks = []
     for index, item in enumerate(states):
         device_name = ports[item["port"]]["device_id"]
@@ -242,13 +243,15 @@ def main():
             packet = item["frame"]["packet"]
             if packet["source"] >= 2 ** 128:
                 require(packet["ipv6NextHeader"] in gate, "Actual raw immediate-header gate rejects positive trace")
-                immediate_checks.append("witnessState" + str(index) + ".frame.packet.ipv6NextHeader ∈ " +
+                immediate_checks.append("recordedState" + str(index) + ".frame.packet.ipv6NextHeader ∈ " +
                                         lean_list([str(value) for value in gate]))
     if immediate_checks:
         lines += ["", "lemma witness_immediate_header_checks : " +
                   " ∧ ".join(immediate_checks + ["True"]) + " := by native_decide"]
-    lines += ["", "lemma witness_initial_stack : EncapStackConsistent config expectedEncapStack witnessState0 := by",
-              "  exact ⟨⟨⟨rfl, rfl, Or.inl rfl, rfl⟩, rfl⟩, rfl⟩", "", "end TDN.Deployments." + args.namespace, ""]
+    lines += ["", "lemma recorded_initial_stack :",
+              "    MultiProtocolForwarding.EncapStackConsistent forwardingModel expectedEncapStack recordedState0.packetState := by",
+              "  apply Requirements.multi_protocol_red_initial_invariant forwardingModel expectedEncapStack redSources sources_checked",
+              "  exact ⟨by native_decide, rfl, rfl, Or.inl ⟨rfl, _, rfl⟩⟩", "", "end TDN.Deployments." + args.namespace, ""]
     Path(args.output).write_text(forwarding_lean("\n".join(lines)))
     Path(args.trace).write_text(json.dumps({"source": args.source_port, "destination": args.destination_port, "states": states, "steps": steps}, indent=2) + "\n")
     print(json.dumps({"steps": len(steps), "encryption_steps": [i for i, s in enumerate(steps) if s["action"] == "encrypt"], "decryption_steps": [i for i, s in enumerate(steps) if s["action"] == "decrypt"]}))

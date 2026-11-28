@@ -53,7 +53,7 @@ def main():
     declarations += ["  | " + str(owner) + " => some " + str(domain) for owner, domain in sorted(owner_domains.items())] + ["  | _ => none", "", "def ownerTag : Nat → Nat"]
     declarations += ["  | " + str(owner) + " => " + str(tag) for owner, tag in sorted(owner_tags.items())] + ["  | _ => 0", "", "def fullLevel : Nat → SecurityLevel"]
     declarations += ["  | " + str(domain) + " => " + lean_level(value) for domain, value in full_levels.items()]
-    declarations += ['  | _ => ⟨"", {}, {}, {}⟩', "", f"def taggedDevices : List DeviceData := {base}.devices.zipIdx.map fun pair =>", "  { pair.1 with", "    egressPolicies := pair.1.outbound.map (fun a => { a with tag := ownerTag pair.2 })", "    ingressPolicies := pair.1.inbound.map (fun a => { a with tag := ownerTag pair.2 })", "    ifaceSecurityDomain := pair.1.ifaceSecurityDomain.bind (fun _ => ownerDomain pair.2) }", "", "def stackFor (domain : Nat) (iface : IfaceData) : List Nat :=", "  if port.stack = [] then [] else if port.stack = [1] then [domain + 10] else [2, domain + 10]", "def allowedRecord (domain : Nat) (iface : IfaceData) : Bool :=", "  !port.stack.isEmpty || decide (ownerDomain port.owner = some domain)", "", f"def config : DataPlaneForwarding.DataPlaneModel := dataPlaneModelFromRecords taggedDevices {base}.ifaces {base}.routes {base}.links {base}.switches", f"def redSources : List Nat := {base}.redSources", "def domains : List Nat := " + lean_list([str(d) for d in domains]), "", "lemma peer_tag_checks : TableDrivenPeerTagAgreement taggedDevices := by", f"  unfold TableDrivenPeerTagAgreement taggedDevices {base}.devices ownerTag ownerDomain saMatchesPolicy SameWireAssociation; decide", "lemma peer_tags_justified_by_wire_s_as : PeerTagAgreement config :=", f"  table_driven_peer_tag_agreement_sound taggedDevices {base}.ifaces {base}.routes {base}.links {base}.switches peer_tag_checks", ""]
+    declarations += ['  | _ => ⟨"", {}, {}, {}⟩', "", f"def taggedDevices : List DeviceData := {base}.devices.zipIdx.map fun pair =>", "  { pair.1 with", "    egressPolicies := pair.1.egressPolicies.map (fun a => { a with tag := ownerTag pair.2 })", "    ingressPolicies := pair.1.ingressPolicies.map (fun a => { a with tag := ownerTag pair.2 })", "    ifaceSecurityDomain := pair.1.ifaceSecurityDomain.bind (fun _ => ownerDomain pair.2) }", "", "def stackFor (domain : Nat) (iface : IfaceData) : List Nat :=", "  if iface.stack = [] then [] else if iface.stack = [1] then [domain + 10] else [2, domain + 10]", "def allowedRecord (domain : Nat) (iface : IfaceData) : Bool :=", "  !iface.stack.isEmpty || decide (ownerDomain iface.owner = some domain)", "", f"def config : DataPlaneForwarding.DataPlaneModel := dataPlaneModelFromRecords taggedDevices {base}.ifaces {base}.routes {base}.links {base}.switches", f"def redSources : List Nat := {base}.redSources", "def domains : List Nat := " + lean_list([str(d) for d in domains]), "", "lemma peer_tag_checks : TableDrivenPeerTagAgreement taggedDevices := by", f"  unfold TableDrivenPeerTagAgreement taggedDevices {base}.devices ownerTag ownerDomain saMatchesPolicy SameWireAssociation; decide", "lemma peer_tags_justified_by_wire_s_as : PeerTagAgreement config :=", f"  table_driven_peer_tag_agreement_sound taggedDevices {base}.ifaces {base}.routes {base}.links {base}.switches peer_tag_checks", ""]
     for domain in domains:
         n = str(domain)
         port_name = "domainIfaces" + n
@@ -70,9 +70,9 @@ def main():
             f"  unfold {base}.routes {expand}; decide",
             f"lemma link_checks{n} : ∀ edge ∈ {base}.links, allowedRecord {n} (ifaceAt {port_name} edge.1) = true → (ifaceAt {port_name} edge.1).stack = (ifaceAt {port_name} edge.2).stack ∧ allowedRecord {n} (ifaceAt {port_name} edge.2) = true := by",
             f"  unfold {base}.links {expand}; decide",
-            f"lemma switch_checks{n} : ∀ edge ∈ {base}.switches, allowedRecord {n} (ifaceAt {port_name} edge.1) = true → ((ifaceAt {port_name} edge.1).stack = (ifaceAt {port_name} edge.2).stack ∧ (deviceAt taggedDevices (ifaceAt {port_name} edge.1).owner).inbound = []) ∧ allowedRecord {n} (ifaceAt {port_name} edge.2) = true := by",
+            f"lemma switch_checks{n} : ∀ edge ∈ {base}.switches, allowedRecord {n} (ifaceAt {port_name} edge.1) = true → ((ifaceAt {port_name} edge.1).stack = (ifaceAt {port_name} edge.2).stack ∧ (deviceAt taggedDevices (ifaceAt {port_name} edge.1).owner).ingressPolicies = []) ∧ allowedRecord {n} (ifaceAt {port_name} edge.2) = true := by",
             f"  unfold {base}.switches {expand}; decide",
-            f"lemma forward_default_checks{n} : ∀ d ∈ ({{}} : DeviceData) :: taggedDevices, d.forwardFallback = .deny := by",
+            f"lemma forward_default_checks{n} : ∀ d ∈ ({{}} : DeviceData) :: taggedDevices, d.forwardDefaultPolicy = .deny := by",
             f"  unfold {expand}; decide",
             f"lemma forward_checks{n} : TableDrivenDomainForwardChecks taggedDevices {port_name} (allowedRecord {n}) := by",
             f"  unfold TableDrivenDomainForwardChecks {expand}; decide",
@@ -100,27 +100,35 @@ def main():
     declarations += [
         "lemma source_domains_checked : ∀ p ∈ redSources, config.ifaceSecurityDomain p ∈ domains.map some := by",
         f"  unfold redSources {base}.redSources config dataPlaneModelFromRecords taggedDevices ownerTag ownerDomain domains {base}.devices {base}.ifaces; decide",
-        "theorem snapshot_rg008_ipv4_esp_delivery : Requirements.plaintext_delivery_preserves_security_enclave config redSources := by",
-        "  intro start finish actions sourceDomain recipientDomain origin sourceLevel run delivered recipientLevel",
-        "  have member : some sourceDomain ∈ domains.map some := by",
-        "    rw [← sourceLevel]",
-        "    exact source_domains_checked start.iface origin.1",
-        "  have domainMember : sourceDomain ∈ domains := by simpa using member",
-        "  simp only [domains, List.mem_cons, List.not_mem_nil, or_false] at domainMember",
-        "  rcases domainMember with " + " | ".join("rfl" for _ in domains)
+        "lemma checked_enclave_interfaces (domain : Nat) (member : domain ∈ domains) :",
+        "    Nonempty (Requirements.EnclaveInterfaceChecks config redSources domain) := by",
+        "  simp only [domains, List.mem_cons, List.not_mem_nil, or_false] at member",
+        "  rcases member with " + " | ".join("rfl" for _ in domains),
     ]
-    for domain in domains:
-        n = str(domain)
-        declarations += [f"  · exact Requirements.delivered_domain_from_local_checks config domainLayout{n} domainAllowed{n} redSources {n}",
-                         f"      local_domain_conditions{n} source_checks{n} recipient_checks{n} origin sourceLevel run delivered recipientLevel"]
-    declarations += [
-        "",
-        "theorem snapshot_rg008_full_label_delivery {start finish : DataPlaneForwarding.ForwardingState} {actions : List DataPlaneForwarding.ForwardingAction} {source recipient : Nat}",
-        "    (origin : Requirements.RedPayloadOrigin config redSources start) (sourceLevel : config.ifaceSecurityDomain start.iface = some source)",
-        "    (run : (lts config).MTr start actions finish) (delivered : finish.datapathStage = .delivered)",
-        "    (recipientLevel : config.ifaceSecurityDomain finish.iface = some recipient) : fullLevel source = fullLevel recipient :=",
-        "  congrArg fullLevel (snapshot_rg008_ipv4_esp_delivery start finish actions source recipient origin sourceLevel run delivered recipientLevel)",
-        "",
+    for n in domains:
+        declarations.append(f"  · exact ⟨⟨domainLayout{n}, domainAllowed{n}, local_domain_conditions{n}, source_checks{n}, recipient_checks{n}⟩⟩")
+    declarations += ["""
+theorem snapshot_rg008_ipv4_esp_delivery : Requirements.enclave_delivery_on_ipsec_network config redSources :=
+  Requirements.enclave_delivery_of_checked_interfaces source_domains_checked checked_enclave_interfaces
+
+theorem snapshot_rg008_full_label_delivery {start finish : MultiProtocolForwarding.TunnelForwardingState}
+    {actions : List MultiProtocolForwarding.TunnelForwardingAction} {source recipient : Nat}
+    (origin : Requirements.MultiProtocolRedOrigin redSources start) (sourceLevel : config.ifaceSecurityDomain start.iface = some source)
+    (run : MultiProtocolForwarding.ForwardsAlongTrace (MultiProtocolForwarding.ipsecOnly config) start actions finish)
+    (delivered : finish.datapathStage = .delivered) (recipientLevel : config.ifaceSecurityDomain finish.iface = some recipient) :
+    fullLevel source = fullLevel recipient :=
+  congrArg fullLevel (snapshot_rg008_ipv4_esp_delivery start finish actions source recipient origin sourceLevel run delivered recipientLevel)
+
+theorem recorded_ip_delivery : Requirements.plaintext_delivery_preserves_security_enclave config redSources := by
+  intro start finish actions sourceDomain destinationDomain origin sourceLevel run delivered recipientLevel
+  have member : some sourceDomain ∈ domains.map some := by
+    rw [← sourceLevel]
+    exact source_domains_checked start.iface origin.1
+  have domainMember : sourceDomain ∈ domains := by simpa using member
+  obtain ⟨check⟩ := checked_enclave_interfaces _ domainMember
+  exact Requirements.delivered_domain_from_local_checks config check.stack check.allowed redSources sourceDomain
+    check.steps check.starts check.recipients origin sourceLevel run delivered recipientLevel
+""",
         "def expectedEncapStack : Nat → List Nat := domainLayout" + str(domains[0]),
         "",
         "end TDN.Deployments." + args.namespace,

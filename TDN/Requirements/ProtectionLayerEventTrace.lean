@@ -20,7 +20,7 @@ inductive ProtectionLayerStep (payload : PayloadId) : List String → NetworkEve
   | neutral (layers : List String) (event : NetworkEvent) (ignored : ProtectionLayerNeutral event) :
       ProtectionLayerStep payload layers event layers
 
-def protectionLayerSystem (payload : PayloadId) : Cslib.LTS (List String) NetworkEvent :=
+def ProtectionLayerStep.lts (payload : PayloadId) : Cslib.LTS (List String) NetworkEvent :=
   ⟨ProtectionLayerStep payload⟩
 
 lemma protection_layer_addition_requires_encrypt {payload : PayloadId} {before after : List String}
@@ -47,10 +47,10 @@ lemma protection_layer_removal_requires_decrypt {payload : PayloadId} {before af
 
 theorem event_layers_addition_has_encrypt {payload : PayloadId} {before after : List String}
     {events : List NetworkEvent} {tunnel : String}
-    (run : (protectionLayerSystem payload).MTr before events after)
+    (run : (ProtectionLayerStep.lts payload).MTr before events after)
     (absent : tunnel ∉ before) (present : tunnel ∈ after) : .encrypt payload tunnel ∈ events := by
   obtain ⟨earlier, later, left, event, right, sequence, first, step, last, missing, found⟩ :=
-    TraceEvents.changing_predicate_has_event (protectionLayerSystem payload)
+    TraceEvents.changing_predicate_has_event (ProtectionLayerStep.lts payload)
       (fun layers => tunnel ∉ layers) run absent (fun valid => valid present)
   have equal := protection_layer_addition_requires_encrypt step missing (Classical.not_not.mp found)
   rw [sequence, equal]
@@ -58,10 +58,10 @@ theorem event_layers_addition_has_encrypt {payload : PayloadId} {before after : 
 
 theorem event_layers_removal_has_decrypt {payload : PayloadId} {before after : List String}
     {events : List NetworkEvent} {tunnel : String}
-    (run : (protectionLayerSystem payload).MTr before events after)
+    (run : (ProtectionLayerStep.lts payload).MTr before events after)
     (present : tunnel ∈ before) (absent : tunnel ∉ after) : .decrypt payload tunnel ∈ events := by
   obtain ⟨earlier, later, left, event, right, sequence, first, step, last, found, missing⟩ :=
-    TraceEvents.changing_predicate_has_event (protectionLayerSystem payload)
+    TraceEvents.changing_predicate_has_event (ProtectionLayerStep.lts payload)
       (fun layers => tunnel ∈ layers) run present absent
   have equal := protection_layer_removal_requires_decrypt step found missing
   rw [sequence, equal]
@@ -73,21 +73,21 @@ lemma nonnetwork_event_is_layer_neutral (event : NetworkEvent)
 
 theorem layer_run_from_network_filter {payload : PayloadId} {events : List NetworkEvent}
     {before after : List String}
-    (run : (protectionLayerSystem payload).MTr before
+    (run : (ProtectionLayerStep.lts payload).MTr before
       (events.filter NetworkEvent.NetworkOperation) after) :
-    (protectionLayerSystem payload).MTr before events after := by
+    (ProtectionLayerStep.lts payload).MTr before events after := by
   induction events generalizing before with
   | nil => exact run
   | cons event rest ih =>
     cases selected : event.NetworkOperation with
     | false =>
-      have tail : (protectionLayerSystem payload).MTr before
+      have tail : (ProtectionLayerStep.lts payload).MTr before
           (rest.filter NetworkEvent.NetworkOperation) after := by
         simpa only [List.filter_cons, selected, Bool.false_eq_true, ↓reduceIte] using run
       exact .stepL (ProtectionLayerStep.neutral before event (nonnetwork_event_is_layer_neutral event selected))
         (ih tail)
     | true =>
-      have whole : (protectionLayerSystem payload).MTr before
+      have whole : (ProtectionLayerStep.lts payload).MTr before
           (event :: rest.filter NetworkEvent.NetworkOperation) after := by
         simpa only [List.filter_cons, selected, ↓reduceIte] using run
       cases whole with
@@ -95,19 +95,19 @@ theorem layer_run_from_network_filter {payload : PayloadId} {events : List Netwo
 
 lemma neutral_events_preserve_layers {payload : PayloadId} (layers : List String)
     (events : List NetworkEvent) (neutral : ∀ event ∈ events, ProtectionLayerNeutral event) :
-    (protectionLayerSystem payload).MTr layers events layers := by
+    (ProtectionLayerStep.lts payload).MTr layers events layers := by
   induction events with
   | nil => exact .refl
   | cons event rest ih =>
     exact .stepL (ProtectionLayerStep.neutral layers event (neutral event (by simp)))
       (ih (fun next member => neutral next (by simp [member])))
 
-lemma event_trace_split {S A : Type} (system : Cslib.LTS S A)
+lemma event_trace_split {S A : Type} (lts : Cslib.LTS S A)
     {start finish : S} {earlier later : List A} {action : A}
-    (run : system.MTr start (earlier ++ action :: later) finish) :
-    ∃ before after, system.MTr start earlier before ∧ system.Tr before action after ∧
-      system.MTr after later finish := by
-  obtain ⟨before, first, rest⟩ := (Cslib.LTS.MTr.append_iff system).mp run
+    (run : lts.MTr start (earlier ++ action :: later) finish) :
+    ∃ before after, lts.MTr start earlier before ∧ lts.Tr before action after ∧
+      lts.MTr after later finish := by
+  obtain ⟨before, first, rest⟩ := (Cslib.LTS.MTr.append_iff lts).mp run
   cases rest with
   | stepL step tail => exact ⟨before, _, first, step, tail⟩
 
@@ -130,11 +130,11 @@ lemma protection_layer_transmit_shape {payload observed : PayloadId} {before aft
 lemma receive_to_transmit_layer_run {payload : PayloadId} {start finish received sent : List String}
     {earlier middle later : List NetworkEvent} {ingress egress : String}
     {receiveClass sendClass : TrafficClass}
-    (run : (protectionLayerSystem payload).MTr start
+    (run : (ProtectionLayerStep.lts payload).MTr start
       (earlier ++ [.receive payload ingress received receiveClass] ++ middle ++
         [.transmit payload egress sent sendClass] ++ later) finish) :
-    (protectionLayerSystem payload).MTr received middle sent := by
-  have firstSplit : (protectionLayerSystem payload).MTr start
+    (ProtectionLayerStep.lts payload).MTr received middle sent := by
+  have firstSplit : (ProtectionLayerStep.lts payload).MTr start
       (earlier ++ .receive payload ingress received receiveClass ::
         (middle ++ .transmit payload egress sent sendClass :: later)) finish := by
     simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using run

@@ -1,5 +1,5 @@
+import TDN.Requirements.MultiProtocolPacketDefinitions
 import TDN.Import.SnapshotLoader
-import TDN.Requirements.DoubleEncryptionOnBlackLinks
 import TDN.Models.TunnelSaOriginAttribution
 
 namespace TDN.Deployments.ProfileBaseline_DataPlane
@@ -35,7 +35,7 @@ lemma link_checks : ∀ edge ∈ links, (ifaceAt ifaces edge.1).stack = (ifaceAt
   unfold links ifaces; native_decide
 lemma switch_checks : ∀ edge ∈ switches, (ifaceAt ifaces edge.1).stack = (ifaceAt ifaces edge.2).stack ∧ (deviceAt devices (ifaceAt ifaces edge.1).owner).ingressPolicies = [] := by
   unfold switches ifaces devices; native_decide
-lemma forward_default_checks : ∀ device ∈ ({} : DeviceData) :: devices, device.forwardFallback = .deny := by
+lemma forward_default_checks : ∀ device ∈ ({} : DeviceData) :: devices, device.forwardDefaultPolicy = .deny := by
   unfold devices; native_decide
 lemma output_checks : TableDrivenOutputChecks devices ifaces := by
   unfold TableDrivenOutputChecks devices ifaces; native_decide
@@ -46,10 +46,20 @@ lemma local_stack_conditions : PerHopEncapConditions config expectedEncapStack :
   local_stack_conditions_of_finite_checks devices ifaces routes links switches
     route_owner_checks link_checks switch_checks forward_default_checks forward_checks output_checks outer_route_checks
 
-theorem every_transmission_has_iface_stack {start finish : DataPlaneForwarding.ForwardingState} {actions : List ForwardingAction}
-    (run : (lts config).MTr start actions finish) (initial : EncapStackConsistent config expectedEncapStack start)
-    (ready : finish.datapathStage = .egressReady) : finish.frame.encapLayerIds = expectedEncapStack finish.iface :=
-  egress_packet_has_expected_encap_stack config expectedEncapStack local_stack_conditions run initial ready
+def forwardingModel := MultiProtocolForwarding.ipsecOnly config
+
+lemma forwarding_conditions : MultiProtocolForwarding.LocalConditions forwardingModel expectedEncapStack :=
+  MultiProtocolForwarding.ipsec_only_local_conditions local_stack_conditions
+
+theorem every_transmission_has_iface_stack
+    {start finish : MultiProtocolForwarding.TunnelForwardingState}
+    {actions : List MultiProtocolForwarding.TunnelForwardingAction}
+    (run : MultiProtocolForwarding.ForwardsAlongTrace forwardingModel start actions finish)
+    (initial : MultiProtocolForwarding.EncapStackConsistent forwardingModel expectedEncapStack start)
+    (ready : finish.datapathStage = .egressReady) :
+    finish.frame.body.protectionLayers = expectedEncapStack finish.iface := by
+  have invariant := MultiProtocolForwarding.all_traces_preserve_stack _ _ forwarding_conditions run initial
+  simpa only [ready] using invariant.2
 
 load_network_records redSources : List Nat from "../../data/evidence/ProfileBaseline_DataPlane.json" ["TDN.Deployments.ProfileBaseline_DataPlane.redSources"]
 
@@ -59,8 +69,7 @@ lemma sources_checked : ∀ p ∈ redSources, expectedEncapStack p = [] ∧ conf
   unfold redSources expectedEncapStack config expectedEncapStackFromRecords dataPlaneModelFromRecords ifaces; native_decide
 lemma black_ifaces_checked : ∀ p ∈ blackIfaces, expectedEncapStack p = [2, 1] := by
   unfold blackIfaces expectedEncapStack expectedEncapStackFromRecords ifaces; native_decide
-theorem snapshot_rg007_ipv4_esp_packet_stack : Requirements.red_traffic_is_doubly_encrypted_on_black_links config redSources blackIfaces :=
-  Requirements.protected_red_stack_from_local_checks config expectedEncapStack redSources blackIfaces
-    local_stack_conditions sources_checked black_ifaces_checked
+theorem snapshot_rg007_ipv4_esp_packet_stack : Requirements.red_payload_has_two_layers_at_black_egress forwardingModel redSources blackIfaces :=
+  Requirements.black_egress_layers_of_checked_interfaces forwarding_conditions sources_checked black_ifaces_checked
 
 end TDN.Deployments.ProfileBaseline_DataPlane

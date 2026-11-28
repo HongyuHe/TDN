@@ -74,7 +74,7 @@ inductive ReassemblyStep {Key Producer Header Wire Annotation Plain : Type} [Dec
         { before with fragments := []
                       accepted := before.accepted ++ [⟨context, packet.bytes, plaintext⟩] }
 
-def system {Key Producer Header Wire Annotation Plain : Type} [DecidableEq Header]
+def lts {Key Producer Header Wire Annotation Plain : Type} [DecidableEq Header]
     (produces : Message Key Producer Wire Annotation → Prop)
     (authenticates : List (Message Key Producer Wire Annotation) →
       Decoded Key Wire Plain → Prop) :
@@ -98,7 +98,7 @@ lemma local_publication_preserves
     (sound : AuthenticationSound compatible project authenticates)
     (property : Message Key Producer Wire Annotation → Prop)
     (publication : ∀ message, produces message → property message) :
-    (system (Header := Header) produces authenticates).TrInv
+    (lts (Header := Header) produces authenticates).TrInv
       (Safe compatible project property) := by
   intro before action after step safe
   cases step with
@@ -135,7 +135,7 @@ theorem all_accepted_messages_inherit_publication_property
     (property : Message Key Producer Wire Annotation → Prop)
     (publication : ∀ message, produces message → property message)
     {after : ReassemblyState Key Producer Header Wire Annotation Plain} {actions : List ReassemblyAction}
-    (run : (system produces authenticates).MTr ⟨[], [], []⟩ actions after) :
+    (run : (lts produces authenticates).MTr ⟨[], [], []⟩ actions after) :
     ∀ decoded ∈ after.accepted,
       (∃ message ∈ after.published, Matches compatible project message decoded) ∧
       (∀ message ∈ after.published, Matches compatible project message decoded → property message) := by
@@ -159,7 +159,7 @@ theorem accepted_messages_from_seeded_history
     (publication : ∀ message, produces message → property message)
     {before after : ReassemblyState Key Producer Header Wire Annotation Plain} {actions : List ReassemblyAction}
     (initial : Safe compatible project property before)
-    (run : (system produces authenticates).MTr before actions after) :
+    (run : (lts produces authenticates).MTr before actions after) :
     ∀ decoded ∈ after.accepted,
       (∃ message ∈ after.published, Matches compatible project message decoded) ∧
       (∀ message ∈ after.published, Matches compatible project message decoded → property message) := by
@@ -175,9 +175,9 @@ theorem published_messages_were_produced
     (authenticates : List (Message Key Producer Wire Annotation) →
       Decoded Key Wire Plain → Prop)
     {after : ReassemblyState Key Producer Header Wire Annotation Plain} {actions : List ReassemblyAction}
-    (run : (system produces authenticates).MTr ⟨[], [], []⟩ actions after) :
+    (run : (lts produces authenticates).MTr ⟨[], [], []⟩ actions after) :
     ∀ message ∈ after.published, produces message := by
-  have preserved : (system (Header := Header) produces authenticates).TrInv
+  have preserved : (lts (Header := Header) produces authenticates).TrInv
       (fun state => ∀ message ∈ state.published, produces message) := by
     intro before action after step old
     cases step with

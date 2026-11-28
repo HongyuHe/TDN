@@ -8,7 +8,7 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel
 
 set_option maxRecDepth 1000000
 
-lemma device_structure_checked (base : Deployment) :
+lemma device_structure_checked (base : MscNetwork) :
     ProcessingStructuralChecks (records.deployment base) records.inventory := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold_check_parameters; native_decide

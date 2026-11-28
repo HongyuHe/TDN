@@ -12,7 +12,7 @@ def FlowInventory (selected : HybridIpsecMacsecFlowEndpoints) : Prop :=
     inner.layer = .inner ∧ outer.layer = .outer ∧
     (∀ tunnel ∈ [inner, outer], ∃ sender ∈ records.components, ∃ receiver ∈ records.components,
       sender.id = tunnel.sender ∧ receiver.id = tunnel.receiver ∧
-      sender.infrastructure = true ∧ receiver.infrastructure = true ∧
+      sender.isInfrastructure = true ∧ receiver.isInfrastructure = true ∧
       sender.layer = some tunnel.layer ∧ receiver.layer = some tunnel.layer ∧
       sender.site ≠ receiver.site ∧
       (tunnel.protocol = .ipsec → sender.kind = .vpn ∧ receiver.kind = .vpn) ∧
@@ -51,18 +51,18 @@ lemma flows_valid (independentKeys : String → String → Prop)
   refine ⟨inner, innerMember, outer, outerMember, innerName, outerName, innerLayer, outerLayer,
     keys, endpoints, networks, ?_⟩
   intro macsec
-  exact ⟨"A", "B", by native_decide, fun device member relevant layer => sites macsec device member layer⟩
+  exact ⟨"A", "B", by native_decide, fun device member layer => sites macsec device member layer⟩
 
 lemma recorded_authentication_flags : ∀ component ∈ records.components,
-    deployment.certificateAuthenticated component.id = false ∧
-    deployment.preSharedCAKAuthenticated component.id = false := by native_decide
+    deployment.isCertificateAuthenticated component.id = false ∧
+    deployment.isPreSharedCAKAuthenticated component.id = false := by native_decide
 
 lemma architecture_services : ArchitectureServices deployment := by
   refine ⟨⟨?_, ?_⟩, ?_⟩
-  · intro component member relevant authenticated
+  · intro component member authenticated
     have disabled := (recorded_authentication_flags component member).1
     simp [disabled] at authenticated
-  · intro component member relevant authenticated
+  · intro component member authenticated
     have disabled := (recorded_authentication_flags component member).2
     simp [disabled] at authenticated
   · have sameLevel : ∀ first ∈ records.components, ∀ second ∈ records.components,

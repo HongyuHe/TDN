@@ -33,11 +33,11 @@ lemma event_member_has_segments {event : NetworkEvent} {events : List NetworkEve
 
 theorem nested_tunnel_names_require_ordered_encryptions {payload : PayloadId}
     {events : List NetworkEvent} {layers : List String} {outer inner : String}
-    (run : (protectionLayerSystem payload).MTr [] events layers)
+    (run : (ProtectionLayerStep.lts payload).MTr [] events layers)
     (nested : OuterWrapsInner outer inner layers) :
     Before events (.encrypt payload inner) (.encrypt payload outer) := by
   obtain ⟨earlier, later, left, event, right, sequence, first, step, last, missing, found⟩ :=
-    TraceEvents.changing_predicate_has_event (protectionLayerSystem payload)
+    TraceEvents.changing_predicate_has_event (ProtectionLayerStep.lts payload)
       (fun stack => ¬ OuterWrapsInner outer inner stack) run (by simp [OuterWrapsInner])
       (fun absent => absent nested)
   obtain ⟨operation, innerPresent⟩ := outer_wraps_inner_creation step missing (Classical.not_not.mp found)
@@ -69,12 +69,12 @@ lemma protection_layer_step_reversed {payload : PayloadId} {before after : List 
     cases event <;> simp_all [ProtectionLayerNeutral, reverseProtectionEvent]
 
 lemma protection_layer_trace_reversed {payload : PayloadId} {before after : List String}
-    {events : List NetworkEvent} (run : (protectionLayerSystem payload).MTr before events after) :
-    (protectionLayerSystem payload).MTr after (events.reverse.map reverseProtectionEvent) before := by
+    {events : List NetworkEvent} (run : (ProtectionLayerStep.lts payload).MTr before events after) :
+    (ProtectionLayerStep.lts payload).MTr after (events.reverse.map reverseProtectionEvent) before := by
   induction run with
   | refl => exact .refl
   | @stepL first event next rest last step tail ih =>
-    have appended := (Cslib.LTS.MTr.append_iff (protectionLayerSystem payload)).mpr
+    have appended := (Cslib.LTS.MTr.append_iff (ProtectionLayerStep.lts payload)).mpr
       ⟨next, ih, .stepL (protection_layer_step_reversed step) .refl⟩
     simpa only [List.reverse_cons, List.map_append, List.map_singleton] using appended
 
@@ -92,7 +92,7 @@ lemma reversed_encryptions_are_ordered_decryptions {events : List NetworkEvent}
 
 theorem nested_tunnel_names_require_ordered_decryptions {payload : PayloadId}
     {events : List NetworkEvent} {layers : List String} {outer inner : String}
-    (run : (protectionLayerSystem payload).MTr layers events [])
+    (run : (ProtectionLayerStep.lts payload).MTr layers events [])
     (nested : OuterWrapsInner outer inner layers) :
     Before events (.decrypt payload outer) (.decrypt payload inner) := by
   exact reversed_encryptions_are_ordered_decryptions

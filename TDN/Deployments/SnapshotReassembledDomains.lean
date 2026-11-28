@@ -34,7 +34,7 @@ theorem reassembled_bytes_have_recipient_full_label {Header Byte : Type}
     {pieces : List (Fragmentation.PayloadFragment Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
     {header : Header}
     {result : Fragmentation.PayloadDatagram Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat)}
-    (run : (ReassemblyOrigins.system
+    (run : (ReassemblyOrigins.lts
       (Requirements.ArrivedFragment config redSources recipientIface)).MTr [] actions pieces)
     (accepted : ReassemblyOrigins.assemble header pieces = some result) :
     ∀ byte ∈ result.bytes, fullLevel byte.domain = fullLevel destinationDomain := by
@@ -70,7 +70,7 @@ theorem reassembled_bytes_have_recipient_full_label {Header Byte : Type}
     {pieces : List (Fragmentation.PayloadFragment Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
     {header : Header}
     {result : Fragmentation.PayloadDatagram Header (ReassemblyOrigins.ByteOrigin Byte Nat Nat)}
-    (run : (ReassemblyOrigins.system
+    (run : (ReassemblyOrigins.lts
       (Requirements.ArrivedFragment config redSources recipientIface)).MTr [] actions pieces)
     (accepted : ReassemblyOrigins.assemble header pieces = some result) :
     ∀ byte ∈ result.bytes, fullLevel byte.domain = fullLevel destinationDomain := by

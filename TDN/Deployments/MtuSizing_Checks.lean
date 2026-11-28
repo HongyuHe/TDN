@@ -8,7 +8,7 @@ def RouteProgramCheck (records : Records) (roles : List SizingRole)
     (output : Bool) (route : DataPlaneForwarding.FibRoute) : Prop :=
   let configuration := records.configuration
   (requiredSizing roles route.egress = true ∨ configuration.ip.egressPolicies route.egress ≠ []) →
-    (if output then configuration.ip.outputFallback else configuration.ip.forwardFallback) route.egress = .deny ∧
+    (if output then configuration.ip.outputDefaultPolicy else configuration.ip.forwardDefaultPolicy) route.egress = .deny ∧
     DataPlaneForwarding.SizedProgramChecks []
       ((if output then configuration.ip.outputRules else configuration.ip.forwardRules) route.egress) route
       (configuration.ip.interfaceName route.ingress) (configuration.ip.interfaceName route.egress)

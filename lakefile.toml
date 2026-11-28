@@ -1,13 +1,13 @@
 name = "tdn"
-version = "3.4.0"
-defaultTargets = ["TDN"]
+version = "3.5.0"
+defaultTargets = ["TDN", "datapath"]
 
 [leanOptions]
 autoImplicit = false
 
 [[lean_lib]]
 name = "TDN"
-needs = ["evidence_data"]
+needs = ["evidence_data", "fresh_vlan0_trace"]
 
 [[require]]
 name = "mathlib"
@@ -24,3 +24,12 @@ name = "evidence_data"
 path = "data/evidence"
 text = true
 filter = { extension = ["json"] }
+
+[[input_file]]
+name = "fresh_vlan0_trace"
+path = "data/snapshots/msc-2026-11-27T045545Z-vlan0-datapath/execution.json"
+text = true
+
+[[lean_exe]]
+name = "datapath"
+root = "TDN.Tools.Datapath"

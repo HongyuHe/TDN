@@ -39,7 +39,7 @@ def main():
                 (args.traces / (name + ".json")).write_text(json.dumps(trace, indent=2) + "\n")
                 modules.append("TDN.Deployments." + name)
                 print(name, len(trace["actions"]))
-    Path("TDN/Deployments/SnapshotMixedDeliverySuite.lean").write_text(
+    Path("TDN/Deployments/SnapshotHybridIpsecMacsecDeliverySuite.lean").write_text(
         "\n".join("import " + module for module in modules) + "\n")
 
 

@@ -9,9 +9,9 @@ def LocalInputDestinationChecked (configuration : TunnelForwardingModel) (state 
     configuration.ip.localAddress state.iface header.destination
 
 lemma step_preserves_local_input_destination {configuration : TunnelForwardingModel} {before after : TunnelForwardingState}
-    {operation : TunnelForwardingAction} (step : TunnelForwardingStep configuration before operation after)
+    {operation : TunnelForwardingAction} (step : DeviceDatapath.Step configuration before operation after)
     (valid : LocalInputDestinationChecked configuration before) :
     LocalInputDestinationChecked configuration after := by
-  cases step <;> simp_all [LocalInputDestinationChecked]
+  cases_datapath step <;> simp_all [LocalInputDestinationChecked]
 
 end TDN.MultiProtocolForwarding

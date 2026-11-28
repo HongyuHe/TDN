@@ -2,13 +2,13 @@
 
 `TDN/Models` provides network models and general proofs that can be applied to different configurations and snapshots. The modules describe packet processing, topology, filtering, encryption layers, authentication, fragmentation, generated replies, authenticated operations and cover traffic. A caller supplies the relevant configuration and proves the theorem's premises for that configuration.
 
-The catalog covers all 112 active Lean files in `TDN/Models`. It indexes 1070 explicitly named declarations and 86 explicit instances. Each index links to its source line. Constructors, structure-field projections, and automatically derived declarations are represented by their parent types.
+The catalog covers all 131 active Lean files in `TDN/Models`. It indexes 1265 explicitly named declarations and 98 explicit instances. Each index links to its source line. Constructors, structure-field projections, and automatically derived declarations are represented by their parent types.
 
 Each module section explains its purpose, principal results, and conditions for reuse. The expandable declaration index in each section links every named declaration to its source line. The source links are relative to the repository so they remain usable in another checkout and on GitHub.
 
 ## How to read the library
 
-A **model** describes the states and operations considered by a proof. For example, `DataPlaneForwarding.ForwardingStep` describes one packet-processing operation. An **invariant** is a condition that remains true after every permitted step when it is true initially. A **trace** is a finite sequence of permitted steps. A theorem about every trace can cover arbitrarily long finite executions without enumerating them.
+A **model** describes the states and operations considered by a proof. For example, `DeviceDatapath.Step` describes one packet-processing operation. An **invariant** is a condition that remains true after every permitted step when it is true initially. A **trace** is a finite sequence of permitted steps. A theorem about every trace can cover arbitrarily long finite executions without enumerating them.
 
 A **predicate** is a condition on a value, such as whether a node is a firewall. A **contract** is an explicitly required guarantee from another model or implementation. A **soundness theorem** proves that passing a check is sufficient for the condition claimed by that check. An **induction proof** establishes an initial case and proves that one more permitted step preserves the result. The same argument then covers any finite number of steps.
 
@@ -19,7 +19,7 @@ Lean declarations serve the following roles:
 | Lean construct | Meaning in the library |
 | --- | --- |
 | `structure` | A record with named fields, such as a route or device. A structure ending in `: Prop` packages logical conditions that need proofs. |
-| `inductive` | A type or relation defined by its permitted cases. The constructors of `DataPlaneForwarding.ForwardingStep` specify which packet-processing steps exist. |
+| `inductive` | A type or relation defined by its permitted cases. Each constructor of `DeviceDatapath.Step` identifies the component that permits a packet operation. |
 | `def` | A named computation or expression. A definition returning `Prop` states a condition, such as a required relationship between interfaces. |
 | `abbrev` | A short name for another expression or type. |
 | `lemma` | A checked supporting result, such as preservation by one step, a finite record check, or the assembly of local assumptions. |
@@ -37,7 +37,7 @@ Lean declarations serve the following roles:
 | `system.TrInv property` | Every permitted step preserves `property`. |
 | `Relation.ReflTransGen edge a b` | A path of zero or more edges connects `a` to `b`. |
 
-A principal theorem retains that role when another theorem uses it. For example, `forwarding_preserves_encap_stack` is a reusable result supported by the lemma `hop_preserves_encap_stack`. Concrete evidence uses lemmas for edge checks, initial states, and local conditions, then theorems for the resulting network property. The choice of keyword depends on the result's role; a proof using `by native_decide` can establish either a supporting fact or a final result. Lean checks both kinds of proof in the same way.
+A principal theorem retains that role when another theorem uses it. For example, `all_traces_preserve_stack` is a reusable result supported by the lemma `step_preserves_stack`. Concrete evidence uses lemmas for edge checks, initial states, and local conditions, then theorems for the resulting network property. The choice of keyword depends on the result's role; a proof using `by native_decide` can establish either a supporting fact or a final result. Lean checks both kinds of proof in the same way.
 
 The word **stack** means the ordered list of encryption-layer identifiers in a modeled packet. The first tag is the outermost layer. For example, `[2, 11]` describes Outer layer `2` surrounding Inner layer `11`. The tags identify protection layers in the proof. Actual addresses, protocol fields, and SPIs have separate fields.
 
@@ -51,7 +51,6 @@ Choose the type by the information the proof needs.
 
 | A proof needs to know… | Lean type | What the value contains |
 | --- | --- | --- |
-| Which IPsec layers surround a packet at a forwarding interface | `DataPlaneForwarding.IpsecFrame` | The packet header, its source domain and the ordered IPsec layers. |
 | How IPsec, MACsec or an Ethernet tunnel wraps another frame | `LayeredFrame.TunnelFrame` | The nested packet bodies and the headers saved or restored at each boundary. Its `EthernetTunnelHeader` identifies the tunnel endpoints and peer session. |
 | What an Ethernet interface can inspect on receipt | `LinkAdmission.EthernetFrame` | The decoded Ethernet header, its original bytes and the payload bytes. |
 | How splitting bytes and joining them back together preserves a payload | `Fragmentation.PayloadDatagram` and `PayloadFragment` | A header and a list of bytes. Each fragment also carries its offset. |
@@ -64,13 +63,13 @@ ACL checks share one first-match evaluator. A `PacketPolicy.PacketAclRule` store
 
 Every project import in `TDN.Models` points to another model. The library includes general arguments about paths and packet sequences alongside networking models for particular operations, such as authenticated fragment reassembly. Deployment modules supply the records that let a proof apply those models to a network.
 
-The ten selected MSC specifications are defined together. Nine set the device scope to the whole deployment. RG-034 applies the graph rule for Outer Firewall placement directly. Eleven further role obligations live in a separate module and remain available to the full CSfC catalog. [Selected specifications](../TDN/Requirements/MscRequirements.lean), [conditions used by the selected specifications](../TDN/Requirements/ScopedMscRequirements.lean), [firewall placement](../TDN/Requirements/MscFirewallWaypointingTheorems.lean), [additional role obligations](../TDN/Requirements/ExtendedMscRoleSpecs.lean).
+Eight selected specifications define their network conditions directly. Six accept an optional device selector. The complete connectivity specification adds the reference roster and applicable duties to the Red-network connectivity conditions. The Outer Firewall placement specification uses the graph theorem, with inventory-derived roles when the catalog applies it. [Network requirements](../TDN/Requirements/MscNetworkRequirements.lean), [connectivity and placement](../TDN/Requirements/MscRequirements.lean), [role obligations](../TDN/Requirements/ExtendedMscRoleSpecs.lean).
 
 | Topic | Starting modules | What a caller supplies |
 | --- | --- | --- |
 | [Topology and packet policy](#topology-and-packet-policy) | `Waypointing`, `DisjointAddressRanges`, `OrderedAclFilter`, `IpsecAndAclRuleModel` | Edges, labels, ranges, ordered rules, and coverage of relevant connections. |
-| [IP packet execution](#ip-packet-execution) | `DataPlaneForwarding`, `EncapStackPreservation`, `TableDrivenDataPlane` | Devices, interfaces, routes, rules, policies, installed associations, links, and checked expected encapsulation stacks. |
-| [MACsec and mixed-protocol execution](#macsec-and-mixed-protocol-execution) | `MacsecPortProtection`, `NestedTunnelFrame`, `MultiProtocolForwarding` | MACsec settings, associations, logical/physical interfaces, carriers, and their connection to IP processing. |
+| [IP packet execution](#ip-packet-execution) | `DeviceDatapath`, `MultiProtocolEncapPreservation`, `TableDrivenDataPlane` | Devices, interfaces, routes, rules, policies, installed associations, links, and checked expected encapsulation stacks. |
+| [MACsec and mixed-protocol execution](#macsec-and-mixed-protocol-execution) | `MacsecPortProtection`, `NestedTunnelFrame`, `MultiProtocolForwarding` | MACsec settings, associations, logical/physical interfaces, L2 tunnels, and their connection to IP processing. |
 | [Generated replies](#generated-replies) | `KernelGeneratedReplies`, `IngressToOutputReplyPairChecks`, `SourceGuardedAutoReplyNetwork` | Reply-generation scope, source/output rules, route choices, and safety of allowed emissions. |
 | [Fragments, copied bytes, and reassembly](#fragments-copied-bytes-and-reassembly) | `DatagramFragmentationAndSimulation`, `MultiPacketByteFlows`, `AuthenticatedCiphertextReassembly` | Byte origins, assembly rules, encodings, and any authentication contract. |
 | [Trust and access](#trust-and-access) | `PkiAndPskTrustDomains`, `IkePeerSessionAgreement` | Authority/key ownership, reciprocal peer observations and trust relationships. |
@@ -83,22 +82,24 @@ The packet-stack proof follows the dependency chain shown below. Each arrow mean
 flowchart TD
     records["Imported devices, ifaces, routes, policies, and links"]
     checks["Finite checks, proved for the supplied records"]
-    local["PerHopEncapConditions for the resulting configuration"]
-    step["hop_preserves_encap_stack"]
-    trace["forwarding_preserves_encap_stack"]
-    result["egress_packet_has_expected_encap_stack and document-specific consequences"]
+    local["PerHopEncapConditions on the observed IP tables"]
+    shared["LocalConditions on the IPsec-only configuration"]
+    step["step_preserves_stack"]
+    trace["all_traces_preserve_stack"]
+    result["black_egress_layers_of_checked_interfaces"]
     records --> checks
     checks -->|"local_stack_conditions_of_finite_checks"| local
-    local --> step
+    local -->|"ipsec_only_local_conditions"| shared
+    shared --> step
     step -->|"CSLib: mtrInv_of_trInv"| trace
     trace --> result
 ```
 
-The finite checks and their soundness theorems avoid enumerating all possible packets. They inspect records such as rule atoms and address intervals, then prove that every packet matching those records has the required behavior. The graph and trace induction proofs extend those conditions to paths and executions of arbitrary finite length.
+The finite checks inspect network records. Their soundness theorems extend those checks to all modeled packets. For example, a rule can describe a whole address interval. The graph and trace induction proofs extend those conditions to paths and executions of arbitrary finite length.
 
 ## Example: a finite edge check supports an arbitrary-path theorem
 
-A four-node graph illustrates the complete proof structure. Nodes `0` and `1` connect to firewall `2`, which connects to node `3`. The graph has a real path from `0` to `3`. The property to prove is that every such path must visit the firewall.
+The graph contains the directed edges `0 → 1`, `1 → 2`, and `2 → 3`. Node `2` is the firewall. The proof establishes that every path from `0` to `3` visits node `2`.
 
 ```lean
 import TDN.Models.Waypointing
@@ -129,30 +130,30 @@ end NetworkModelsGuide
 
 `no_bypass` applies the existing general theorem. Its first supplied proof is `checked_edges`. `unfold edge firewall` exposes the definitions to the decision procedure. The two smaller proofs establish that node `0` is outside the firewall and that nodes `0` and `3` have different side labels. The library's induction argument then excludes every finite firewall-avoiding path between the endpoints. A different graph changes the data and edge checks while retaining that general argument.
 
-## Example: checked local processing determines the transmitted stack
+## How a local check establishes protection on a Black link
 
-The packet theorem states exactly which conditions connect local processing to a two-layer result. In the following example, `checks` is a proof of all `PerHopEncapConditions` for configuration `c` and expected stacks `expectedEncapStack`. A snapshot application can obtain that proof using the finite-check modules.
+The model assigns each interface the encryption layers expected there. The local proofs show that routing, filtering, encryption, switching and transmission respect that assignment. Lean applies the same argument to every step in a finite packet history. At a Black egress interface, the assignment places the Outer layer around the Inner layer.
 
 ```lean
-import TDN.Models.EncapStackPreservation
+import TDN.Models.MultiProtocolEncapPreservation
 
-open TDN.DataPlaneForwarding
+open TDN TDN.MultiProtocolForwarding
 
-example (env : DataPlaneModel) (expectedEncapStack : Nat → List Nat)
-    (checks : PerHopEncapConditions env expectedEncapStack)
-    (inner outer : Nat) (initialState finalState : State) (actions : List Action)
-    (run : ForwardsAlongTrace env initialState actions finalState)
-    (initial : EncapStackConsistent env expectedEncapStack initialState)
-    (ready : finalState.datapathStage = .egressReady)
-    (blackIface : expectedEncapStack finalState.iface = [outer, inner]) :
-    finalState.frame.encapLayerIds = [outer, inner] := by
-  have stack := egress_packet_has_expected_encap_stack env expectedEncapStack checks run initial ready
-  exact stack.trans blackIface
+example (model : TunnelForwardingModel) (stack : Nat → List Nat)
+    (checks : LocalConditions model stack) {start finish : TunnelForwardingState}
+    {actions : List TunnelForwardingAction}
+    (path : (DeviceDatapath.lts model).MTr start actions finish)
+    (initial : EncapStackConsistent model stack start)
+    (ready : finish.datapathStage = .egressReady)
+    (black : stack finish.iface = [2, 1]) :
+    finish.frame.body.protectionLayers = [2, 1] := by
+  have preserved := all_traces_preserve_stack model stack checks path initial
+  have layers : finish.frame.body.protectionLayers = stack finish.iface := by
+    simpa only [ready] using preserved.2
+  exact layers.trans black
 ```
 
-The premises identify a permitted finite execution, a valid starting state, a final state ready for transmission, and a final interface assigned the two-layer expected stack. `egress_packet_has_expected_encap_stack` proves that the final frame's tags equal the expected stack at that interface. `stack.trans blackIface` combines the two equalities to obtain `[outer, inner]`.
-
-`PerHopEncapConditions` is where the network-specific proof work enters the argument. Its fields require evidence about route ownership, links, switching, accepted forwarding and local output, and routing after encryption. `ExecutionEvents.nested_stack_requires_ordered_encryptions` can additionally identify the Inner and Outer encryption events in order when its placement and initial-stack premises hold.
+`MTr` means that the listed actions lead from the first state to the last. The proof also covers a list with zero actions. The supplied `checks` establish the assumptions of the stack theorem for the chosen model. Executions with recorded, changing IP headers have a corresponding theorem that tracks header coherence. [Symbolic stack proof](../TDN/Models/MultiProtocolEncapPreservation.lean) · [Header-aware proof](../TDN/Models/HeaderAwareEncapPreservation.lean)
 
 ## Applying the modules to another network
 
@@ -177,7 +178,7 @@ The implementation uses Lean 4.34.1 and the dependency revisions recorded in [la
 | Mathlib | Reflexive/transitive graph paths, list reasoning, bounded natural numbers, arithmetic support, and monotonicity. | `d13f23b723b8a846827a245b89c10fc7d3f11612` |
 | Lean and Std | Core types, decidability, and the `omega` arithmetic tactic. | Lean `v4.34.1` |
 
-`Models` defines network behavior and the premises connecting its records. CSLib supplies general trace reasoning, and Mathlib supplies general mathematical facts. For example, `EncapStackPreservation` first proves preservation for each network step, then calls `Cslib.LTS.mtrInv_of_trInv` to extend preservation to every finite trace.
+`Models` defines network behavior and the premises connecting its records. CSLib supplies general trace reasoning, and Mathlib supplies general mathematical facts. For example, `MultiProtocolEncapPreservation` first proves preservation for each network step, then calls `Cslib.LTS.mtrInv_of_trInv` to extend preservation to every finite trace.
 
 ## Complete module catalog
 
@@ -187,44 +188,614 @@ The catalog groups all modules by their primary purpose. Namespaces are listed s
 
 [Waypointing](#waypointing), [DisjointAddressRanges](#disjointaddressranges), [UnifiedIpv4Ipv6AddressKey](#unifiedipv4ipv6addresskey), [OrderedAclFilter](#orderedaclfilter), [IpsecAndAclRuleModel](#ipsecandaclrulemodel), [IpHeaderAclGuards](#ipheaderaclguards)
 
-### Checking recorded forwarding steps
+### DeviceDatapath
 
-A recorded path supplies the before and after packet states and the action at each hop. The checker constructs the steps permitted by the installed routes, filters, links and security associations. It accepts a recorded hop only when the entire resulting packet state and action agree. The recorded next interface and connection state provide candidates for the link and receive decisions. A candidate still needs a proof from the forwarding rules.
+Source: [DeviceDatapath.lean](../TDN/Models/DeviceDatapath.lean).
 
-Source: [RecordedForwarding.lean](../TDN/Models/RecordedForwarding.lean)
+One state records the interface, processing stage, and packet. Each protocol returns the next states that its installed rules allow. The theorem `mem_nextStates_iff` proves that the executable and the forwarding relation admit exactly the same individual steps.
 
 <details>
-<summary>All 5 named declarations in RecordedForwarding</summary>
+<summary>All 6 named declarations in DeviceDatapath</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `abbrev` | [`Hop`](../TDN/Models/RecordedForwarding.lean#L17) |
-| `def` | [`hop`](../TDN/Models/RecordedForwarding.lean#L20) |
-| `def` | [`candidates`](../TDN/Models/RecordedForwarding.lean#L23) |
-| `def` | [`admits`](../TDN/Models/RecordedForwarding.lean#L85) |
-| `theorem` | [`step_of_admits`](../TDN/Models/RecordedForwarding.lean#L88) |
+| `def` | [`receive`](../TDN/Models/DeviceDatapath.lean#L9) |
+| `def` | [`deliver`](../TDN/Models/DeviceDatapath.lean#L16) |
+| `def` | [`nextStates`](../TDN/Models/DeviceDatapath.lean#L22) |
+| `inductive` | [`Step`](../TDN/Models/DeviceDatapath.lean#L27) |
+| `theorem` | [`mem_nextStates_iff`](../TDN/Models/DeviceDatapath.lean#L40) |
+| `def` | [`lts`](../TDN/Models/DeviceDatapath.lean#L50) |
+
+Explicit instances:
+
+- [Instance at line 53](../TDN/Models/DeviceDatapath.lean#L53)
+- [Instance at line 56](../TDN/Models/DeviceDatapath.lean#L56)
 
 </details>
 
-### Forwarding an encapsulated IP packet onto a link
+### IpReply
 
-Both forwarding models route an already encapsulated packet using its visible IP header and send it across a link. The correspondence preserves the interface, stage, payload and nested IPsec associations. It uses the same route table, an enabled explicit-header representation, and physical links corresponding to the IP model’s links. It covers the Outer route lookup and link transmission. Bridging has separate admission and stage rules in each model. The IPv4 deployment reuses its recorded route and link proofs in [the two-model example](../TDN/Deployments/DualStack_RedV4_GrayV4_BlackV4_SampleTrace.lean).
+Source: [IpReply.lean](../TDN/Models/Datapath/IpReply.lean).
 
-Source: [IpsecEgressCorrespondence.lean](../TDN/Models/IpsecEgressCorrespondence.lean)
+Builds an ICMP reply with its own wire header and an empty encryption stack. The analysis of copied plaintext retains the source payload and enclave identifiers. The output filter and recorded route determine whether a particular reply can leave.
 
 <details>
-<summary>All 8 named declarations in IpsecEgressCorrespondence</summary>
+<summary>All 1 named declarations in IpReply</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`body`](../TDN/Models/IpsecEgressCorrespondence.lean#L7) |
-| `def` | [`asTunnelState`](../TDN/Models/IpsecEgressCorrespondence.lean#L11) |
-| `inductive` | [`EgressAction`](../TDN/Models/IpsecEgressCorrespondence.lean#L24) |
-| `def` | [`EgressAction.tunnel`](../TDN/Models/IpsecEgressCorrespondence.lean#L27) |
-| `def` | [`segment`](../TDN/Models/IpsecEgressCorrespondence.lean#L31) |
-| `lemma` | [`visible_ip_header`](../TDN/Models/IpsecEgressCorrespondence.lean#L36) |
-| `lemma` | [`egress_step`](../TDN/Models/IpsecEgressCorrespondence.lean#L43) |
-| `theorem` | [`egress_trace`](../TDN/Models/IpsecEgressCorrespondence.lean#L61) |
+| `def` | [`TunnelForwardingState.clearReply`](../TDN/Models/Datapath/IpReply.lean#L5) |
+
+</details>
+
+### State
+
+Source: [State.lean](../TDN/Models/Datapath/State.lean).
+
+Stores the packet, its arrival interface, and the available IPsec, MACsec and Ethernet tunnel tables. A link filter uses captured Ethernet bytes from the relevant interface. The tracking states specify the connection labels that a receive operation may supply.
+
+<details>
+<summary>All 34 named declarations in State</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `structure` | [`MacsecSecY`](../TDN/Models/Datapath/State.lean#L10) |
+| `structure` | [`L2TunnelIface`](../TDN/Models/Datapath/State.lean#L19) |
+| `structure` | [`HeaderProcessing`](../TDN/Models/Datapath/State.lean#L26) |
+| `structure` | [`TunnelForwardingModel`](../TDN/Models/Datapath/State.lean#L30) |
+| `abbrev` | [`TunnelForwardingModel.bridge`](../TDN/Models/Datapath/State.lean#L41) |
+| `abbrev` | [`TunnelForwardingModel.physicalLink`](../TDN/Models/Datapath/State.lean#L43) |
+| `def` | [`TunnelForwardingModel.forwardedFrame`](../TDN/Models/Datapath/State.lean#L45) |
+| `def` | [`TunnelForwardingModel.ipsecFrame`](../TDN/Models/Datapath/State.lean#L50) |
+| `def` | [`TunnelForwardingModel.encryptedMacsecFrame`](../TDN/Models/Datapath/State.lean#L59) |
+| `def` | [`TunnelForwardingModel.macsecFrameWithOptions`](../TDN/Models/Datapath/State.lean#L65) |
+| `def` | [`TunnelForwardingModel.l2TunnelFrame`](../TDN/Models/Datapath/State.lean#L71) |
+| `def` | [`TunnelForwardingModel.restoredFrame`](../TDN/Models/Datapath/State.lean#L80) |
+| `def` | [`TunnelForwardingModel.visibleHeader`](../TDN/Models/Datapath/State.lean#L85) |
+| `structure` | [`TunnelForwardingState`](../TDN/Models/Datapath/State.lean#L90) |
+| `inductive` | [`TunnelForwardingAction`](../TDN/Models/Datapath/State.lean#L100) |
+| `def` | [`policyHeader`](../TDN/Models/Datapath/State.lean#L106) |
+| `lemma` | [`policyHeader_destination`](../TDN/Models/Datapath/State.lean#L111) |
+| `def` | [`fullMACsecTransmit`](../TDN/Models/Datapath/State.lean#L114) |
+| `def` | [`TunnelForwardingModel.LinkPath`](../TDN/Models/Datapath/State.lean#L119) |
+| `def` | [`TunnelForwardingModel.LinkAdmitted`](../TDN/Models/Datapath/State.lean#L124) |
+| `def` | [`ForwardableHeader`](../TDN/Models/Datapath/State.lean#L131) |
+| `def` | [`TunnelForwardingModel.HeaderGenerationKnown`](../TDN/Models/Datapath/State.lean#L134) |
+| `def` | [`TunnelForwardingModel.LinkEncodingComplete`](../TDN/Models/Datapath/State.lean#L140) |
+| `lemma` | [`TunnelForwardingModel.forwarded_frame_body`](../TDN/Models/Datapath/State.lean#L145) |
+| `lemma` | [`TunnelForwardingModel.ipsec_frame_body`](../TDN/Models/Datapath/State.lean#L149) |
+| `lemma` | [`TunnelForwardingModel.macsec_frame_body`](../TDN/Models/Datapath/State.lean#L155) |
+| `lemma` | [`TunnelForwardingModel.macsec_pdu_frame_body`](../TDN/Models/Datapath/State.lean#L161) |
+| `lemma` | [`TunnelForwardingModel.l2_tunnel_frame_body`](../TDN/Models/Datapath/State.lean#L168) |
+| `lemma` | [`TunnelForwardingModel.restored_frame_body`](../TDN/Models/Datapath/State.lean#L174) |
+| `abbrev` | [`Outcomes`](../TDN/Models/Datapath/State.lean#L209) |
+| `def` | [`TunnelForwardingState.advance`](../TDN/Models/Datapath/State.lean#L211) |
+| `def` | [`TunnelForwardingModel.wireAllowed`](../TDN/Models/Datapath/State.lean#L214) |
+| `def` | [`TunnelForwardingModel.bridgeAllowed`](../TDN/Models/Datapath/State.lean#L220) |
+| `def` | [`TunnelForwardingModel.deliveryAllowed`](../TDN/Models/Datapath/State.lean#L224) |
+
+Explicit instances:
+
+- [Instance at line 184](../TDN/Models/Datapath/State.lean#L184)
+- [Instance at line 199](../TDN/Models/Datapath/State.lean#L199)
+
+</details>
+
+### IpRouting
+
+Source: [IpRouting.lean](../TDN/Models/Datapath/IpRouting.lean).
+
+Selects routes for an incoming interface and destination. One pass finds the best matching table priority, prefix length and metric. A second pass retains every route tied with that winner. Forwarding a measured IP header requires a hop limit greater than one.
+
+<details>
+<summary>All 9 named declarations in IpRouting</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `lemma` | [`priority_total`](../TDN/Models/Datapath/IpRouting.lean#L11) |
+| `def` | [`bestRoute`](../TDN/Models/Datapath/IpRouting.lean#L16) |
+| `lemma` | [`bestRoute_spec`](../TDN/Models/Datapath/IpRouting.lean#L20) |
+| `def` | [`winners`](../TDN/Models/Datapath/IpRouting.lean#L45) |
+| `lemma` | [`mem_winners`](../TDN/Models/Datapath/IpRouting.lean#L51) |
+| `def` | [`lookupRoute`](../TDN/Models/Datapath/IpRouting.lean#L62) |
+| `theorem` | [`mem_lookupRoute`](../TDN/Models/Datapath/IpRouting.lean#L66) |
+| `def` | [`forwardHeader`](../TDN/Models/Datapath/IpRouting.lean#L76) |
+| `theorem` | [`forwardHeader_isSome`](../TDN/Models/Datapath/IpRouting.lean#L79) |
+
+Explicit instances:
+
+- [Instance at line 6](../TDN/Models/Datapath/IpRouting.lean#L6)
+
+</details>
+
+### NetfilterAcl
+
+Source: [NetfilterAcl.lean](../TDN/Models/Datapath/NetfilterAcl.lean).
+
+Chooses the input, output or forwarding chain. The first rule whose conditions match supplies the verdict. If all rules miss, the chain policy supplies the verdict.
+
+<details>
+<summary>All 4 named declarations in NetfilterAcl</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `inductive` | [`IpFilterHook`](../TDN/Models/Datapath/NetfilterAcl.lean#L5) |
+| `def` | [`IpFilterHook.evalHook`](../TDN/Models/Datapath/NetfilterAcl.lean#L9) |
+| `abbrev` | [`IpFilterHook.accepts`](../TDN/Models/Datapath/NetfilterAcl.lean#L17) |
+| `def` | [`DataPlaneModel.aclPacket`](../TDN/Models/Datapath/NetfilterAcl.lean#L20) |
+
+</details>
+
+### IpsecXfrm
+
+Source: [IpsecXfrm.lean](../TDN/Models/Datapath/IpsecXfrm.lean).
+
+Pairs a matching IPsec policy with an installed security association. The stored endpoints, request identifier and any required SPI must agree. An SPI identifies a security association on the wire.
+
+<details>
+<summary>All 7 named declarations in IpsecXfrm</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `abbrev` | [`DataPlaneModel.canBypassIpsec`](../TDN/Models/Datapath/IpsecXfrm.lean#L9) |
+| `def` | [`associations`](../TDN/Models/Datapath/IpsecXfrm.lean#L18) |
+| `theorem` | [`mem_associations`](../TDN/Models/Datapath/IpsecXfrm.lean#L23) |
+| `def` | [`outbound`](../TDN/Models/Datapath/IpsecXfrm.lean#L29) |
+| `def` | [`inbound`](../TDN/Models/Datapath/IpsecXfrm.lean#L33) |
+| `theorem` | [`mem_outbound`](../TDN/Models/Datapath/IpsecXfrm.lean#L37) |
+| `theorem` | [`mem_inbound`](../TDN/Models/Datapath/IpsecXfrm.lean#L43) |
+
+Explicit instances:
+
+- [Instance at line 5](../TDN/Models/Datapath/IpsecXfrm.lean#L5)
+
+</details>
+
+### IpStages
+
+Source: [IpStages.lean](../TDN/Models/Datapath/IpStages.lean).
+
+Runs the IP operations in their permitted order. A locally generated packet takes an output route and the output filter. A packet forwarded through the device passes through its forwarding filter.
+
+<details>
+<summary>All 5 named declarations in IpStages</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`routed`](../TDN/Models/Datapath/IpStages.lean#L6) |
+| `def` | [`steps`](../TDN/Models/Datapath/IpStages.lean#L47) |
+| `def` | [`accept`](../TDN/Models/Datapath/IpStages.lean#L28) |
+| `def` | [`steps`](../TDN/Models/Datapath/IpStages.lean#L47) |
+| `def` | [`steps`](../TDN/Models/Datapath/IpStages.lean#L47) |
+
+</details>
+
+### MacsecSecY
+
+Source: [MacsecSecY.lean](../TDN/Models/Datapath/MacsecSecY.lean).
+
+Checks MACsec traffic in both directions. Transmission follows the controlled interface configuration and the active association. Reception checks the observed link frame, secure channel and association number.
+
+<details>
+<summary>All 4 named declarations in MacsecSecY</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`tx`](../TDN/Models/Datapath/MacsecSecY.lean#L6) |
+| `def` | [`protectedBody`](../TDN/Models/Datapath/MacsecSecY.lean#L17) |
+| `def` | [`rx`](../TDN/Models/Datapath/MacsecSecY.lean#L22) |
+| `def` | [`steps`](../TDN/Models/Datapath/MacsecSecY.lean#L34) |
+
+</details>
+
+### L2Tunnel
+
+Source: [L2Tunnel.lean](../TDN/Models/Datapath/L2Tunnel.lean).
+
+Wraps an Ethernet frame in a tunnel for transport over IP. The receiving endpoint checks the tunnel type, addresses, ports and session identifier before restoring the carried frame.
+
+<details>
+<summary>All 1 named declarations in L2Tunnel</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`steps`](../TDN/Models/Datapath/L2Tunnel.lean#L6) |
+
+</details>
+
+### L2Bridge
+
+Source: [L2Bridge.lean](../TDN/Models/Datapath/L2Bridge.lean).
+
+Checks both interface filters before forwarding an Ethernet frame across a bridge. Transmission also checks whether the two ends of a link describe the same wire frame.
+
+<details>
+<summary>All 2 named declarations in L2Bridge</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`steps`](../TDN/Models/Datapath/L2Bridge.lean#L6) |
+| `def` | [`transmit`](../TDN/Models/Datapath/L2Bridge.lean#L12) |
+
+</details>
+
+### LinkFilter
+
+Source: [LinkFilter.lean](../TDN/Models/Datapath/LinkFilter.lean).
+
+Checks that captured Ethernet bytes represent the modeled packet. This includes the public MACsec header or the visible IP header, as appropriate. The executable checks the bytes against the same conditions used by the proofs.
+
+<details>
+<summary>All 2 named declarations in LinkFilter</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`splits`](../TDN/Models/Datapath/LinkFilter.lean#L16) |
+| `def` | [`decideParts`](../TDN/Models/Datapath/LinkFilter.lean#L18) |
+
+Explicit instances:
+
+- [Instance at line 39](../TDN/Models/Datapath/LinkFilter.lean#L39)
+
+</details>
+
+### InterfaceTables
+
+Source: [InterfaceTables.lean](../TDN/Models/Datapath/InterfaceTables.lean).
+
+Turns finite records from a snapshot into lookup functions. An interface identifies the device that owns its routes, firewall policy and IPsec state.
+
+<details>
+<summary>All 5 named declarations in InterfaceTables</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `structure` | [`DeviceData`](../TDN/Models/Datapath/InterfaceTables.lean#L5) |
+| `structure` | [`IfaceData`](../TDN/Models/Datapath/InterfaceTables.lean#L18) |
+| `def` | [`deviceAt`](../TDN/Models/Datapath/InterfaceTables.lean#L25) |
+| `def` | [`ifaceAt`](../TDN/Models/Datapath/InterfaceTables.lean#L28) |
+| `def` | [`dataPlaneModelFromRecords`](../TDN/Models/Datapath/InterfaceTables.lean#L31) |
+
+</details>
+
+### IpInterfaceConditions
+
+Source: [IpInterfaceConditions.lean](../TDN/Models/Datapath/IpInterfaceConditions.lean).
+
+States the local routing, firewall and IPsec facts used to prove protection across an entire path. Each check receives the packet header and arrival interface it needs.
+
+<details>
+<summary>All 10 named declarations in IpInterfaceConditions</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `structure` | [`IngressPacket`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L5) |
+| `def` | [`policyPacket`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L9) |
+| `def` | [`encapStackAfterIngress`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L13) |
+| `def` | [`LocalAuthentication`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L17) |
+| `def` | [`RoutedFrame`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L21) |
+| `structure` | [`IpEncapConditions`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L25) |
+| `structure` | [`PerHopEncapConditions`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L50) |
+| `structure` | [`LocalDomainConditions`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L57) |
+| `theorem` | [`outbound_policy_atom_selects_operation`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L86) |
+| `lemma` | [`outbound_policy_atom_excludes_plain`](../TDN/Models/Datapath/IpInterfaceConditions.lean#L97) |
+
+</details>
+
+### DeviceDatapathLemmas
+
+Source: [DeviceDatapathLemmas.lean](../TDN/Models/Datapath/DeviceDatapathLemmas.lean).
+
+Provides direct membership proofs and case analysis for receive and delivery. Receive requires a configured connection-tracking value. Delivery checks the destination domain and the applicable link admission.
+
+<details>
+<summary>All 7 named declarations in DeviceDatapathLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L7) |
+| `theorem` | [`mem_receive`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L11) |
+| `theorem` | [`mem_deliver`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L20) |
+| `theorem` | [`mem_deliver_ethernet`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L29) |
+| `theorem` | [`cases_receive`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L39) |
+| `theorem` | [`cases_deliver`](../TDN/Models/Datapath/DeviceDatapathLemmas.lean#L52) |
+
+</details>
+
+
+### IpRoutingLemmas
+
+Source: [IpRoutingLemmas.lean](../TDN/Models/Datapath/IpRoutingLemmas.lean).
+
+Proves membership in the routing results for transit, local output and outer-packet routing. Transit membership includes the hop-limit guard. The case lemma exposes the selected route and the resulting interface and stage.
+
+<details>
+<summary>All 6 named declarations in IpRoutingLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/IpRoutingLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/IpRoutingLemmas.lean#L7) |
+| `theorem` | [`mem_transit`](../TDN/Models/Datapath/IpRoutingLemmas.lean#L11) |
+| `theorem` | [`mem_local_output`](../TDN/Models/Datapath/IpRoutingLemmas.lean#L20) |
+| `theorem` | [`mem_outer`](../TDN/Models/Datapath/IpRoutingLemmas.lean#L29) |
+| `theorem` | [`cases_steps`](../TDN/Models/Datapath/IpRoutingLemmas.lean#L39) |
+
+</details>
+
+
+### NetfilterAclLemmas
+
+Source: [NetfilterAclLemmas.lean](../TDN/Models/Datapath/NetfilterAclLemmas.lean).
+
+Relates membership in the executable filter results to the INPUT, FORWARD or OUTPUT hook that allowed the packet. INPUT also requires a local destination address.
+
+<details>
+<summary>All 6 named declarations in NetfilterAclLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/NetfilterAclLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/NetfilterAclLemmas.lean#L7) |
+| `theorem` | [`mem_forward`](../TDN/Models/Datapath/NetfilterAclLemmas.lean#L11) |
+| `theorem` | [`mem_output`](../TDN/Models/Datapath/NetfilterAclLemmas.lean#L20) |
+| `theorem` | [`mem_input`](../TDN/Models/Datapath/NetfilterAclLemmas.lean#L29) |
+| `theorem` | [`cases_steps`](../TDN/Models/Datapath/NetfilterAclLemmas.lean#L39) |
+
+</details>
+
+
+### IpsecXfrmLemmas
+
+Source: [IpsecXfrmLemmas.lean](../TDN/Models/Datapath/IpsecXfrmLemmas.lean).
+
+Proves membership in ESP encryption, decryption and bypass results from the selected policy and installed association. Decryption also requires a configured connection-tracking value. The case lemma supplies the corresponding change to the frame.
+
+<details>
+<summary>All 6 named declarations in IpsecXfrmLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/IpsecXfrmLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/IpsecXfrmLemmas.lean#L7) |
+| `theorem` | [`mem_encrypt`](../TDN/Models/Datapath/IpsecXfrmLemmas.lean#L11) |
+| `theorem` | [`mem_bypass`](../TDN/Models/Datapath/IpsecXfrmLemmas.lean#L25) |
+| `theorem` | [`mem_decrypt`](../TDN/Models/Datapath/IpsecXfrmLemmas.lean#L33) |
+| `theorem` | [`cases_steps`](../TDN/Models/Datapath/IpsecXfrmLemmas.lean#L46) |
+
+</details>
+
+
+### MacsecSecYLemmas
+
+Source: [MacsecSecYLemmas.lean](../TDN/Models/Datapath/MacsecSecYLemmas.lean).
+
+Describes the computed MACsec transmit and receive results. The membership lemmas include port settings, association matching and inbound link admission for protected reception.
+
+<details>
+<summary>All 11 named declarations in MacsecSecYLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L7) |
+| `theorem` | [`mem_encrypt`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L11) |
+| `theorem` | [`mem_unprotected`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L26) |
+| `theorem` | [`mem_protect`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L37) |
+| `theorem` | [`mem_decrypt`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L52) |
+| `theorem` | [`mem_validate`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L67) |
+| `theorem` | [`mem_unchecked`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L84) |
+| `theorem` | [`cases_tx`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L95) |
+| `theorem` | [`cases_rx`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L131) |
+| `theorem` | [`cases_steps`](../TDN/Models/Datapath/MacsecSecYLemmas.lean#L170) |
+
+</details>
+
+
+### L2TunnelLemmas
+
+Source: [L2TunnelLemmas.lean](../TDN/Models/Datapath/L2TunnelLemmas.lean).
+
+Proves membership in Layer 2 tunnel encapsulation and decapsulation results. The lemmas expose interface changes, session matching, and frame wrapping or restoration.
+
+<details>
+<summary>All 5 named declarations in L2TunnelLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/L2TunnelLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/L2TunnelLemmas.lean#L7) |
+| `theorem` | [`mem_encapsulate`](../TDN/Models/Datapath/L2TunnelLemmas.lean#L11) |
+| `theorem` | [`mem_decapsulate`](../TDN/Models/Datapath/L2TunnelLemmas.lean#L20) |
+| `theorem` | [`cases_steps`](../TDN/Models/Datapath/L2TunnelLemmas.lean#L32) |
+
+</details>
+
+
+### L2BridgeLemmas
+
+Source: [L2BridgeLemmas.lean](../TDN/Models/Datapath/L2BridgeLemmas.lean).
+
+Proves membership in bridge and physical-link results. Bridge admission checks both directional filters; wire admission checks the required endpoint filters and consistent frame encoding.
+
+<details>
+<summary>All 7 named declarations in L2BridgeLemmas</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L7) |
+| `theorem` | [`mem_transmit`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L11) |
+| `theorem` | [`mem_bridge`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L19) |
+| `theorem` | [`mem_bridge_output`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L27) |
+| `theorem` | [`cases_steps`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L36) |
+| `theorem` | [`cases_transmit`](../TDN/Models/Datapath/L2BridgeLemmas.lean#L48) |
+
+</details>
+
+
+### Cases
+
+Source: [Cases.lean](../TDN/Models/Datapath/Cases.lean).
+
+Provides proof tactics that expand component-membership lemmas and DeviceDatapath.Step constructors. The resulting proof goals describe the fields changed by each executable outcome. Step.wire_allowed extracts the link-admission check from a permitted wire step.
+
+<details>
+<summary>All 4 named declarations in Cases</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`expandProtocolCases`](../TDN/Models/Datapath/Cases.lean#L11) |
+| `theorem` | [`no_list_result`](../TDN/Models/Datapath/Cases.lean#L96) |
+| `theorem` | [`guard_witness`](../TDN/Models/Datapath/Cases.lean#L98) |
+| `lemma` | [`Step.wire_allowed`](../TDN/Models/Datapath/Cases.lean#L102) |
+
+</details>
+
+
+### TraceReplay
+
+Source: [TraceReplay.lean](../TDN/Models/Datapath/TraceReplay.lean).
+
+Replay can enumerate all permitted successors for a sequence of actions and interfaces. A recorded path can also select one successor at each hop. Both methods produce a checked Lean execution. The CLI and the compliance proofs use the same forwarding rules.
+
+<details>
+<summary>All 7 named declarations in TraceReplay</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `def` | [`replay`](../TDN/Models/Datapath/TraceReplay.lean#L6) |
+| `theorem` | [`replay_is_execution`](../TDN/Models/Datapath/TraceReplay.lean#L12) |
+| `def` | [`lastState`](../TDN/Models/Datapath/TraceReplay.lean#L32) |
+| `def` | [`check`](../TDN/Models/Datapath/TraceReplay.lean#L36) |
+| `theorem` | [`execution_of_check`](../TDN/Models/Datapath/TraceReplay.lean#L41) |
+| `def` | [`replaySelected`](../TDN/Models/Datapath/TraceReplay.lean#L56) |
+| `theorem` | [`selected_replay_is_execution`](../TDN/Models/Datapath/TraceReplay.lean#L64) |
+
+</details>
+
+### NetworkSnapshot
+
+Source: [NetworkSnapshot.lean](../TDN/Models/NetworkSnapshot.lean).
+
+A snapshot records the devices, interfaces, forwarding tables, and observations available for a network. Each snapshot supplies a packet-processing inventory. To find the physical link between two named interfaces, Lean takes the link from that inventory and translates its numeric endpoints to interface names. The requirements read each firewall chain and its default verdict from the same inventory.
+
+The MSC requirements attach security information to a particular snapshot. For example, the capture can place an interface on gateway A and give it an MTU of 1500. The architecture can then identify that interface as Gray and list A as an inner tunnel endpoint. Lean checks that the inventory fields of the labeled rows match the snapshot exactly. It also checks that the endpoints named by the architecture exist when applying the trace requirements. [Security architecture](../TDN/Requirements/SecurityArchitecture.lean)
+
+`NetworkSnapshot.ProcessingWellFormed` checks the recorded interfaces and packet-processing inventory. Every interface needs a positive MTU. Each forwarding-table entry must name two registered interfaces on the same device. Every outbound IPsec policy needs a size record, and each size record must be valid and point back to a recorded outbound policy on its interface. A change to a security label preserves the proof about those records. Static MSC requirements can use `MscNetwork.ProcessingWellFormed` to combine the snapshot checks with evidence that the declared MACsec tunnels match the recorded peers.
+
+<details>
+<summary>All 23 named declarations in NetworkSnapshot</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `structure` | [`DeviceInventory`](../TDN/Models/NetworkSnapshot.lean#L5) |
+| `structure` | [`InterfaceInventory`](../TDN/Models/NetworkSnapshot.lean#L11) |
+| `def` | [`InterfaceInventory.HasLocalAddress`](../TDN/Models/NetworkSnapshot.lean#L22) |
+| `inductive` | [`ServiceKind`](../TDN/Models/NetworkSnapshot.lean#L29) |
+| `structure` | [`ServiceRegistration`](../TDN/Models/NetworkSnapshot.lean#L33) |
+| `def` | [`ServiceKind.name`](../TDN/Models/NetworkSnapshot.lean#L40) |
+| `structure` | [`ManagementPacketObservation`](../TDN/Models/NetworkSnapshot.lean#L48) |
+| `structure` | [`ManagementExchange`](../TDN/Models/NetworkSnapshot.lean#L57) |
+| `inductive` | [`ManagementServiceFunction`](../TDN/Models/NetworkSnapshot.lean#L64) |
+| `structure` | [`ManagementServiceInstance`](../TDN/Models/NetworkSnapshot.lean#L69) |
+| `structure` | [`SnapshotObservations`](../TDN/Models/NetworkSnapshot.lean#L78) |
+| `structure` | [`NetworkSnapshot`](../TDN/Models/NetworkSnapshot.lean#L91) |
+| `def` | [`NetworkSnapshot.physicalLink`](../TDN/Models/NetworkSnapshot.lean#L95) |
+| `def` | [`Inventory.LinkPath`](../TDN/Models/NetworkSnapshot.lean#L103) |
+| `def` | [`Inventory.ifaceIndex`](../TDN/Models/NetworkSnapshot.lean#L110) |
+| `lemma` | [`Inventory.ifaceIndex_valid`](../TDN/Models/NetworkSnapshot.lean#L113) |
+| `def` | [`AtomAtHook`](../TDN/Models/NetworkSnapshot.lean#L129) |
+| `def` | [`DeviceProgramAtoms`](../TDN/Models/NetworkSnapshot.lean#L138) |
+| `structure` | [`Inventory.WellFormed`](../TDN/Models/NetworkSnapshot.lean#L153) |
+| `abbrev` | [`NetworkSnapshot.ProcessingWellFormed`](../TDN/Models/NetworkSnapshot.lean#L191) |
+| `def` | [`NetworkSnapshot.UDPBindingsWellFormed`](../TDN/Models/NetworkSnapshot.lean#L193) |
+| `def` | [`NetworkSnapshot.L2TunnelBindingRecorded`](../TDN/Models/NetworkSnapshot.lean#L208) |
+| `def` | [`NetworkSnapshot.LinkPoliciesComplete`](../TDN/Models/NetworkSnapshot.lean#L226) |
+
+Explicit instances:
+
+- [Instance at line 25](../TDN/Models/NetworkSnapshot.lean#L25)
+- [Instance at line 134](../TDN/Models/NetworkSnapshot.lean#L134)
+- [Instance at line 143](../TDN/Models/NetworkSnapshot.lean#L143)
+- [Instance at line 204](../TDN/Models/NetworkSnapshot.lean#L204)
+
+</details>
+
+### ForwardingModel
+
+Source: [ForwardingModel.lean](../TDN/Models/ForwardingModel.lean).
+
+A forwarding model describes the steps a packet can take and the events each step records. A source scope identifies allowed requests, starting states, and the source entries for which the model must admit traffic. The snapshot coverage proof checks that the model uses the recorded configuration and interface names, includes every admitted device step, and accounts for the selected packet sources. It also checks the setup history and the headers and link encodings along reachable executions.
+
+The caller chooses the state and action types when building a `ForwardingModel`. The model supplies the allowed steps for those types. The standard deployment uses a state containing a tunnel packet, evidence that its interface is listed, and an optional record of the packet’s source. Its `lts` field uses the device’s packet rules and checks the applicable conditions on keys, headers and links. [Deployment state and steps](../TDN/Requirements/StandardDataPlaneBridge.lean#L87)
+
+The snapshot coverage proof includes `NetworkSnapshot.ProcessingWellFormed` and connects the installed processing configuration to the forwarding model. For instance, a matching outbound IPsec installation must use the cipher profile assumed by its size record. For an L2 tunnel tunnel, snapshot coverage checks the encoding and both devices’ session settings. Architecture alignment checks that the two endpoints belong to Gray interfaces. [Snapshot coverage](../TDN/Models/ForwardingModel.lean)
+
+The MSC architecture supplies Red networks as source entries and specifies the intended tunnel endpoints. For each declared MACsec tunnel, the architecture must identify an observed MKA peer record with the same tunnel ID, sender, and receiver. L2Tunnel tunnel endpoints must resolve to Gray interfaces. These checks connect the security design to the snapshot. [MSC alignment](../TDN/Requirements/MscComplianceSchema.lean)
+
+<details>
+<summary>All 56 named declarations in ForwardingModel</summary>
+
+| Kind | Declaration |
+| --- | --- |
+| `inductive` | [`TrafficClass`](../TDN/Models/ForwardingModel.lean#L9) |
+| `inductive` | [`PayloadOrigin`](../TDN/Models/ForwardingModel.lean#L13) |
+| `structure` | [`PayloadId`](../TDN/Models/ForwardingModel.lean#L19) |
+| `def` | [`PayloadCode`](../TDN/Models/ForwardingModel.lean#L24) |
+| `inductive` | [`ProtectionSession`](../TDN/Models/ForwardingModel.lean#L27) |
+| `inductive` | [`NetworkEvent`](../TDN/Models/ForwardingModel.lean#L32) |
+| `def` | [`MACsecKeyMaterialMatches`](../TDN/Models/ForwardingModel.lean#L58) |
+| `inductive` | [`IpsecSaDirection`](../TDN/Models/ForwardingModel.lean#L64) |
+| `structure` | [`IpsecLocalSa`](../TDN/Models/ForwardingModel.lean#L68) |
+| `structure` | [`IpsecTransform`](../TDN/Models/ForwardingModel.lean#L76) |
+| `structure` | [`IpsecKeyMaterial`](../TDN/Models/ForwardingModel.lean#L85) |
+| `def` | [`IpsecKeyMaterial.Valid`](../TDN/Models/ForwardingModel.lean#L92) |
+| `def` | [`IPsecKeyMaterialMatches`](../TDN/Models/ForwardingModel.lean#L103) |
+| `structure` | [`DeviceExecutionBinding`](../TDN/Models/ForwardingModel.lean#L108) |
+| `structure` | [`HistoricalEvent`](../TDN/Models/ForwardingModel.lean#L127) |
+| `def` | [`HistoricalEvent.SetupOnly`](../TDN/Models/ForwardingModel.lean#L138) |
+| `structure` | [`ObservedHistory`](../TDN/Models/ForwardingModel.lean#L148) |
+| `def` | [`ObservedHistory.Events`](../TDN/Models/ForwardingModel.lean#L155) |
+| `def` | [`HistoricalEvent.DirectPrecedes`](../TDN/Models/ForwardingModel.lean#L158) |
+| `def` | [`ObservedHistory.DependencyValid`](../TDN/Models/ForwardingModel.lean#L167) |
+| `def` | [`ObservedHistory.CausallyBefore`](../TDN/Models/ForwardingModel.lean#L171) |
+| `def` | [`ObservedHistory.Valid`](../TDN/Models/ForwardingModel.lean#L175) |
+| `structure` | [`MacsecHistoryInstallation`](../TDN/Models/ForwardingModel.lean#L183) |
+| `structure` | [`ForwardingModel`](../TDN/Models/ForwardingModel.lean#L197) |
+| `abbrev` | [`ForwardingModel.ForwardsAlongTrace`](../TDN/Models/ForwardingModel.lean#L207) |
+| `def` | [`DeviceExecutionBinding.LayerIds`](../TDN/Models/ForwardingModel.lean#L211) |
+| `def` | [`DeviceExecutionBinding.SessionTunnel`](../TDN/Models/ForwardingModel.lean#L218) |
+| `def` | [`BodySessions`](../TDN/Models/ForwardingModel.lean#L223) |
+| `def` | [`DeviceExecutionBinding.OperationEvents`](../TDN/Models/ForwardingModel.lean#L230) |
+| `def` | [`DeviceExecutionBinding.SourceEvents`](../TDN/Models/ForwardingModel.lean#L302) |
+| `def` | [`DeviceExecutionBinding.RequiredEvents`](../TDN/Models/ForwardingModel.lean#L316) |
+| `def` | [`NetworkEvent.NetworkOperation`](../TDN/Models/ForwardingModel.lean#L320) |
+| `def` | [`DeviceExecutionBinding.MACsecKeyInventory`](../TDN/Models/ForwardingModel.lean#L326) |
+| `def` | [`IpsecLocalSa.InstalledAt`](../TDN/Models/ForwardingModel.lean#L333) |
+| `def` | [`IpsecLocalSa.OutboundSaTuple`](../TDN/Models/ForwardingModel.lean#L340) |
+| `def` | [`IpsecLocalSa.InboundSaTuple`](../TDN/Models/ForwardingModel.lean#L348) |
+| `def` | [`DeviceExecutionBinding.IPsecKeyInventory`](../TDN/Models/ForwardingModel.lean#L355) |
+| `def` | [`DeviceExecutionBinding.MacsecDecryptKeys`](../TDN/Models/ForwardingModel.lean#L377) |
+| `def` | [`DeviceExecutionBinding.IpsecDecryptKeys`](../TDN/Models/ForwardingModel.lean#L388) |
+| `def` | [`DeviceExecutionBinding.MacsecValidationKeys`](../TDN/Models/ForwardingModel.lean#L398) |
+| `def` | [`DeviceExecutionBinding.AcceptedStep`](../TDN/Models/ForwardingModel.lean#L410) |
+| `def` | [`ForwardingModel.Faithful`](../TDN/Models/ForwardingModel.lean#L418) |
+| `def` | [`ForwardingModel.DeviceStepCoverage`](../TDN/Models/ForwardingModel.lean#L430) |
+| `def` | [`ForwardingModel.TraceEvents`](../TDN/Models/ForwardingModel.lean#L437) |
+| `def` | [`MacsecHistoryInstallation.Bound`](../TDN/Models/ForwardingModel.lean#L441) |
+| `def` | [`ForwardingModel.AllTraces`](../TDN/Models/ForwardingModel.lean#L462) |
+| `def` | [`Before`](../TDN/Models/ForwardingModel.lean#L467) |
+| `def` | [`BeforeEvery`](../TDN/Models/ForwardingModel.lean#L470) |
+| `def` | [`SourceOutputPhase`](../TDN/Models/ForwardingModel.lean#L473) |
+| `def` | [`DeviceExecutionBinding.SourceState`](../TDN/Models/ForwardingModel.lean#L477) |
+| `structure` | [`SourceScope`](../TDN/Models/ForwardingModel.lean#L488) |
+| `def` | [`ForwardingModel.CoversSources`](../TDN/Models/ForwardingModel.lean#L494) |
+| `structure` | [`DeviceExecutionBinding.ProcessingBound`](../TDN/Models/ForwardingModel.lean#L519) |
+| `structure` | [`ForwardingModel.CoversSnapshot`](../TDN/Models/ForwardingModel.lean#L538) |
+| `theorem` | [`ForwardingModel.CoversSnapshot.interfacesCovered`](../TDN/Models/ForwardingModel.lean#L560) |
+| `theorem` | [`ForwardingModel.CoversSnapshot.physicalLink`](../TDN/Models/ForwardingModel.lean#L568) |
 
 </details>
 
@@ -238,7 +809,7 @@ Source: [Waypointing.lean](../TDN/Models/Waypointing.lean). Namespace: `TDN.Wayp
 
 A new topology supplies new edges and labels. The proofs stay unchanged. The graph must include every connection relevant to the claimed path property.
 
-Direct imports: `Mathlib.Logic.Relation`.
+
 
 <details>
 <summary>All 6 named declarations in Waypointing</summary>
@@ -262,7 +833,7 @@ Source: [DisjointAddressRanges.lean](../TDN/Models/DisjointAddressRanges.lean). 
 
 [`Separated`](../TDN/Models/DisjointAddressRanges.lean#L18) requires ranges with different labels to be disjoint. [`separated_ranges_unique_label`](../TDN/Models/DisjointAddressRanges.lean#L21) proves that an address cannot belong to two different labels under that condition. A network can use security levels or tenant identifiers as labels. The importer must supply the ranges and their intended labels; the library proves the relationship between those supplied records.
 
-Direct imports: `Mathlib.Data.List.Basic`, `Lean.Elab.Tactic.Omega`.
+
 
 <details>
 <summary>All 5 named declarations in DisjointAddressRanges</summary>
@@ -285,7 +856,7 @@ Source: [UnifiedIpv4Ipv6AddressKey.lean](../TDN/Models/UnifiedIpv4Ipv6AddressKey
 
 [`headerWords`](../TDN/Models/UnifiedIpv4Ipv6AddressKey.lean#L24) returns five for an IPv4 key and zero for other keys. [`ipv6_has_no_ipv4_ihl`](../TDN/Models/UnifiedIpv4Ipv6AddressKey.lean#L26) verifies the IPv6 case. The function supplies the modeled base-header length when creating an outer header. It does not parse arbitrary IPv4 options or IPv6 extension headers.
 
-Direct imports: `Mathlib.Data.Fin.Basic`, `Lean.Elab.Tactic.Omega`.
+
 
 <details>
 <summary>All 7 named declarations in UnifiedIpv4Ipv6AddressKey</summary>
@@ -312,7 +883,7 @@ Source: [OrderedAclFilter.lean](../TDN/Models/OrderedAclFilter.lean). Namespace:
 
 The packet type and match functions are parameters, so the results apply to several policy models.
 
-Direct imports: `Mathlib.Data.List.Basic`.
+
 
 <details>
 <summary>All 10 named declarations in OrderedAclFilter</summary>
@@ -338,13 +909,13 @@ Source: [IpsecAndAclRuleModel.lean](../TDN/Models/IpsecAndAclRuleModel.lean). Na
 
 `IpsecAndAclRuleModel` supplies the concrete packet fields and rule conditions used by the execution models. [`Packet`](../TDN/Models/IpsecAndAclRuleModel.lean#L5) includes addresses, protocol, interfaces, transport ports, header fields, connection state, and inbound/outbound IPsec-policy identifiers. [`MatchCondition`](../TDN/Models/IpsecAndAclRuleModel.lean#L98) describes one condition on those fields. A [`Rule`](../TDN/Models/IpsecAndAclRuleModel.lean#L159) matches only when every atom holds.
 
-[`Rule.toFilter`](../TDN/Models/IpsecAndAclRuleModel.lean#L164) connects those records to the ordered evaluator in `OrderedAclFilter`. [`matching_atom`](../TDN/Models/IpsecAndAclRuleModel.lean#L170) recovers any atom's condition from a successful match. [`RequiresIpsecPolicyMatch`](../TDN/Models/IpsecAndAclRuleModel.lean#L184) requires the appropriate interface direction and an inbound or outbound policy condition. [`forwarding_policy_protects`](../TDN/Models/IpsecAndAclRuleModel.lean#L214) proves that every accepted packet has one of those guarded directions when every allow rule is guarded and the fallback denies traffic.
+[`Rule.toFilter`](../TDN/Models/IpsecAndAclRuleModel.lean#L164) connects those records to the ordered evaluator in `OrderedAclFilter`. [`matching_condition`](../TDN/Models/IpsecAndAclRuleModel.lean#L170) recovers any atom's condition from a successful match. [`RequiresIpsecPolicyMatch`](../TDN/Models/IpsecAndAclRuleModel.lean#L184) requires the appropriate interface direction and an inbound or outbound policy condition. [`forwarding_policy_protects`](../TDN/Models/IpsecAndAclRuleModel.lean#L214) proves that every accepted packet has one of those guarded directions when every allow rule is guarded and the fallback denies traffic.
 
 The result concerns policy metadata on the modeled packet. The execution modules connect outbound policy selection to an encryption operation and installed state.
 
-The boundary proofs also inspect packet contents. `IKEHeader` checks the represented IKE version and message length. The UDP framing conditions distinguish IKE and encapsulated ESP, account for IPv4 header options, and handle reply ports explicitly. `MKAFraming` checks the supported Ethernet control-frame layout and actor identity. Size and byte-field atoms let ordered filter rules impose the same conditions. These checks establish the listed packet-format conditions; authentication depends on the separate protocol and credential models.
+The boundary proofs also inspect packet contents. `IKEHeader` checks the represented IKE version and message length. The UDP framing conditions distinguish IKE and encapsulated ESP, account for IPv4 header options, and handle reply ports explicitly. `MKAFraming` checks the supported Ethernet control-frame layout and actor identity. Size and byte-field matchConditions let ordered filter rules impose the same conditions. These checks establish the listed packet-format conditions; authentication depends on the separate protocol and credential models.
 
-Direct imports: [OrderedAclFilter](#orderedaclfilter).
+Imported modules include [OrderedAclFilter](../TDN/Models/OrderedAclFilter.lean).
 
 <details>
 <summary>All 20 named declarations in IpsecAndAclRuleModel</summary>
@@ -364,7 +935,7 @@ Direct imports: [OrderedAclFilter](#orderedaclfilter).
 | `structure` | [`PacketAclRule`](../TDN/Models/IpsecAndAclRuleModel.lean#L159) |
 | `def` | [`PacketAclRule.toFilter`](../TDN/Models/IpsecAndAclRuleModel.lean#L164) |
 | `abbrev` | [`AclAllows`](../TDN/Models/IpsecAndAclRuleModel.lean#L167) |
-| `lemma` | [`matching_atom`](../TDN/Models/IpsecAndAclRuleModel.lean#L170) |
+| `lemma` | [`matching_condition`](../TDN/Models/IpsecAndAclRuleModel.lean#L170) |
 | `def` | [`OutboundGuard`](../TDN/Models/IpsecAndAclRuleModel.lean#L176) |
 | `def` | [`InboundGuard`](../TDN/Models/IpsecAndAclRuleModel.lean#L180) |
 | `def` | [`RequiresIpsecPolicyMatch`](../TDN/Models/IpsecAndAclRuleModel.lean#L184) |
@@ -388,11 +959,11 @@ Explicit instances:
 
 Source: [IpHeaderAclGuards.lean](../TDN/Models/IpHeaderAclGuards.lean). Namespace: `TDN.PacketPolicy`.
 
-`IpHeaderAclGuards` derives header restrictions from the atoms in every allow rule. [`ProtocolGuard`](../TDN/Models/IpHeaderAclGuards.lean#L5) selects an allowed protocol. [`ImmediateHeaderGuard`](../TDN/Models/IpHeaderAclGuards.lean#L40) restricts the immediate IPv6 next-header field. [`UnicastGuard`](../TDN/Models/IpHeaderAclGuards.lean#L12) either excludes the external interface or excludes a specified destination interval.
+`IpHeaderAclGuards` derives header restrictions from the matchConditions in every allow rule. [`ProtocolGuard`](../TDN/Models/IpHeaderAclGuards.lean#L5) selects an allowed protocol. [`ImmediateHeaderGuard`](../TDN/Models/IpHeaderAclGuards.lean#L40) restricts the immediate IPv6 next-header field. [`UnicastGuard`](../TDN/Models/IpHeaderAclGuards.lean#L12) either excludes the external interface or excludes a specified destination interval.
 
 [`accepted_protocol`](../TDN/Models/IpHeaderAclGuards.lean#L30), [`accepted_immediate_header`](../TDN/Models/IpHeaderAclGuards.lean#L47), and [`accepted_header_words`](../TDN/Models/IpHeaderAclGuards.lean#L56) prove the corresponding restriction for any accepted packet. [`accepted_external_unicast`](../TDN/Models/IpHeaderAclGuards.lean#L64) excludes the supplied destination interval for traffic entering through the external interface. A caller supplies the interval to exclude, such as a multicast range. All four results use default-deny evaluation and checks over the complete allow-rule list.
 
-Direct imports: [IpsecAndAclRuleModel](#ipsecandaclrulemodel).
+Imported modules include [IpsecAndAclRuleModel](../TDN/Models/IpsecAndAclRuleModel.lean).
 
 <details>
 <summary>All 8 named declarations in IpHeaderAclGuards</summary>
@@ -418,93 +989,40 @@ Explicit instances:
 
 ## IP packet execution
 
-[DataPlaneForwarding](#dataplaneforwarding), [EncapStackPreservation](#encapstackpreservation), [PerHopForwardingChecks](#perhopforwardingchecks), [TableDrivenDataPlane](#tabledrivendataplane), [RouteAwareAclChecks](#routeawareaclchecks), [EnclaveIsolationInvariants](#enclaveisolationinvariants), [TableDrivenEnclaveChecks](#tabledrivenenclavechecks), [TunnelSaOriginAttribution](#tunnelsaoriginattribution), [InboundIpsecSelectorPreservation](#inboundipsecselectorpreservation), [BoundaryDecryptionRequired](#boundarydecryptionrequired), [EncapDecapBalance](#encapdecapbalance), [TunnelEncryptionEvents](#tunnelencryptionevents), [BlackTransitPayloadOpacity](#blacktransitpayloadopacity)
+[DeviceDatapath](#devicedatapath), [MultiProtocolEncapPreservation](#multiprotocolencappreservation), [PerHopForwardingChecks](#perhopforwardingchecks), [TableDrivenDataPlane](#tabledrivendataplane), [RouteAwareAclChecks](#routeawareaclchecks), [IpEnclaveForwarding](#ipenclaveforwarding), [TableDrivenEnclaveChecks](#tabledrivenenclavechecks), [TunnelSaOriginAttribution](#tunnelsaoriginattribution), [InboundIpsecSelectorPreservation](#inboundipsecselectorpreservation), [MultiProtocolBoundaryDecryption](#multiprotocolboundarydecryption), [EncapDecapBalance](#encapdecapbalance), [MultiProtocolEncryptionEvents](#multiprotocolencryptionevents), [BlackTransitPayloadOpacity](#blacktransitpayloadopacity)
 
-### DataPlaneForwarding
+### IpForwardingTables
 
-Source: [DataPlaneForwarding.lean](../TDN/Models/DataPlaneForwarding.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [IpForwardingTables.lean](../TDN/Models/IpForwardingTables.lean).
 
-`DataPlaneForwarding` defines the packet-processing steps shared by the IPsec proofs. A [`State`](../TDN/Models/DataPlaneForwarding.lean#L44) contains an interface, a processing phase, a [`Frame`](../TDN/Models/DataPlaneForwarding.lean#L18), and the policy identifiers authenticated at ingress. The frame stores the current header, payload identity, origin domain, saved encapsulation layers, and the entry interface. Each [`EncapHeaderLayer`](../TDN/Models/DataPlaneForwarding.lean#L14) preserves the preceding header so that decryption can restore it.
-
-[`DataPlaneModel`](../TDN/Models/DataPlaneForwarding.lean#L110) supplies routes, INPUT/FORWARD/OUTPUT rules and fallback verdicts, IPsec policies, installed security associations, interface names, device ownership, links, switching, local addresses, and Red payload origins. [`IpsecPolicy`](../TDN/Models/DataPlaneForwarding.lean#L50) represents a policy and its selectors. [`InstalledSa`](../TDN/Models/DataPlaneForwarding.lean#L63) represents installed state. [`saMatchesPolicy`](../TDN/Models/DataPlaneForwarding.lean#L70) checks the local request identifier, endpoints, and any required SPI. [`lookupSpdPolicies`](../TDN/Models/DataPlaneForwarding.lean#L82) retains all equally best matching policies.
-
-[`SelectedFibRoute`](../TDN/Models/DataPlaneForwarding.lean#L104) chooses among matching routes for the same ingress: lowest table priority first, then longest prefix, then lowest metric. Equal choices remain possible. [`ForwardingStep`](../TDN/Models/DataPlaneForwarding.lean#L151) describes receipt, route selection, filtering, encryption, decryption, transmission, switching, local delivery, and dropping. Encryption requires both a selected policy and matching installed state. Plain transmission after filtering requires that no outbound policy was selected.
-
-The preservation theorems retain payload identity, origin domain, and original addresses across every finite execution. The policy-atom results connect a matched outbound-policy condition to a configured operation and exclude the plain-transmission case. [`matched_forwarding`](../TDN/Models/DataPlaneForwarding.lean#L320) transfers an execution to another model when the caller proves that each detailed step maps to an allowed step in that model. The route and policy records remain fixed throughout each execution.
-
-Direct imports: `Cslib.Foundations.Semantics.LTS.Simulation`, [IpsecAndAclRuleModel](#ipsecandaclrulemodel), [UnifiedIpv4Ipv6AddressKey](#unifiedipv4ipv6addresskey).
+A forwarding table records the candidate routes, firewall chains, IPsec policies and installed security associations for each interface. Both packet representations read the same physical links and bridge connections. `SelectedFibRoute` checks the policy-table priority, destination prefix length and route metric. Tied routes can each be selected.
 
 <details>
-<summary>All 34 named declarations in DataPlaneForwarding</summary>
+<summary>All 17 named declarations in IpForwardingTables</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `structure` | [`TunnelSaStamp`](../TDN/Models/DataPlaneForwarding.lean#L7) |
-| `structure` | [`EncapHeaderLayer`](../TDN/Models/DataPlaneForwarding.lean#L14) |
-| `structure` | [`IpsecFrame`](../TDN/Models/DataPlaneForwarding.lean#L18) |
-| `def` | [`payloadAddresses`](../TDN/Models/DataPlaneForwarding.lean#L25) |
-| `def` | [`IpsecFrame.addresses`](../TDN/Models/DataPlaneForwarding.lean#L29) |
-| `lemma` | [`payload_addresses_ignore_metadata`](../TDN/Models/DataPlaneForwarding.lean#L32) |
-| `inductive` | [`DatapathStage`](../TDN/Models/DataPlaneForwarding.lean#L39) |
-| `structure` | [`ForwardingState`](../TDN/Models/DataPlaneForwarding.lean#L44) |
-| `structure` | [`IpsecPolicy`](../TDN/Models/DataPlaneForwarding.lean#L50) |
-| `structure` | [`InstalledSa`](../TDN/Models/DataPlaneForwarding.lean#L63) |
-| `def` | [`saMatchesPolicy`](../TDN/Models/DataPlaneForwarding.lean#L70) |
-| `def` | [`IpsecPolicy.seal`](../TDN/Models/DataPlaneForwarding.lean#L75) |
-| `def` | [`IpsecPolicy.matches`](../TDN/Models/DataPlaneForwarding.lean#L78) |
-| `def` | [`lookupSpdPolicies`](../TDN/Models/DataPlaneForwarding.lean#L82) |
-| `inductive` | [`ForwardingAction`](../TDN/Models/DataPlaneForwarding.lean#L87) |
-| `structure` | [`FibRoute`](../TDN/Models/DataPlaneForwarding.lean#L91) |
-| `def` | [`FibRoute.matches`](../TDN/Models/DataPlaneForwarding.lean#L101) |
-| `def` | [`SelectedFibRoute`](../TDN/Models/DataPlaneForwarding.lean#L104) |
-| `structure` | [`DataPlaneModel`](../TDN/Models/DataPlaneForwarding.lean#L110) |
-| `def` | [`policyPacket`](../TDN/Models/DataPlaneForwarding.lean#L130) |
-| `def` | [`encrypt`](../TDN/Models/DataPlaneForwarding.lean#L137) |
-| `inductive` | [`ForwardingStep`](../TDN/Models/DataPlaneForwarding.lean#L151) |
-| `def` | [`lts`](../TDN/Models/DataPlaneForwarding.lean#L222) |
-| `def` | [`ForwardsAlongTrace`](../TDN/Models/DataPlaneForwarding.lean#L224) |
-| `lemma` | [`step_preserves_payload`](../TDN/Models/DataPlaneForwarding.lean#L228) |
-| `lemma` | [`step_preserves_original_addresses`](../TDN/Models/DataPlaneForwarding.lean#L233) |
-| `theorem` | [`forwarding_preserves_original_addresses`](../TDN/Models/DataPlaneForwarding.lean#L254) |
-| `theorem` | [`plaintext_delivery_retains_addresses`](../TDN/Models/DataPlaneForwarding.lean#L262) |
-| `theorem` | [`forwarding_preserves_payload`](../TDN/Models/DataPlaneForwarding.lean#L271) |
-| `lemma` | [`matched_policy_is_configured`](../TDN/Models/DataPlaneForwarding.lean#L282) |
-| `theorem` | [`outbound_policy_atom_selects_operation`](../TDN/Models/DataPlaneForwarding.lean#L290) |
-| `lemma` | [`outbound_policy_atom_excludes_plain`](../TDN/Models/DataPlaneForwarding.lean#L301) |
-| `lemma` | [`simulation_of_step_map`](../TDN/Models/DataPlaneForwarding.lean#L311) |
-| `theorem` | [`matched_forwarding`](../TDN/Models/DataPlaneForwarding.lean#L320) |
+| `structure` | [`EspSaTuple`](../TDN/Models/IpForwardingTables.lean#L7) |
+| `inductive` | [`DatapathStage`](../TDN/Models/IpForwardingTables.lean#L14) |
+| `structure` | [`IpsecPolicy`](../TDN/Models/IpForwardingTables.lean#L19) |
+| `structure` | [`InstalledSa`](../TDN/Models/IpForwardingTables.lean#L32) |
+| `def` | [`saMatchesPolicy`](../TDN/Models/IpForwardingTables.lean#L39) |
+| `def` | [`IpsecPolicy.saTuple`](../TDN/Models/IpForwardingTables.lean#L44) |
+| `def` | [`IpsecPolicy.matches`](../TDN/Models/IpForwardingTables.lean#L47) |
+| `def` | [`lookupSpdPolicies`](../TDN/Models/IpForwardingTables.lean#L51) |
+| `structure` | [`FibRoute`](../TDN/Models/IpForwardingTables.lean#L56) |
+| `def` | [`FibRoute.matches`](../TDN/Models/IpForwardingTables.lean#L66) |
+| `def` | [`SelectedFibRoute`](../TDN/Models/IpForwardingTables.lean#L69) |
+| `def` | [`routePriorityAllows`](../TDN/Models/IpForwardingTables.lean#L75) |
+| `lemma` | [`route_priority_transitive`](../TDN/Models/IpForwardingTables.lean#L84) |
+| `structure` | [`DataPlaneModel`](../TDN/Models/IpForwardingTables.lean#L103) |
+| `abbrev` | [`DataPlaneModel.link`](../TDN/Models/IpForwardingTables.lean#L126) |
+| `abbrev` | [`DataPlaneModel.bridge`](../TDN/Models/IpForwardingTables.lean#L129) |
+| `lemma` | [`matched_policy_is_configured`](../TDN/Models/IpForwardingTables.lean#L132) |
 
-</details>
+Explicit instances:
 
-### EncapStackPreservation
-
-Source: [EncapStackPreservation.lean](../TDN/Models/EncapStackPreservation.lean). Namespace: `TDN.DataPlaneForwarding`.
-
-`EncapStackPreservation` assigns an expected list of encryption-layer identifiers to each interface through `expectedEncapStack : Nat → List Nat`. [`Frame.encapLayerIds`](../TDN/Models/EncapStackPreservation.lean#L5) reads the actual tags in the modeled encapLayers. [`encapStackAfterIngress`](../TDN/Models/EncapStackPreservation.lean#L8) accounts for a successful inbound decryption by removing the first expected tag. [`EncapStackConsistent`](../TDN/Models/EncapStackPreservation.lean#L61) states the appropriate relationship for each processing phase.
-
-[`PerHopEncapConditions`](../TDN/Models/EncapStackPreservation.lean#L32) packages six kinds of premises: routes stay within a device; links preserve the expected stack; switching preserves the processing stack; accepted forwarding rules produce the expected output stack; locally generated output does the same; and routing after encryption preserves the resulting stack. The conditions cover every selected policy, including ties.
-
-[`hop_preserves_encap_stack`](../TDN/Models/EncapStackPreservation.lean#L91) checks every constructor of `DataPlaneForwarding.ForwardingStep`. [`forwarding_preserves_encap_stack`](../TDN/Models/EncapStackPreservation.lean#L143) applies CSLib's general induction result to any finite execution. [`egress_packet_has_expected_encap_stack`](../TDN/Models/EncapStackPreservation.lean#L152) concludes that a state ready for transmission has exactly the stack assigned to its interface. A new network supplies a configuration, expected encapsulation stacks, and proofs of the local conditions.
-
-Direct imports: [DataPlaneForwarding](#dataplaneforwarding).
-
-<details>
-<summary>All 12 named declarations in EncapStackPreservation</summary>
-
-| Kind | Declaration |
-| --- | --- |
-| `def` | [`IpsecFrame.encapLayerIds`](../TDN/Models/EncapStackPreservation.lean#L5) |
-| `def` | [`encapStackAfterIngress`](../TDN/Models/EncapStackPreservation.lean#L8) |
-| `def` | [`LocalAuthentication`](../TDN/Models/EncapStackPreservation.lean#L12) |
-| `def` | [`ProcessingInvariant`](../TDN/Models/EncapStackPreservation.lean#L16) |
-| `def` | [`AcceptedHook`](../TDN/Models/EncapStackPreservation.lean#L22) |
-| `def` | [`RoutedFrame`](../TDN/Models/EncapStackPreservation.lean#L28) |
-| `structure` | [`PerHopEncapConditions`](../TDN/Models/EncapStackPreservation.lean#L32) |
-| `def` | [`EncapStackConsistent`](../TDN/Models/EncapStackPreservation.lean#L61) |
-| `lemma` | [`accepted_hook_stack_effect`](../TDN/Models/EncapStackPreservation.lean#L79) |
-| `lemma` | [`hop_preserves_encap_stack`](../TDN/Models/EncapStackPreservation.lean#L91) |
-| `theorem` | [`forwarding_preserves_encap_stack`](../TDN/Models/EncapStackPreservation.lean#L143) |
-| `theorem` | [`egress_packet_has_expected_encap_stack`](../TDN/Models/EncapStackPreservation.lean#L152) |
+- [Instance at line 80](../TDN/Models/IpForwardingTables.lean#L80)
 
 </details>
 
@@ -516,7 +1034,7 @@ Source: [PerHopForwardingChecks.lean](../TDN/Models/PerHopForwardingChecks.lean)
 
 [`RuleStackCheck`](../TDN/Models/PerHopForwardingChecks.lean#L82) combines those tests: either the rule cannot apply, or plain and encrypted forwarding produce the required stack. [`checked_rule_stack_effect`](../TDN/Models/PerHopForwardingChecks.lean#L90) proves that conclusion for a matching rule. [`checked_hook_stack_effect`](../TDN/Models/PerHopForwardingChecks.lean#L121) extends the argument to an accepted packet under a default-deny rule list. The checks are sufficient conditions; a failure can require a more precise argument about why a rule is unreachable.
 
-Direct imports: [EncapStackPreservation](#encapstackpreservation), `Lean.Elab.Tactic.Omega`.
+Imported modules include [IpInterfaceConditions](../TDN/Models/Datapath/IpInterfaceConditions.lean).
 
 <details>
 <summary>All 10 named declarations in PerHopForwardingChecks</summary>
@@ -547,44 +1065,39 @@ Explicit instances:
 
 Source: [TableDrivenDataPlane.lean](../TDN/Models/TableDrivenDataPlane.lean). Namespace: `TDN.DataPlaneForwarding`.
 
-`TableDrivenDataPlane` builds `DataPlaneForwarding.DataPlaneModel` from finite lists of devices, interfaces, routes, links, and switch connections. [`DeviceData`](../TDN/Models/TableDrivenDataPlane.lean#L5) holds policies, rules, installed state, local addresses, and a recipient domain. [`IfaceData`](../TDN/Models/TableDrivenDataPlane.lean#L18) holds its owner, interface name, expected stack, and whether it originates payload traffic. [`deviceAt`](../TDN/Models/TableDrivenDataPlane.lean#L25) and [`ifaceAt`](../TDN/Models/TableDrivenDataPlane.lean#L28) return default records for indices outside their lists.
+`TableDrivenDataPlane` builds `DataPlaneForwarding.DataPlaneModel` from finite lists of devices, interfaces, routes, links, and switch connections. [`DeviceData`](../TDN/Models/Datapath/InterfaceTables.lean#L5) holds policies, rules, installed state, local addresses, and a recipient domain. [`IfaceData`](../TDN/Models/Datapath/InterfaceTables.lean#L18) holds its owner, interface name, expected stack, and whether it originates payload traffic. [`deviceAt`](../TDN/Models/Datapath/InterfaceTables.lean#L25) and [`ifaceAt`](../TDN/Models/Datapath/InterfaceTables.lean#L28) return default records for indices outside their lists.
 
-[`possibleAuthentications`](../TDN/Models/TableDrivenDataPlane.lean#L64) enumerates the empty authentication list and the singleton lists allowed by the inbound policies and interface stack. [`TableDrivenForwardChecks`](../TDN/Models/TableDrivenDataPlane.lean#L94), [`TableDrivenOutputChecks`](../TDN/Models/TableDrivenDataPlane.lean#L135), and [`TableDrivenOuterRoutes`](../TDN/Models/TableDrivenDataPlane.lean#L168) state checks over finite records. The soundness theorems prove that those checks imply the corresponding obligations for arbitrary modeled packets. [`local_stack_conditions_of_finite_checks`](../TDN/Models/TableDrivenDataPlane.lean#L202) assembles the results into [`PerHopEncapConditions`](../TDN/Models/EncapStackPreservation.lean#L32).
+[`possibleAuthentications`](../TDN/Models/TableDrivenDataPlane.lean#L18) enumerates the empty authentication list and the singleton lists allowed by the inbound policies and interface stack. [`TableDrivenForwardChecks`](../TDN/Models/TableDrivenDataPlane.lean#L48), [`TableDrivenOutputChecks`](../TDN/Models/TableDrivenDataPlane.lean#L89), and [`TableDrivenOuterRoutes`](../TDN/Models/TableDrivenDataPlane.lean#L122) state checks over finite records. The soundness theorems prove that those checks imply the corresponding obligations for arbitrary modeled packets. [`local_stack_conditions_of_finite_checks`](../TDN/Models/TableDrivenDataPlane.lean#L156) assembles the results into [MultiProtocolEncapPreservation](../TDN/Models/MultiProtocolEncapPreservation.lean).
 
 The checks include default records because the general configuration accepts any natural-number interface index. Snapshot applications can prove the finite propositions with `by native_decide`, then reuse the general soundness theorems.
 
-Direct imports: [PerHopForwardingChecks](#perhopforwardingchecks).
+Imported modules include [PerHopForwardingChecks](../TDN/Models/PerHopForwardingChecks.lean), [InterfaceTables](../TDN/Models/Datapath/InterfaceTables.lean).
 
 <details>
-<summary>All 18 named declarations in TableDrivenDataPlane</summary>
+<summary>All 13 named declarations in TableDrivenDataPlane</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `structure` | [`DeviceData`](../TDN/Models/TableDrivenDataPlane.lean#L5) |
-| `structure` | [`IfaceData`](../TDN/Models/TableDrivenDataPlane.lean#L18) |
-| `def` | [`deviceAt`](../TDN/Models/TableDrivenDataPlane.lean#L25) |
-| `def` | [`ifaceAt`](../TDN/Models/TableDrivenDataPlane.lean#L28) |
-| `def` | [`dataPlaneModelFromRecords`](../TDN/Models/TableDrivenDataPlane.lean#L31) |
-| `def` | [`expectedEncapStackFromRecords`](../TDN/Models/TableDrivenDataPlane.lean#L52) |
-| `lemma` | [`iface_at_member_or_default`](../TDN/Models/TableDrivenDataPlane.lean#L55) |
-| `def` | [`possibleAuthentications`](../TDN/Models/TableDrivenDataPlane.lean#L64) |
-| `lemma` | [`valid_authentication_in_finite_list`](../TDN/Models/TableDrivenDataPlane.lean#L67) |
-| `def` | [`RecordRuleCheck`](../TDN/Models/TableDrivenDataPlane.lean#L82) |
-| `def` | [`TableDrivenForwardChecks`](../TDN/Models/TableDrivenDataPlane.lean#L94) |
-| `theorem` | [`table_driven_forward_checks_sound`](../TDN/Models/TableDrivenDataPlane.lean#L104) |
-| `def` | [`TableDrivenOutputChecks`](../TDN/Models/TableDrivenDataPlane.lean#L135) |
-| `theorem` | [`table_driven_output_checks_sound`](../TDN/Models/TableDrivenDataPlane.lean#L143) |
-| `def` | [`TableDrivenOuterRoutes`](../TDN/Models/TableDrivenDataPlane.lean#L168) |
-| `theorem` | [`table_driven_outer_routes_sound`](../TDN/Models/TableDrivenDataPlane.lean#L178) |
-| `lemma` | [`device_at_member_or_default`](../TDN/Models/TableDrivenDataPlane.lean#L193) |
-| `theorem` | [`local_stack_conditions_of_finite_checks`](../TDN/Models/TableDrivenDataPlane.lean#L202) |
+| `def` | [`expectedEncapStackFromRecords`](../TDN/Models/TableDrivenDataPlane.lean#L6) |
+| `lemma` | [`iface_at_member_or_default`](../TDN/Models/TableDrivenDataPlane.lean#L9) |
+| `def` | [`possibleAuthentications`](../TDN/Models/TableDrivenDataPlane.lean#L18) |
+| `lemma` | [`valid_authentication_in_finite_list`](../TDN/Models/TableDrivenDataPlane.lean#L21) |
+| `def` | [`RecordRuleCheck`](../TDN/Models/TableDrivenDataPlane.lean#L36) |
+| `def` | [`TableDrivenForwardChecks`](../TDN/Models/TableDrivenDataPlane.lean#L48) |
+| `theorem` | [`table_driven_forward_checks_sound`](../TDN/Models/TableDrivenDataPlane.lean#L58) |
+| `def` | [`TableDrivenOutputChecks`](../TDN/Models/TableDrivenDataPlane.lean#L89) |
+| `theorem` | [`table_driven_output_checks_sound`](../TDN/Models/TableDrivenDataPlane.lean#L97) |
+| `def` | [`TableDrivenOuterRoutes`](../TDN/Models/TableDrivenDataPlane.lean#L122) |
+| `theorem` | [`table_driven_outer_routes_sound`](../TDN/Models/TableDrivenDataPlane.lean#L132) |
+| `lemma` | [`device_at_member_or_default`](../TDN/Models/TableDrivenDataPlane.lean#L147) |
+| `theorem` | [`local_stack_conditions_of_finite_checks`](../TDN/Models/TableDrivenDataPlane.lean#L156) |
 
 Explicit instances:
 
-- [Instance at line 91](../TDN/Models/TableDrivenDataPlane.lean#L91)
-- [Instance at line 101](../TDN/Models/TableDrivenDataPlane.lean#L101)
-- [Instance at line 140](../TDN/Models/TableDrivenDataPlane.lean#L140)
-- [Instance at line 175](../TDN/Models/TableDrivenDataPlane.lean#L175)
+- [Instance at line 45](../TDN/Models/TableDrivenDataPlane.lean#L45)
+- [Instance at line 55](../TDN/Models/TableDrivenDataPlane.lean#L55)
+- [Instance at line 94](../TDN/Models/TableDrivenDataPlane.lean#L94)
+- [Instance at line 129](../TDN/Models/TableDrivenDataPlane.lean#L129)
 
 </details>
 
@@ -596,7 +1109,7 @@ Source: [RouteAwareAclChecks.lean](../TDN/Models/RouteAwareAclChecks.lean). Name
 
 [`TableDrivenRoutedForwardChecks`](../TDN/Models/RouteAwareAclChecks.lean#L38) examines route, authentication, and allow-rule combinations. Each combination must be impossible or satisfy the stack check with the route restriction included. [`table_driven_routed_forward_checks_sound`](../TDN/Models/RouteAwareAclChecks.lean#L53) proves the packet-level conclusion. [`local_stack_conditions_of_routed_finite_checks`](../TDN/Models/RouteAwareAclChecks.lean#L86) combines those checks with link, switch, output, route-ownership, and post-encryption-route checks. The imported operational rules remain unchanged; the added range is supporting information for the proof.
 
-Direct imports: [TableDrivenDataPlane](#tabledrivendataplane).
+Imported modules include [TableDrivenDataPlane](../TDN/Models/TableDrivenDataPlane.lean).
 
 <details>
 <summary>All 7 named declarations in RouteAwareAclChecks</summary>
@@ -618,30 +1131,34 @@ Explicit instances:
 
 </details>
 
-### EnclaveIsolationInvariants
+### IpEnclaveForwarding
 
-Source: [EnclaveIsolationInvariants.lean](../TDN/Models/EnclaveIsolationInvariants.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [IpEnclaveForwarding.lean](../TDN/Models/IpEnclaveForwarding.lean).
 
-`EnclaveIsolationInvariants` tracks whether processing stays within a chosen set of allowed interfaces. The caller defines that set as `allowed : Nat → Prop`. [`DomainProcessing`](../TDN/Models/EnclaveIsolationInvariants.lean#L5) and [`DomainInvariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L38) combine membership in the set with the encryption-stack conditions.
-
-[`LocalDomainConditions`](../TDN/Models/EnclaveIsolationInvariants.lean#L9) requires links, switches, accepted forwarding, local output, and post-encryption routing to preserve both the expected stack and the allowed set. [`forwarding_preserves_enclave_invariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L125) lifts those local premises to every finite execution. [`delivered_iface_is_allowed`](../TDN/Models/EnclaveIsolationInvariants.lean#L134) applies the invariant to a delivered state.
-
-A caller can instantiate the allowed set for one security domain and exclude recipients in another. The library itself leaves the meaning of a domain and the membership of each interface to the caller.
-
-Direct imports: [TunnelSaOriginAttribution](#tunnelsaoriginattribution).
+The invariant records where packets from an enclave can travel and which layers protect them at each stage. A local proof covers each IPv4 or IPv6 forwarding step in the shared device engine. Induction carries the invariant through a finite execution, including plaintext delivery.
 
 <details>
-<summary>All 7 named declarations in EnclaveIsolationInvariants</summary>
+<summary>All 17 named declarations in IpEnclaveForwarding</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`DomainProcessing`](../TDN/Models/EnclaveIsolationInvariants.lean#L5) |
-| `structure` | [`LocalDomainConditions`](../TDN/Models/EnclaveIsolationInvariants.lean#L9) |
-| `def` | [`DomainInvariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L38) |
-| `lemma` | [`accepted_hook_domain_effect`](../TDN/Models/EnclaveIsolationInvariants.lean#L52) |
-| `lemma` | [`step_preserves_domain_invariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L67) |
-| `theorem` | [`forwarding_preserves_enclave_invariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L125) |
-| `theorem` | [`delivered_iface_is_allowed`](../TDN/Models/EnclaveIsolationInvariants.lean#L134) |
+| `def` | [`EnclaveProcessing`](../TDN/Models/IpEnclaveForwarding.lean#L9) |
+| `def` | [`EnclaveInvariant`](../TDN/Models/IpEnclaveForwarding.lean#L13) |
+| `lemma` | [`accepted_enclave_hook`](../TDN/Models/IpEnclaveForwarding.lean#L32) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.receive_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L53) |
+| `lemma` | [`_root_.TDN.IpRouting.steps_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L62) |
+| `lemma` | [`_root_.TDN.NetfilterAcl.steps_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L90) |
+| `lemma` | [`_root_.TDN.IpsecXfrm.steps_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L105) |
+| `lemma` | [`_root_.TDN.MacsecSecY.steps_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L134) |
+| `lemma` | [`_root_.TDN.L2Tunnel.steps_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L146) |
+| `lemma` | [`_root_.TDN.L2Bridge.steps_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L154) |
+| `lemma` | [`_root_.TDN.L2Bridge.transmit_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L164) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.deliver_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L174) |
+| `lemma` | [`step_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L186) |
+| `lemma` | [`ipsec_step_preserves_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L203) |
+| `theorem` | [`initial_enclave_invariant`](../TDN/Models/IpEnclaveForwarding.lean#L209) |
+| `theorem` | [`execution_preserves_enclave_invariant`](../TDN/Models/IpEnclaveForwarding.lean#L222) |
+| `theorem` | [`ipsec_delivery_stays_in_enclave`](../TDN/Models/IpEnclaveForwarding.lean#L231) |
 
 </details>
 
@@ -649,11 +1166,11 @@ Direct imports: [TunnelSaOriginAttribution](#tunnelsaoriginattribution).
 
 Source: [TableDrivenEnclaveChecks.lean](../TDN/Models/TableDrivenEnclaveChecks.lean). Namespace: `TDN.DataPlaneForwarding`.
 
-`TableDrivenEnclaveChecks` supplies finite checks for the allowed-interface argument. [`RecordDomainCheck`](../TDN/Models/TableDrivenEnclaveChecks.lean#L5) extends the per-rule stack check with permission for the output interface. The forwarding, local-output, and outer-route predicates check the finite device and interface records. [`local_domain_conditions_of_finite_checks`](../TDN/Models/TableDrivenEnclaveChecks.lean#L112) turns the results into [`LocalDomainConditions`](../TDN/Models/EnclaveIsolationInvariants.lean#L9) for all modeled packets.
+`TableDrivenEnclaveChecks` supplies finite checks for the allowed-interface argument. [`RecordDomainCheck`](../TDN/Models/TableDrivenEnclaveChecks.lean#L5) extends the per-rule stack check with permission for the output interface. The forwarding, local-output, and outer-route predicates check the finite device and interface records. [`local_domain_conditions_of_finite_checks`](../TDN/Models/TableDrivenEnclaveChecks.lean#L112) turns the results into [IpEnclaveForwarding](../TDN/Models/IpEnclaveForwarding.lean) for all modeled packets.
 
 [`withEncapStackAnnotations`](../TDN/Models/TableDrivenEnclaveChecks.lean#L159) changes the proof's expected-stack annotations. [`data_plane_ignores_encap_stack_annotations`](../TDN/Models/TableDrivenEnclaveChecks.lean#L170) proves that changing only those annotations leaves `dataPlaneModelFromRecords` unchanged. A network can therefore support several domain-specific stack annotations while retaining the same operational configuration. Every chosen stack annotation still needs its own checked local premises.
 
-Direct imports: [EnclaveIsolationInvariants](#enclaveisolationinvariants).
+Imported modules include [TableDrivenDataPlane](../TDN/Models/TableDrivenDataPlane.lean).
 
 <details>
 <summary>All 11 named declarations in TableDrivenEnclaveChecks</summary>
@@ -685,155 +1202,108 @@ Explicit instances:
 
 Source: [TunnelSaOriginAttribution.lean](../TDN/Models/TunnelSaOriginAttribution.lean). Namespace: `TDN.DataPlaneForwarding`.
 
-`TunnelSaOriginAttribution` connects each modeled encryption envelope to a configured outbound policy and installed state. [`ProducedSeal`](../TDN/Models/TunnelSaOriginAttribution.lean#L5) expresses that connection, and [`ProducedEnvelopes`](../TDN/Models/TunnelSaOriginAttribution.lean#L10) requires it for every envelope. [`forwarding_envelopes_have_configured_provenance`](../TDN/Models/TunnelSaOriginAttribution.lean#L42) proves the property for executions that start without encapLayers.
+An IPsec sending policy and an installed association identify the sender, receiver, SPI and modeled protection layer. [`ProducedSaTuple`](../TDN/Models/TunnelSaOriginAttribution.lean#L5) records that a tuple can come from such a pair. [`PeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L13) asks matching sender and receiver policies to assign the same layer. Given that agreement, [`wire_match_determines_annotated_sa_tuple`](../TDN/Models/TunnelSaOriginAttribution.lean#L24) uses the SPI and addresses to identify the same modeled association at the receiver.
 
-[`SameWireAssociation`](../TDN/Models/TunnelSaOriginAttribution.lean#L51) compares SPI and endpoints. [`PeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L54) requires matching sender and receiver wire records to use the same proof tag. [`wire_match_determines_annotated_seal`](../TDN/Models/TunnelSaOriginAttribution.lean#L65) uses that agreement to recover the complete annotated seal from a wire match. [`TableDrivenPeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L82) and its soundness theorem make the agreement check finite. The caller must retain every relevant peer record and justify the interpretation of its installed state.
 
-Direct imports: [TableDrivenDataPlane](#tabledrivendataplane).
+Imported modules include [TableDrivenDataPlane](../TDN/Models/TableDrivenDataPlane.lean).
 
 <details>
-<summary>All 10 named declarations in TunnelSaOriginAttribution</summary>
+<summary>All 7 named declarations in TunnelSaOriginAttribution</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`ProducedSeal`](../TDN/Models/TunnelSaOriginAttribution.lean#L5) |
-| `def` | [`ProducedEnvelopes`](../TDN/Models/TunnelSaOriginAttribution.lean#L10) |
-| `lemma` | [`step_preserves_envelope_provenance`](../TDN/Models/TunnelSaOriginAttribution.lean#L13) |
-| `theorem` | [`forwarding_envelopes_have_configured_provenance`](../TDN/Models/TunnelSaOriginAttribution.lean#L42) |
-| `def` | [`SameWireAssociation`](../TDN/Models/TunnelSaOriginAttribution.lean#L51) |
-| `def` | [`PeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L54) |
-| `def` | [`WireMatchesSeal`](../TDN/Models/TunnelSaOriginAttribution.lean#L62) |
-| `theorem` | [`wire_match_determines_annotated_seal`](../TDN/Models/TunnelSaOriginAttribution.lean#L65) |
-| `def` | [`TableDrivenPeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L82) |
-| `theorem` | [`table_driven_peer_tag_agreement_sound`](../TDN/Models/TunnelSaOriginAttribution.lean#L93) |
+| `def` | [`ProducedSaTuple`](../TDN/Models/TunnelSaOriginAttribution.lean#L5) |
+| `def` | [`SameWireAssociation`](../TDN/Models/TunnelSaOriginAttribution.lean#L10) |
+| `def` | [`PeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L13) |
+| `def` | [`WireMatchesSaTuple`](../TDN/Models/TunnelSaOriginAttribution.lean#L21) |
+| `theorem` | [`wire_match_determines_annotated_sa_tuple`](../TDN/Models/TunnelSaOriginAttribution.lean#L24) |
+| `def` | [`TableDrivenPeerTagAgreement`](../TDN/Models/TunnelSaOriginAttribution.lean#L41) |
+| `theorem` | [`table_driven_peer_tag_agreement_sound`](../TDN/Models/TunnelSaOriginAttribution.lean#L52) |
 
 Explicit instances:
 
-- [Instance at line 89](../TDN/Models/TunnelSaOriginAttribution.lean#L89)
+- [Instance at line 48](../TDN/Models/TunnelSaOriginAttribution.lean#L48)
 
 </details>
 
 ### InboundIpsecSelectorPreservation
 
-Source: [InboundIpsecSelectorPreservation.lean](../TDN/Models/InboundIpsecSelectorPreservation.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [InboundIpsecSelectorPreservation.lean](../TDN/Models/InboundIpsecSelectorPreservation.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`InboundIpsecSelectorPreservation` records why an inbound policy identifier appears in a state's authentication list. [`AuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L5) requires a matching configured inbound policy whose address selectors accept the current packet. [`ProcessingAuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L9) applies the condition in the phases that use that metadata.
+`InboundIpsecSelectorPreservation` records why an inbound policy identifier appears in a state's authentication list. [`AuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L6) requires a matching configured inbound policy whose address selectors accept the current packet. [`ProcessingAuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L11) applies the condition in the phases that use that metadata.
 
-The step lemma and [`forwarding_preserves_authentication_selectors`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L31) prove that the relationship survives every finite execution from an initially valid state. The result lets later response checks use an authenticated packet's address range when reasoning about a reply to its source.
+The step lemma and [`forwarding_preserves_authentication_selectors`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L28) prove that the relationship survives every finite execution from an initially valid state. The result lets later response checks use an authenticated packet's address range when reasoning about a reply to its source.
 
-Direct imports: [EncapStackPreservation](#encapstackpreservation).
+Imported modules include [IpEnclaveForwarding](../TDN/Models/IpEnclaveForwarding.lean).
 
 <details>
 <summary>All 4 named declarations in InboundIpsecSelectorPreservation</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`AuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L5) |
-| `def` | [`ProcessingAuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L9) |
-| `lemma` | [`step_preserves_authentication_selectors`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L14) |
-| `theorem` | [`forwarding_preserves_authentication_selectors`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L31) |
-
-</details>
-
-### BoundaryDecryptionRequired
-
-Source: [BoundaryDecryptionRequired.lean](../TDN/Models/BoundaryDecryptionRequired.lean). Namespace: `TDN.DataPlaneForwarding`.
-
-`BoundaryDecryptionRequired` proves that crossing a component's protected boundary requires a decryption step inside that component. [`UndecryptedRegion`](../TDN/Models/BoundaryDecryptionRequired.lean#L10) describes states that remain on the protected side while their authentication list is empty.
-
-[`undecrypted_step_retains_region`](../TDN/Models/BoundaryDecryptionRequired.lean#L25) proves that every non-decryption step preserves the condition under [`PerHopEncapConditions`](../TDN/Models/EncapStackPreservation.lean#L32). [`inbound_crossing_requires_local_decryption`](../TDN/Models/BoundaryDecryptionRequired.lean#L95) then identifies an actual decryption event in a finite execution confined to one component. The execution must begin received and unauthenticated at an interface whose expected stack includes the tag, and finish ready at an interface whose expected stack excludes it. The component's inbound policies must all use the specified tag. The event also retains the original payload identity.
-
-Direct imports: [TunnelEncryptionEvents](#tunnelencryptionevents), [SubgraphScopedTraces](#subgraphscopedtraces).
-
-<details>
-<summary>All 4 named declarations in BoundaryDecryptionRequired</summary>
-
-| Kind | Declaration |
-| --- | --- |
-| `def` | [`IngressMetadata`](../TDN/Models/BoundaryDecryptionRequired.lean#L6) |
-| `def` | [`UndecryptedRegion`](../TDN/Models/BoundaryDecryptionRequired.lean#L10) |
-| `lemma` | [`undecrypted_step_retains_region`](../TDN/Models/BoundaryDecryptionRequired.lean#L25) |
-| `theorem` | [`inbound_crossing_requires_local_decryption`](../TDN/Models/BoundaryDecryptionRequired.lean#L95) |
+| `def` | [`AuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L6) |
+| `def` | [`ProcessingAuthenticationMatches`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L11) |
+| `lemma` | [`step_preserves_authentication_selectors`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L17) |
+| `theorem` | [`forwarding_preserves_authentication_selectors`](../TDN/Models/InboundIpsecSelectorPreservation.lean#L28) |
 
 </details>
 
 ### EncapDecapBalance
 
-Source: [EncapDecapBalance.lean](../TDN/Models/EncapDecapBalance.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [EncapDecapBalance.lean](../TDN/Models/EncapDecapBalance.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`EncapDecapBalance` counts encryption and decryption operations across a finite execution. [`encapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L6) assigns one to encryption; [`decapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L7) assigns one to decryption. The step lemma relates those counts to the change in envelope depth.
+`EncapDecapBalance` counts encryption and decryption operations across a finite execution. [`encapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L7) assigns one to encryption; [`decapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L11) assigns one to decryption. The step lemma relates those counts to the change in envelope depth.
 
-[`forwarding_envelope_balance`](../TDN/Models/EncapDecapBalance.lean#L15) proves that final depth plus decryptions equals initial depth plus encryptions. [`stack_growth_requires_encryptions`](../TDN/Models/EncapDecapBalance.lean#L22) and [`stack_removal_requires_decryptions`](../TDN/Models/EncapDecapBalance.lean#L29) derive lower bounds on the number of operations. Those counts follow directly from `DataPlaneForwarding.ForwardingStep`; identifying particular Inner and Outer operations in order uses `TunnelEncryptionEvents`.
+[`forwarding_envelope_balance`](../TDN/Models/EncapDecapBalance.lean#L26) proves that final depth plus decryptions equals initial depth plus encryptions. [`stack_growth_requires_encryptions`](../TDN/Models/EncapDecapBalance.lean#L33) and [`stack_removal_requires_decryptions`](../TDN/Models/EncapDecapBalance.lean#L40) derive lower bounds on the number of operations. The proof counts actions in `DeviceDatapath.Step`. [MultiProtocolEncryptionEvents](../TDN/Models/MultiProtocolEncryptionEvents.lean) identifies which Inner and Outer encryption operations occurred on a path.
 
-Direct imports: [DataPlaneForwarding](#dataplaneforwarding), [TracePushPopBalance](#tracepushpopbalance).
+Imported modules include [MultiProtocolEncryptionEvents](../TDN/Models/MultiProtocolEncryptionEvents.lean), [TracePushPopBalance](../TDN/Models/TracePushPopBalance.lean).
 
 <details>
 <summary>All 6 named declarations in EncapDecapBalance</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`encapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L6) |
-| `def` | [`decapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L7) |
-| `lemma` | [`step_envelope_balance`](../TDN/Models/EncapDecapBalance.lean#L9) |
-| `theorem` | [`forwarding_envelope_balance`](../TDN/Models/EncapDecapBalance.lean#L15) |
-| `theorem` | [`stack_growth_requires_encryptions`](../TDN/Models/EncapDecapBalance.lean#L22) |
-| `theorem` | [`stack_removal_requires_decryptions`](../TDN/Models/EncapDecapBalance.lean#L29) |
-
-</details>
-
-### TunnelEncryptionEvents
-
-Source: [TunnelEncryptionEvents.lean](../TDN/Models/TunnelEncryptionEvents.lean). Namespace: `TDN.DataPlaneForwarding`.
-
-`TunnelEncryptionEvents` finds specific encryption or decryption steps within an execution. The one-step lemmas show that adding a previously absent tag requires encryption and removing a present tag requires decryption. The boundary theorems locate those events and preserve the payload identity.
-
-[`OrderedEncryptions`](../TDN/Models/TunnelEncryptionEvents.lean#L95) states that an Inner encryption event occurs before a particular Outer encryption event. [`nested_stack_requires_ordered_encryptions`](../TDN/Models/TunnelEncryptionEvents.lean#L107) proves that order when the execution starts with an empty stack, ends with the Outer tag present, satisfies [`PerHopEncapConditions`](../TDN/Models/EncapStackPreservation.lean#L32), and every interface headed by the Outer tag expects exactly `[outerTag, innerTag]`. The theorem supplies event witnesses within the modeled execution.
-
-Direct imports: [EncapStackPreservation](#encapstackpreservation), [FindStepInForwardingTrace](#findstepinforwardingtrace).
-
-<details>
-<summary>All 8 named declarations in TunnelEncryptionEvents</summary>
-
-| Kind | Declaration |
-| --- | --- |
-| `lemma` | [`missing_tag_added_only_by_encryption`](../TDN/Models/TunnelEncryptionEvents.lean#L6) |
-| `lemma` | [`present_tag_removed_only_by_decryption`](../TDN/Models/TunnelEncryptionEvents.lean#L22) |
-| `lemma` | [`forwarding_payload_identity`](../TDN/Models/TunnelEncryptionEvents.lean#L37) |
-| `theorem` | [`boundary_layer_removal_has_decryption`](../TDN/Models/TunnelEncryptionEvents.lean#L45) |
-| `theorem` | [`boundary_layer_addition_has_encryption`](../TDN/Models/TunnelEncryptionEvents.lean#L59) |
-| `lemma` | [`outer_encryption_has_inner_stack`](../TDN/Models/TunnelEncryptionEvents.lean#L74) |
-| `def` | [`OrderedEncryptions`](../TDN/Models/TunnelEncryptionEvents.lean#L95) |
-| `theorem` | [`nested_stack_requires_ordered_encryptions`](../TDN/Models/TunnelEncryptionEvents.lean#L107) |
+| `def` | [`encapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L7) |
+| `def` | [`decapsulationCount`](../TDN/Models/EncapDecapBalance.lean#L11) |
+| `lemma` | [`step_envelope_balance`](../TDN/Models/EncapDecapBalance.lean#L15) |
+| `theorem` | [`forwarding_envelope_balance`](../TDN/Models/EncapDecapBalance.lean#L26) |
+| `theorem` | [`stack_growth_requires_encryptions`](../TDN/Models/EncapDecapBalance.lean#L33) |
+| `theorem` | [`stack_removal_requires_decryptions`](../TDN/Models/EncapDecapBalance.lean#L40) |
 
 </details>
 
 ### BlackTransitPayloadOpacity
 
-Source: [BlackTransitPayloadOpacity.lean](../TDN/Models/BlackTransitPayloadOpacity.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [BlackTransitPayloadOpacity.lean](../TDN/Models/BlackTransitPayloadOpacity.lean).
 
-The [standalone Lean regression](../tests/CiphertextTransit.lean) exercises this library result. It belongs to the standalone library suite.
-
-`BlackTransitPayloadOpacity` isolates execution steps that do not encrypt, decrypt, or deliver payloads. [`withHiddenContent`](../TDN/Models/BlackTransitPayloadOpacity.lean#L15) replaces the payload identifier, origin domain, and saved encapLayers while preserving the visible packet and processing state.
-
-[`transit_step_ignores_hidden_content`](../TDN/Models/BlackTransitPayloadOpacity.lean#L22) and [`transit_path_ignores_hidden_content`](../TDN/Models/BlackTransitPayloadOpacity.lean#L45) prove that the same transit steps remain possible after the replacement. [`recovered_content_follows_checked_transit`](../TDN/Models/BlackTransitPayloadOpacity.lean#L56) combines that fact with the allowed-domain invariant. Reuse requires the selected steps to inspect only the fields retained by the replacement. The theorem describes the modeled processing behavior; a cryptographic secrecy claim needs an attacker and cryptographic security assumptions.
-
-Direct imports: [EnclaveIsolationInvariants](#enclaveisolationinvariants).
+An ESP packet can cross a Black router while its encrypted contents stay hidden. The proofs replace the inner contents and show which receive, route, filter and transmit steps still work. The Black router makes those decisions from the visible packet and the configured tables. The two-hop regression checks a concrete route and transmission. [Regression](../tests/CiphertextTransit.lean)
 
 <details>
-<summary>All 6 named declarations in BlackTransitPayloadOpacity</summary>
+<summary>All 21 named declarations in BlackTransitPayloadOpacity</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`TransitAction`](../TDN/Models/BlackTransitPayloadOpacity.lean#L5) |
-| `def` | [`transit`](../TDN/Models/BlackTransitPayloadOpacity.lean#L12) |
-| `def` | [`withHiddenContent`](../TDN/Models/BlackTransitPayloadOpacity.lean#L15) |
-| `lemma` | [`transit_step_ignores_hidden_content`](../TDN/Models/BlackTransitPayloadOpacity.lean#L22) |
-| `theorem` | [`transit_path_ignores_hidden_content`](../TDN/Models/BlackTransitPayloadOpacity.lean#L45) |
-| `theorem` | [`recovered_content_follows_checked_transit`](../TDN/Models/BlackTransitPayloadOpacity.lean#L56) |
-
-Explicit instances:
-
-- [Instance at line 8](../TDN/Models/BlackTransitPayloadOpacity.lean#L8)
+| `theorem` | [`no_list_result`](../TDN/Models/BlackTransitPayloadOpacity.lean#L6) |
+| `theorem` | [`guard_witness`](../TDN/Models/BlackTransitPayloadOpacity.lean#L8) |
+| `def` | [`opaqueBody`](../TDN/Models/BlackTransitPayloadOpacity.lean#L12) |
+| `lemma` | [`visible_opaque`](../TDN/Models/BlackTransitPayloadOpacity.lean#L16) |
+| `def` | [`withHiddenContent`](../TDN/Models/BlackTransitPayloadOpacity.lean#L19) |
+| `def` | [`TransitAction`](../TDN/Models/BlackTransitPayloadOpacity.lean#L22) |
+| `def` | [`transit`](../TDN/Models/BlackTransitPayloadOpacity.lean#L26) |
+| `def` | [`masked`](../TDN/Models/BlackTransitPayloadOpacity.lean#L29) |
+| `lemma` | [`mask_visible`](../TDN/Models/BlackTransitPayloadOpacity.lean#L32) |
+| `lemma` | [`mask_policy`](../TDN/Models/BlackTransitPayloadOpacity.lean#L36) |
+| `lemma` | [`mask_stage`](../TDN/Models/BlackTransitPayloadOpacity.lean#L40) |
+| `lemma` | [`mask_iface`](../TDN/Models/BlackTransitPayloadOpacity.lean#L43) |
+| `lemma` | [`mask_receive`](../TDN/Models/BlackTransitPayloadOpacity.lean#L46) |
+| `lemma` | [`mask_routing`](../TDN/Models/BlackTransitPayloadOpacity.lean#L53) |
+| `lemma` | [`mask_filter`](../TDN/Models/BlackTransitPayloadOpacity.lean#L62) |
+| `lemma` | [`no_link_admission`](../TDN/Models/BlackTransitPayloadOpacity.lean#L69) |
+| `lemma` | [`same_wire`](../TDN/Models/BlackTransitPayloadOpacity.lean#L73) |
+| `lemma` | [`transit_ipsec`](../TDN/Models/BlackTransitPayloadOpacity.lean#L77) |
+| `theorem` | [`transit_step_preserves_hidden_content`](../TDN/Models/BlackTransitPayloadOpacity.lean#L101) |
+| `theorem` | [`transit_path_preserves_hidden_content`](../TDN/Models/BlackTransitPayloadOpacity.lean#L134) |
+| `theorem` | [`recovered_content_follows_checked_transit`](../TDN/Models/BlackTransitPayloadOpacity.lean#L143) |
 
 </details>
 
@@ -849,7 +1319,7 @@ Source: [MacsecPortProtection.lean](../TDN/Models/MacsecPortProtection.lean). Na
 
 [`every_emitted_frame_is_encrypted`](../TDN/Models/MacsecPortProtection.lean#L30) proves full encryption when protection and encryption are enabled and the offset is zero. [`absent_sa_blocks_data`](../TDN/Models/MacsecPortProtection.lean#L40) proves that protected traffic cannot transmit without an association. [`enabled_sa_emits_encryption`](../TDN/Models/MacsecPortProtection.lean#L45) supplies the positive transmission result. The wrapper records the operation symbolically; the function does not compute ciphertext bytes.
 
-Direct imports: .
+
 
 <details>
 <summary>All 7 named declarations in MacsecPortProtection</summary>
@@ -868,15 +1338,15 @@ Direct imports: .
 
 ### NestedTunnelFrame
 
-Source: [NestedTunnelFrame.lean](../TDN/Models/NestedTunnelFrame.lean). Namespace: `TDN.EncryptionLayeredFrame`.
+Source: [NestedTunnelFrame.lean](../TDN/Models/NestedTunnelFrame.lean). Namespace: `TDN.LayeredFrame`.
 
-`NestedTunnelFrame` represents nested IPsec, MACsec, and carrier encapsulation. [`Body`](../TDN/Models/NestedTunnelFrame.lean#L38) can contain an IP datagram, an Ethernet frame, or another body wrapped in one of those three mechanisms. `visibleHeader` returns the currently routable IP header. `protectionLayers` collects only the IPsec and MACsec tags; a carrier wrapper preserves that list.
+`NestedTunnelFrame` represents nested IPsec, MACsec, and L2 tunnel encapsulation. [`EncapStack`](../TDN/Models/NestedTunnelFrame.lean#L38) can contain an IP datagram, an Ethernet frame, or another body wrapped in one of those three mechanisms. `visibleHeader` returns the currently routable IP header. `protectionLayers` collects only the IPsec and MACsec tags; an L2 tunnel wrapper preserves that list.
 
-[`MacsecAssociation`](../TDN/Models/NestedTunnelFrame.lean#L6) records a tag, SCI, association number, and a local key-generation identifier. [`SameMACWireIdentity`](../TDN/Models/NestedTunnelFrame.lean#L14) compares SCI and association number. [`EthernetTunnelHeader`](../TDN/Models/NestedTunnelFrame.lean#L21) records addresses, ports, and the peer session. [`unwrapCarrier`](../TDN/Models/NestedTunnelFrame.lean#L99) checks the receiving address, remote address, ports, and local session before removing the wrapper.
+[`MacsecAssociation`](../TDN/Models/NestedTunnelFrame.lean#L6) records a tag, SCI, association number, and a local key-generation identifier. [`SameMACWireIdentity`](../TDN/Models/NestedTunnelFrame.lean#L14) compares SCI and association number. [`EthernetTunnelHeader`](../TDN/Models/NestedTunnelFrame.lean#L21) records addresses, ports, and the peer session. [`unwrapL2Tunnel`](../TDN/Models/NestedTunnelFrame.lean#L102) checks the receiving address, remote address, ports, and local session before removing the wrapper.
 
-The lemmas establish the expected header visibility and layer order. [`successful_carrier_unwrap_preserves_layers`](../TDN/Models/NestedTunnelFrame.lean#L110) proves that successful removal of a carrier changes no encryption layers. Cryptographic operations remain represented by typed wrappers.
+The lemmas establish the expected header visibility and layer order. [`successful_l2_tunnel_unwrap_preserves_layers`](../TDN/Models/NestedTunnelFrame.lean#L113) proves that successful removal of an L2 tunnel changes no encryption layers. Cryptographic operations remain represented by typed wrappers.
 
-Direct imports: [DataPlaneForwarding](#dataplaneforwarding), [MacsecPortProtection](#macsecportprotection).
+Imported modules include [IpForwardingTables](../TDN/Models/IpForwardingTables.lean), [MacsecPortProtection](../TDN/Models/MacsecPortProtection.lean).
 
 <details>
 <summary>All 27 named declarations in NestedTunnelFrame</summary>
@@ -887,29 +1357,29 @@ Direct imports: [DataPlaneForwarding](#dataplaneforwarding), [MacsecPortProtecti
 | `def` | [`SameMACWireIdentity`](../TDN/Models/NestedTunnelFrame.lean#L14) |
 | `structure` | [`EthernetTunnelHeader`](../TDN/Models/NestedTunnelFrame.lean#L21) |
 | `structure` | [`EthernetHeader`](../TDN/Models/NestedTunnelFrame.lean#L31) |
-| `inductive` | [`Body`](../TDN/Models/NestedTunnelFrame.lean#L38) |
-| `structure` | [`TunnelFrame`](../TDN/Models/NestedTunnelFrame.lean#L47) |
-| `def` | [`outerHeader`](../TDN/Models/NestedTunnelFrame.lean#L54) |
-| `def` | [`Body.visibleHeader`](../TDN/Models/NestedTunnelFrame.lean#L61) |
-| `def` | [`Body.protectionLayers`](../TDN/Models/NestedTunnelFrame.lean#L69) |
-| `def` | [`Body.originalHeader`](../TDN/Models/NestedTunnelFrame.lean#L75) |
-| `def` | [`Body.originalEthernet`](../TDN/Models/NestedTunnelFrame.lean#L80) |
-| `def` | [`Body.isMACsecPdu`](../TDN/Models/NestedTunnelFrame.lean#L85) |
-| `lemma` | [`macsec_has_no_routable_inner_header`](../TDN/Models/NestedTunnelFrame.lean#L89) |
-| `lemma` | [`carrier_preserves_protection_layers`](../TDN/Models/NestedTunnelFrame.lean#L92) |
-| `lemma` | [`nested_outer_inner_order`](../TDN/Models/NestedTunnelFrame.lean#L95) |
-| `def` | [`unwrapCarrier`](../TDN/Models/NestedTunnelFrame.lean#L99) |
-| `theorem` | [`successful_carrier_unwrap_preserves_layers`](../TDN/Models/NestedTunnelFrame.lean#L110) |
-| `def` | [`TunnelFrame.visibleHeader`](../TDN/Models/NestedTunnelFrame.lean#L125) |
-| `def` | [`TunnelFrame.pushHeader`](../TDN/Models/NestedTunnelFrame.lean#L130) |
-| `def` | [`TunnelFrame.popHeader`](../TDN/Models/NestedTunnelFrame.lean#L135) |
-| `def` | [`TunnelFrame.forwarded`](../TDN/Models/NestedTunnelFrame.lean#L140) |
-| `lemma` | [`TunnelFrame.forwarded_payload`](../TDN/Models/NestedTunnelFrame.lean#L149) |
-| `lemma` | [`TunnelFrame.forwarded_origin`](../TDN/Models/NestedTunnelFrame.lean#L153) |
-| `def` | [`HeaderIdentity`](../TDN/Models/NestedTunnelFrame.lean#L162) |
-| `def` | [`Body.HeadersCoherent`](../TDN/Models/NestedTunnelFrame.lean#L165) |
-| `def` | [`TunnelFrame.HeadersCoherent`](../TDN/Models/NestedTunnelFrame.lean#L184) |
-| `lemma` | [`TunnelFrame.forwarded_body`](../TDN/Models/NestedTunnelFrame.lean#L191) |
+| `inductive` | [`EncapStack`](../TDN/Models/NestedTunnelFrame.lean#L38) |
+| `structure` | [`TunnelFrame`](../TDN/Models/NestedTunnelFrame.lean#L49) |
+| `def` | [`mkOuterHeader`](../TDN/Models/NestedTunnelFrame.lean#L57) |
+| `def` | [`EncapStack.visibleHeader`](../TDN/Models/NestedTunnelFrame.lean#L64) |
+| `def` | [`EncapStack.protectionLayers`](../TDN/Models/NestedTunnelFrame.lean#L72) |
+| `def` | [`EncapStack.originalHeader`](../TDN/Models/NestedTunnelFrame.lean#L78) |
+| `def` | [`EncapStack.originalEthernet`](../TDN/Models/NestedTunnelFrame.lean#L83) |
+| `def` | [`EncapStack.isMACsecPdu`](../TDN/Models/NestedTunnelFrame.lean#L88) |
+| `lemma` | [`macsec_has_no_routable_inner_header`](../TDN/Models/NestedTunnelFrame.lean#L92) |
+| `lemma` | [`l2_tunnel_preserves_protection_layers`](../TDN/Models/NestedTunnelFrame.lean#L95) |
+| `lemma` | [`nested_outer_inner_order`](../TDN/Models/NestedTunnelFrame.lean#L98) |
+| `def` | [`unwrapL2Tunnel`](../TDN/Models/NestedTunnelFrame.lean#L102) |
+| `theorem` | [`successful_l2_tunnel_unwrap_preserves_layers`](../TDN/Models/NestedTunnelFrame.lean#L113) |
+| `def` | [`TunnelFrame.visibleHeader`](../TDN/Models/NestedTunnelFrame.lean#L128) |
+| `def` | [`TunnelFrame.pushHeader`](../TDN/Models/NestedTunnelFrame.lean#L133) |
+| `def` | [`TunnelFrame.popHeader`](../TDN/Models/NestedTunnelFrame.lean#L138) |
+| `def` | [`TunnelFrame.forwarded`](../TDN/Models/NestedTunnelFrame.lean#L143) |
+| `lemma` | [`TunnelFrame.forwarded_payload`](../TDN/Models/NestedTunnelFrame.lean#L152) |
+| `lemma` | [`TunnelFrame.forwarded_origin`](../TDN/Models/NestedTunnelFrame.lean#L156) |
+| `def` | [`HeaderIdentity`](../TDN/Models/NestedTunnelFrame.lean#L165) |
+| `def` | [`EncapStack.HeadersWellFormed`](../TDN/Models/NestedTunnelFrame.lean#L168) |
+| `def` | [`TunnelFrame.HeadersWellFormed`](../TDN/Models/NestedTunnelFrame.lean#L187) |
+| `lemma` | [`TunnelFrame.forwarded_body`](../TDN/Models/NestedTunnelFrame.lean#L194) |
 
 Explicit instances:
 
@@ -921,54 +1391,29 @@ Explicit instances:
 
 Source: [MultiProtocolForwarding.lean](../TDN/Models/MultiProtocolForwarding.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`MultiProtocolForwarding` combines IP processing with MACsec interfaces, carrier endpoints, bridges, and physical links. `Config.ip` reuses `DataPlaneForwarding.DataPlaneModel`. [`MACIface`](../TDN/Models/MultiProtocolForwarding.lean#L7) links logical and physical interfaces to transmit/receive associations and protection settings. [`CarrierIface`](../TDN/Models/MultiProtocolForwarding.lean#L16) links a virtual interface to a routing interface and session information.
+A packet follows [`DeviceDatapath.lts`](../TDN/Models/DeviceDatapath.lean#L50) in both an IPsec-only deployment and a deployment using several protocols. [`ForwardsAlongTrace`](../TDN/Models/MultiProtocolForwarding.lean#L6) means that a finite sequence of device actions connects two states in that model. [`all_traces_preserve_payload`](../TDN/Models/MultiProtocolForwarding.lean#L98) proves that every such sequence preserves the payload identifier and its source domain.
 
-[`Step`](../TDN/Models/MultiProtocolForwarding.lean#L107) models IPsec encryption/decryption, MACsec encryption/decryption, carrier encapsulation/decapsulation, IP filtering and routing, bridging, delivery, and dropping. It also includes unprotected MACsec transmission and unchecked reception when their settings permit those behaviors. [`fullMACsecTransmit`](../TDN/Models/MultiProtocolForwarding.lean#L102) identifies successful full-frame encryption. [`all_traces_preserve_payload`](../TDN/Models/MultiProtocolForwarding.lean#L243) preserves payload identity and origin domain across all modeled steps.
+The deployment supplies the IP tables, physical links, MACsec interfaces and Layer 2 tunnel endpoints. [`MacsecSecY`](../TDN/Models/Datapath/State.lean#L10) records the logical and physical interfaces and their configured associations. [`L2TunnelIface`](../TDN/Models/Datapath/State.lean#L19) records the virtual interface, routing interface and tunnel session. The [MACsec operations](../TDN/Models/Datapath/MacsecSecY.lean) compute the resulting frame for full encryption, partial confidentiality, or integrity protection according to the supplied settings.
 
-`protectMACsec` covers integrity-only protection and encryption with a nonzero confidentiality offset. Its resulting `macsecPdu` records those settings and the association. `validateMACsec` admits that frame through a matching receive association. Full encryption uses `encryptMACsec` and the separate `macsec` frame constructor. The distinction lets a requirement proof require the full encryption operation while still accounting for configurations that provide reduced protection.
-
-Applications supply the device records and topology. The stronger security results require the settings and local conditions checked in the next modules.
-
-Direct imports: [NestedTunnelFrame](#nestedtunnelframe).
+The protocol-specific `steps_preserves_payload` lemmas prove preservation directly from membership in each component’s executable results. `step_preserves_payload` combines those lemmas through the ten constructors of `DeviceDatapath.Step`. Imported proof utilities are in [Cases](../TDN/Models/Datapath/Cases.lean).
 
 <details>
-<summary>All 33 named declarations in MultiProtocolForwarding</summary>
+<summary>All 12 named declarations in MultiProtocolForwarding</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `structure` | [`MACIface`](../TDN/Models/MultiProtocolForwarding.lean#L7) |
-| `structure` | [`CarrierIface`](../TDN/Models/MultiProtocolForwarding.lean#L16) |
-| `structure` | [`HeaderProcessing`](../TDN/Models/MultiProtocolForwarding.lean#L23) |
-| `structure` | [`TunnelForwardingModel`](../TDN/Models/MultiProtocolForwarding.lean#L27) |
-| `def` | [`TunnelForwardingModel.forwardedFrame`](../TDN/Models/MultiProtocolForwarding.lean#L39) |
-| `def` | [`TunnelForwardingModel.ipsecFrame`](../TDN/Models/MultiProtocolForwarding.lean#L44) |
-| `def` | [`TunnelForwardingModel.macsecFrame`](../TDN/Models/MultiProtocolForwarding.lean#L53) |
-| `def` | [`TunnelForwardingModel.macsecPduFrame`](../TDN/Models/MultiProtocolForwarding.lean#L59) |
-| `def` | [`TunnelForwardingModel.carrierFrame`](../TDN/Models/MultiProtocolForwarding.lean#L65) |
-| `def` | [`TunnelForwardingModel.restoredFrame`](../TDN/Models/MultiProtocolForwarding.lean#L74) |
-| `def` | [`TunnelForwardingModel.visibleHeader`](../TDN/Models/MultiProtocolForwarding.lean#L79) |
-| `structure` | [`TunnelForwardingState`](../TDN/Models/MultiProtocolForwarding.lean#L84) |
-| `inductive` | [`TunnelForwardingAction`](../TDN/Models/MultiProtocolForwarding.lean#L93) |
-| `def` | [`policyHeader`](../TDN/Models/MultiProtocolForwarding.lean#L99) |
-| `def` | [`fullMACsecTransmit`](../TDN/Models/MultiProtocolForwarding.lean#L102) |
-| `inductive` | [`TunnelForwardingStep`](../TDN/Models/MultiProtocolForwarding.lean#L107) |
-| `def` | [`lts`](../TDN/Models/MultiProtocolForwarding.lean#L229) |
-| `def` | [`ForwardsAlongTrace`](../TDN/Models/MultiProtocolForwarding.lean#L231) |
-| `lemma` | [`step_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L235) |
-| `theorem` | [`all_traces_preserve_payload`](../TDN/Models/MultiProtocolForwarding.lean#L243) |
-| `def` | [`TunnelForwardingModel.LinkPath`](../TDN/Models/MultiProtocolForwarding.lean#L261) |
-| `def` | [`TunnelForwardingModel.LinkAdmitted`](../TDN/Models/MultiProtocolForwarding.lean#L266) |
-| `def` | [`TunnelForwardingModel.LinkStepAdmitted`](../TDN/Models/MultiProtocolForwarding.lean#L273) |
-| `def` | [`TunnelForwardingModel.ForwardableHeader`](../TDN/Models/MultiProtocolForwarding.lean#L292) |
-| `def` | [`TunnelForwardingModel.HeaderStepAdmitted`](../TDN/Models/MultiProtocolForwarding.lean#L295) |
-| `def` | [`TunnelForwardingModel.HeaderGenerationKnown`](../TDN/Models/MultiProtocolForwarding.lean#L299) |
-| `def` | [`TunnelForwardingModel.LinkEncodingComplete`](../TDN/Models/MultiProtocolForwarding.lean#L305) |
-| `lemma` | [`TunnelForwardingModel.forwarded_frame_body`](../TDN/Models/MultiProtocolForwarding.lean#L315) |
-| `lemma` | [`TunnelForwardingModel.ipsec_frame_body`](../TDN/Models/MultiProtocolForwarding.lean#L319) |
-| `lemma` | [`TunnelForwardingModel.macsec_frame_body`](../TDN/Models/MultiProtocolForwarding.lean#L325) |
-| `lemma` | [`TunnelForwardingModel.macsec_pdu_frame_body`](../TDN/Models/MultiProtocolForwarding.lean#L331) |
-| `lemma` | [`TunnelForwardingModel.carrier_frame_body`](../TDN/Models/MultiProtocolForwarding.lean#L338) |
-| `lemma` | [`TunnelForwardingModel.restored_frame_body`](../TDN/Models/MultiProtocolForwarding.lean#L344) |
+| `def` | [`ForwardsAlongTrace`](../TDN/Models/MultiProtocolForwarding.lean#L6) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.receive_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L10) |
+| `lemma` | [`_root_.TDN.IpRouting.steps_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L18) |
+| `lemma` | [`_root_.TDN.NetfilterAcl.steps_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L26) |
+| `lemma` | [`_root_.TDN.IpsecXfrm.steps_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L34) |
+| `lemma` | [`_root_.TDN.MacsecSecY.steps_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L42) |
+| `lemma` | [`_root_.TDN.L2Tunnel.steps_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L50) |
+| `lemma` | [`_root_.TDN.L2Bridge.steps_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L58) |
+| `lemma` | [`_root_.TDN.L2Bridge.transmit_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L66) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.deliver_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L74) |
+| `lemma` | [`step_preserves_payload`](../TDN/Models/MultiProtocolForwarding.lean#L82) |
+| `theorem` | [`all_traces_preserve_payload`](../TDN/Models/MultiProtocolForwarding.lean#L98) |
 
 </details>
 
@@ -980,9 +1425,9 @@ Source: [MacsecExternalOutputProtection.lean](../TDN/Models/MacsecExternalOutput
 
 `step_preserves_macsec_output_protection` checks every packet-processing operation against those conditions. `forwarding_preserves_macsec_output_protection` applies CSLib's invariant theorem to extend the result to every finite trace from a valid initial state. Each deployment supplies its interface settings, routes, bridge relation and initial-state proof. The general argument is independent of device names and counts.
 
-`MacsecWireChecks` adds conditions for received physical frames. Logical and physical interfaces must remain separate, links into MACsec physical interfaces must come from MACsec senders, and the configuration must have no carrier encapsulators. Under those conditions, `step_preserves_physical_macsec_frames` preserves a full-MACsec frame on each protected physical interface. The no-carrier condition limits the configurations to which that additional result applies.
+`MacsecWireChecks` adds conditions for received physical frames. Logical and physical interfaces must remain separate, links into MACsec physical interfaces must come from MACsec senders, and the configuration must have no L2 tunnel encapsulators. Under those conditions, `step_preserves_physical_macsec_frames` preserves a full-MACsec frame on each protected physical interface. The no-L2 tunnel condition limits the configurations to which that additional result applies.
 
-Direct imports: [MultiProtocolForwarding](#multiprotocolforwarding).
+Imported modules include [MultiProtocolForwarding](../TDN/Models/MultiProtocolForwarding.lean).
 
 <details>
 <summary>All 8 named declarations in MacsecExternalOutputProtection</summary>
@@ -992,47 +1437,52 @@ Direct imports: [MultiProtocolForwarding](#multiprotocolforwarding).
 | `structure` | [`MacsecOutputChecks`](../TDN/Models/MacsecExternalOutputProtection.lean#L6) |
 | `def` | [`MACsecOutputProtected`](../TDN/Models/MacsecExternalOutputProtection.lean#L17) |
 | `lemma` | [`step_preserves_macsec_output_protection`](../TDN/Models/MacsecExternalOutputProtection.lean#L26) |
-| `lemma` | [`link_transmit_uses_ready_output`](../TDN/Models/MacsecExternalOutputProtection.lean#L75) |
-| `theorem` | [`forwarding_preserves_macsec_output_protection`](../TDN/Models/MacsecExternalOutputProtection.lean#L81) |
-| `structure` | [`MacsecWireChecks`](../TDN/Models/MacsecExternalOutputProtection.lean#L89) |
-| `def` | [`PhysicalMACsecFrames`](../TDN/Models/MacsecExternalOutputProtection.lean#L98) |
-| `lemma` | [`step_preserves_physical_macsec_frames`](../TDN/Models/MacsecExternalOutputProtection.lean#L103) |
+| `lemma` | [`link_transmit_uses_ready_output`](../TDN/Models/MacsecExternalOutputProtection.lean#L80) |
+| `theorem` | [`forwarding_preserves_macsec_output_protection`](../TDN/Models/MacsecExternalOutputProtection.lean#L86) |
+| `structure` | [`MacsecWireChecks`](../TDN/Models/MacsecExternalOutputProtection.lean#L94) |
+| `def` | [`PhysicalMACsecFrames`](../TDN/Models/MacsecExternalOutputProtection.lean#L103) |
+| `lemma` | [`step_preserves_physical_macsec_frames`](../TDN/Models/MacsecExternalOutputProtection.lean#L108) |
 
 </details>
 
 ### MultiProtocolEncapPreservation
 
-Source: [MultiProtocolEncapPreservation.lean](../TDN/Models/MultiProtocolEncapPreservation.lean). Namespace: `TDN.MultiProtocolForwarding`.
+Source: [MultiProtocolEncapPreservation.lean](../TDN/Models/MultiProtocolEncapPreservation.lean).
 
-`MultiProtocolEncapPreservation` extends expected-stack reasoning to nested IPsec, MACsec, and carrier bodies. [`CarrierBodies`](../TDN/Models/MultiProtocolEncapPreservation.lean#L31) records how a body relates to configured transmitters and carrier endpoints. [`CarrierPeers`](../TDN/Models/MultiProtocolEncapPreservation.lean#L41) checks reciprocal addresses, ports, and directional session matching. [`EncapStackConsistent`](../TDN/Models/MultiProtocolEncapPreservation.lean#L79) combines those relationships with the conditions for each processing phase.
-
-[`LocalConditions`](../TDN/Models/MultiProtocolEncapPreservation.lean#L50) includes the IP stack conditions, stack-preserving links and bridges, MACsec transmit/receive tag placement, peer-tag agreement, protection/encryption enabled with zero confidentiality offset, strict receive validation, and carrier route/peer conditions. [`all_traces_preserve_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L348) proves preservation across any finite mixed-protocol execution once those premises and the initial invariant hold.
-
-The constructor-by-constructor proof excludes insecure MACsec steps through the required settings. A new protocol wrapper needs its own behavior and preservation argument.
-
-Direct imports: [MultiProtocolForwarding](#multiprotocolforwarding), [EncapStackPreservation](#encapstackpreservation).
+The stack records the encryption layers protecting a payload. The proof checks each packet operation, then applies the result to a complete path. Models that keep nominal IP headers use these conditions. Models that record TTL changes use the header-aware proof. [Header-aware stack preservation](../TDN/Models/HeaderAwareEncapPreservation.lean)
 
 <details>
-<summary>All 16 named declarations in MultiProtocolEncapPreservation</summary>
+<summary>All 27 named declarations in MultiProtocolEncapPreservation</summary>
 
 | Kind | Declaration |
 | --- | --- |
 | `def` | [`Processing`](../TDN/Models/MultiProtocolEncapPreservation.lean#L7) |
 | `def` | [`Routed`](../TDN/Models/MultiProtocolEncapPreservation.lean#L12) |
-| `def` | [`carrierHeader`](../TDN/Models/MultiProtocolEncapPreservation.lean#L16) |
+| `def` | [`l2TunnelHeader`](../TDN/Models/MultiProtocolEncapPreservation.lean#L16) |
 | `def` | [`LocalHeader`](../TDN/Models/MultiProtocolEncapPreservation.lean#L20) |
 | `def` | [`AcceptedHook`](../TDN/Models/MultiProtocolEncapPreservation.lean#L24) |
-| `def` | [`CarrierBodies`](../TDN/Models/MultiProtocolEncapPreservation.lean#L31) |
-| `def` | [`CarrierPeers`](../TDN/Models/MultiProtocolEncapPreservation.lean#L41) |
+| `def` | [`L2TunnelBodies`](../TDN/Models/MultiProtocolEncapPreservation.lean#L31) |
+| `def` | [`L2TunnelPeers`](../TDN/Models/MultiProtocolEncapPreservation.lean#L41) |
 | `structure` | [`LocalConditions`](../TDN/Models/MultiProtocolEncapPreservation.lean#L50) |
-| `def` | [`EncapStackConsistent`](../TDN/Models/MultiProtocolEncapPreservation.lean#L79) |
-| `def` | [`ipFrame`](../TDN/Models/MultiProtocolEncapPreservation.lean#L99) |
-| `lemma` | [`selected_route_metadata`](../TDN/Models/MultiProtocolEncapPreservation.lean#L104) |
-| `lemma` | [`hook_stack_effect_from_metadata`](../TDN/Models/MultiProtocolEncapPreservation.lean#L109) |
-| `lemma` | [`hook_stack_effect`](../TDN/Models/MultiProtocolEncapPreservation.lean#L141) |
-| `lemma` | [`unwrap_carrier_preserves_record`](../TDN/Models/MultiProtocolEncapPreservation.lean#L151) |
-| `lemma` | [`step_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L169) |
-| `theorem` | [`all_traces_preserve_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L348) |
+| `def` | [`ipsecOnly`](../TDN/Models/MultiProtocolEncapPreservation.lean#L79) |
+| `lemma` | [`ipsec_only_local_conditions`](../TDN/Models/MultiProtocolEncapPreservation.lean#L84) |
+| `def` | [`EncapStackConsistent`](../TDN/Models/MultiProtocolEncapPreservation.lean#L92) |
+| `def` | [`ipFrame`](../TDN/Models/MultiProtocolEncapPreservation.lean#L113) |
+| `lemma` | [`selected_route_metadata`](../TDN/Models/MultiProtocolEncapPreservation.lean#L117) |
+| `lemma` | [`hook_stack_effect_from_metadata`](../TDN/Models/MultiProtocolEncapPreservation.lean#L122) |
+| `lemma` | [`hook_stack_effect`](../TDN/Models/MultiProtocolEncapPreservation.lean#L154) |
+| `lemma` | [`unwrap_l2_tunnel_preserves_record`](../TDN/Models/MultiProtocolEncapPreservation.lean#L164) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.receive_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L182) |
+| `lemma` | [`_root_.TDN.IpRouting.steps_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L196) |
+| `lemma` | [`_root_.TDN.NetfilterAcl.steps_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L245) |
+| `lemma` | [`_root_.TDN.IpsecXfrm.steps_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L279) |
+| `lemma` | [`_root_.TDN.MacsecSecY.steps_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L321) |
+| `lemma` | [`_root_.TDN.L2Tunnel.steps_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L368) |
+| `lemma` | [`_root_.TDN.L2Bridge.steps_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L393) |
+| `lemma` | [`_root_.TDN.L2Bridge.transmit_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L407) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.deliver_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L418) |
+| `lemma` | [`step_preserves_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L432) |
+| `theorem` | [`all_traces_preserve_stack`](../TDN/Models/MultiProtocolEncapPreservation.lean#L451) |
 
 </details>
 
@@ -1040,27 +1490,28 @@ Direct imports: [MultiProtocolForwarding](#multiprotocolforwarding), [EncapStack
 
 Source: [TableDrivenMultiProtocolDataPlane.lean](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`TableDrivenMultiProtocolDataPlane` constructs the mixed-protocol configuration from finite device, interface, route, link, bridge, MACsec, and carrier lists. [`MACTransmitCheck`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L14) checks tag placement for a configured transmit association. [`CarrierRouteChecks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L21) checks the stack effect of selected IPsec policies on each carrier header's route.
+`TableDrivenMultiProtocolDataPlane` constructs the mixed-protocol configuration from finite device, interface, route, link, bridge, MACsec, and L2 tunnel lists. [`MACTransmitCheck`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L13) checks tag placement for a configured transmit association. [`L2TunnelRouteChecks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L20) checks the stack effect of selected IPsec policies on each L2 tunnel header's route.
 
-[`local_conditions_from_finite_checks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L49) assembles those checks, MACsec receive/tag/security checks, carrier-peer checks, and existing IP conditions into `MultiProtocolForwarding.LocalConditions`. The resulting general execution theorem can then be applied without changing its proof. Missing transmit associations can satisfy the placement check, so a separate delivery witness is needed when the requirement includes successful communication.
+[`local_conditions_from_finite_checks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L59) assembles those checks, MACsec receive/tag/security checks, L2 tunnel-peer checks, and existing IP conditions into `MultiProtocolForwarding.LocalConditions`. The resulting general execution theorem can then be applied without changing its proof. Missing transmit associations can satisfy the placement check, so a separate delivery witness is needed when the requirement includes successful communication.
 
-Direct imports: [MultiProtocolEncapPreservation](#multiprotocolencappreservation), [RouteAwareAclChecks](#routeawareaclchecks).
+Imported modules include [MultiProtocolEncapPreservation](../TDN/Models/MultiProtocolEncapPreservation.lean), [RouteAwareAclChecks](../TDN/Models/RouteAwareAclChecks.lean).
 
 <details>
-<summary>All 4 named declarations in TableDrivenMultiProtocolDataPlane</summary>
+<summary>All 5 named declarations in TableDrivenMultiProtocolDataPlane</summary>
 
 | Kind | Declaration |
 | --- | --- |
 | `def` | [`dataPlaneModelFromRecords`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L7) |
-| `def` | [`MACTransmitCheck`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L14) |
-| `def` | [`CarrierRouteChecks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L21) |
-| `theorem` | [`local_conditions_from_finite_checks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L49) |
+| `def` | [`MACTransmitCheck`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L13) |
+| `def` | [`L2TunnelRouteChecks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L20) |
+| `theorem` | [`ip_conditions_from_routed_checks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L48) |
+| `theorem` | [`local_conditions_from_finite_checks`](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L59) |
 
 Explicit instances:
 
-- [Instance at line 34](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L34)
-- [Instance at line 39](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L39)
-- [Instance at line 45](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L45)
+- [Instance at line 33](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L33)
+- [Instance at line 38](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L38)
+- [Instance at line 44](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean#L44)
 
 </details>
 
@@ -1068,11 +1519,11 @@ Explicit instances:
 
 Source: [MultiProtocolSaOriginAttribution.lean](../TDN/Models/MultiProtocolSaOriginAttribution.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`MultiProtocolSaOriginAttribution` tracks configured IPsec origins inside bodies that may also contain MACsec or carrier wrappers. [`ProducedIPBodies`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L7) recursively requires every IPsec seal to come from a configured policy and installed state.
+`MultiProtocolSaOriginAttribution` tracks configured IPsec origins inside bodies that may also contain MACsec or L2 tunnel wrappers. [`ProducedIPBodies`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L7) recursively requires every ESP security association to come from a configured policy and installed state.
 
-[`all_traces_preserve_ip_provenance`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L43) preserves that property. [`wire_matching_ipsec_decryption_is_admitted`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L50) proves that a receiving IPsec decryption step is available when the wire identity matches, sender/receiver tag agreement holds, the inbound policy and state are installed and bound, and the recovered header satisfies the selectors. The theorem concerns the IPsec portion of the mixed model; MACsec settings and tag relationships have their own premises.
+[`all_traces_preserve_ip_provenance`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L46) preserves that property. [`wire_matching_ipsec_decryption_is_admitted`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L53) proves that a receiving IPsec decryption step is available when the wire identity matches, sender/receiver tag agreement holds, the inbound policy and state are installed and bound, and the recovered header satisfies the selectors. The theorem concerns the IPsec portion of the mixed model; MACsec settings and tag relationships have their own premises.
 
-Direct imports: [MultiProtocolForwarding](#multiprotocolforwarding), [TunnelSaOriginAttribution](#tunnelsaoriginattribution).
+Imported modules include [MultiProtocolForwarding](../TDN/Models/MultiProtocolForwarding.lean), [TunnelSaOriginAttribution](../TDN/Models/TunnelSaOriginAttribution.lean).
 
 <details>
 <summary>All 5 named declarations in MultiProtocolSaOriginAttribution</summary>
@@ -1082,8 +1533,8 @@ Direct imports: [MultiProtocolForwarding](#multiprotocolforwarding), [TunnelSaOr
 | `def` | [`ProducedIPBodies`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L7) |
 | `lemma` | [`unwrap_preserves_ip_provenance`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L12) |
 | `lemma` | [`step_preserves_ip_provenance`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L24) |
-| `theorem` | [`all_traces_preserve_ip_provenance`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L43) |
-| `theorem` | [`wire_matching_ipsec_decryption_is_admitted`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L50) |
+| `theorem` | [`all_traces_preserve_ip_provenance`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L46) |
+| `theorem` | [`wire_matching_ipsec_decryption_is_admitted`](../TDN/Models/MultiProtocolSaOriginAttribution.lean#L53) |
 
 </details>
 
@@ -1093,9 +1544,9 @@ Source: [MultiProtocolEncryptionEvents.lean](../TDN/Models/MultiProtocolEncrypti
 
 `MultiProtocolEncryptionEvents` proves operation-order facts across IPsec and MACsec. [`IsEncryption`](../TDN/Models/MultiProtocolEncryptionEvents.lean#L35) and [`IsDecryption`](../TDN/Models/MultiProtocolEncryptionEvents.lean#L38) each include both protocols. The step lemmas classify layer changes, and the boundary theorems locate the operation that added or removed a tag.
 
-[`nested_stack_requires_ordered_encryptions`](../TDN/Models/MultiProtocolEncryptionEvents.lean#L136) establishes Inner-before-Outer encryption under the mixed-protocol local conditions and the two-layer placement condition. The original-Ethernet lemmas and theorem also preserve the innermost Ethernet header through all modeled steps. Carrier encapsulation preserves the encryption-layer list, so a carrier operation cannot supply an encryption event.
+[`nested_stack_requires_ordered_encryptions`](../TDN/Models/MultiProtocolEncryptionEvents.lean#L136) establishes Inner-before-Outer encryption under the mixed-protocol local conditions and the two-layer placement condition. The original-Ethernet lemmas and theorem also preserve the innermost Ethernet header through all modeled steps. L2Tunnel encapsulation preserves the encryption-layer list, so an L2 tunnel operation cannot supply an encryption event.
 
-Direct imports: [MultiProtocolEncapPreservation](#multiprotocolencappreservation), [FindStepInForwardingTrace](#findstepinforwardingtrace).
+Imported modules include [MultiProtocolEncapPreservation](../TDN/Models/MultiProtocolEncapPreservation.lean), [FindStepInForwardingTrace](../TDN/Models/FindStepInForwardingTrace.lean).
 
 <details>
 <summary>All 13 named declarations in MultiProtocolEncryptionEvents</summary>
@@ -1122,25 +1573,25 @@ Direct imports: [MultiProtocolEncapPreservation](#multiprotocolencappreservation
 
 Source: [MultiProtocolBoundaryDecryption.lean](../TDN/Models/MultiProtocolBoundaryDecryption.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`MultiProtocolBoundaryDecryption` proves required boundary decryption when a component may use IPsec, MACsec, and carriers. [`CarrierInputCheck`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L20) prevents accepted carrier input from removing a required boundary tag merely by moving to a virtual interface. [`UndecryptedRegion`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L41) tracks the corresponding condition through processing phases.
+`MultiProtocolBoundaryDecryption` proves required boundary decryption when a component may use IPsec, MACsec, and L2 tunnels. [`L2TunnelInputCheck`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L20) prevents accepted L2 tunnel input from removing a required boundary tag merely by moving to a virtual interface. [`UndecryptedRegion`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L41) tracks the corresponding condition through processing phases.
 
-[`inbound_crossing_has_actual_boundary_decryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L235) locates an IPsec or MACsec decryption inside the chosen component. Its premises include the mixed local conditions, the carrier input check, policy/tag restrictions for the component, and an execution confined to that component from a protected-side received state to an unprotected-side ready state. [`BoundaryDecryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L225) records the relevant policy or MACsec association and the layer removal.
+[`inbound_crossing_has_actual_boundary_decryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L239) locates an IPsec or MACsec decryption inside the chosen component. Its premises include the mixed local conditions, the L2 tunnel input check, policy/tag restrictions for the component, and an execution confined to that component from a protected-side received state to an unprotected-side ready state. [`BoundaryDecryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L229) records the relevant policy or MACsec association and the layer removal.
 
-Direct imports: [MultiProtocolEncryptionEvents](#multiprotocolencryptionevents), [SubgraphScopedTraces](#subgraphscopedtraces).
+Imported modules include [MultiProtocolEncryptionEvents](../TDN/Models/MultiProtocolEncryptionEvents.lean), [SubgraphScopedTraces](../TDN/Models/SubgraphScopedTraces.lean).
 
 <details>
 <summary>All 8 named declarations in MultiProtocolBoundaryDecryption</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`carrierReceiveHeader`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L7) |
-| `def` | [`carrierInputPacket`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L11) |
-| `def` | [`CarrierInputCheck`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L20) |
+| `def` | [`l2TunnelReceiveHeader`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L7) |
+| `def` | [`l2TunnelInputPacket`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L11) |
+| `def` | [`L2TunnelInputCheck`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L20) |
 | `lemma` | [`successful_unwrap_has_receiving_header`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L28) |
 | `def` | [`UndecryptedRegion`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L41) |
 | `lemma` | [`nondecryption_preserves_region`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L69) |
-| `def` | [`BoundaryDecryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L225) |
-| `theorem` | [`inbound_crossing_has_actual_boundary_decryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L235) |
+| `def` | [`BoundaryDecryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L229) |
+| `theorem` | [`inbound_crossing_has_actual_boundary_decryption`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L239) |
 
 </details>
 
@@ -1148,11 +1599,11 @@ Direct imports: [MultiProtocolEncryptionEvents](#multiprotocolencryptionevents),
 
 Source: [TableDrivenMultiProtocolAuth.lean](../TDN/Models/TableDrivenMultiProtocolAuth.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`TableDrivenMultiProtocolAuth` makes carrier-input checking finite. [`carrierRecordPacket`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L16) builds the packet fields seen at a recorded ingress. [`TableDrivenCarrierInputChecks`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L25) requires the virtual interface to retain the tag, or default-deny INPUT rules to reject the carrier independently of connection-tracking state.
+`TableDrivenMultiProtocolAuth` makes L2 tunnel-input checking finite. [`l2TunnelRecordPacket`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L16) builds the packet fields seen at a recorded ingress. [`TableDrivenL2TunnelInputChecks`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L25) requires the virtual interface to retain the tag, or default-deny INPUT rules to reject the L2 tunnel independently of connection-tracking state.
 
-[`ignoresTracking`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L7) identifies atoms that do not inspect that state. [`table_driven_carrier_input_checks_sound`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L43) proves the general [`CarrierInputCheck`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L20) from the finite records. The condition covers arbitrary tracking strings by using a rejecting atom whose result cannot change with the string.
+[`ignoresTracking`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L7) identifies matchConditions that do not inspect that state. [`table_driven_l2_tunnel_input_checks_sound`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L43) proves the general [`L2TunnelInputCheck`](../TDN/Models/MultiProtocolBoundaryDecryption.lean#L20) from the finite records. The condition covers arbitrary tracking strings by using a rejecting atom whose result cannot change with the string.
 
-Direct imports: [MultiProtocolBoundaryDecryption](#multiprotocolboundarydecryption), [TableDrivenMultiProtocolDataPlane](#tabledrivenmultiprotocoldataplane).
+Imported modules include [MultiProtocolBoundaryDecryption](../TDN/Models/MultiProtocolBoundaryDecryption.lean), [TableDrivenMultiProtocolDataPlane](../TDN/Models/TableDrivenMultiProtocolDataPlane.lean).
 
 <details>
 <summary>All 5 named declarations in TableDrivenMultiProtocolAuth</summary>
@@ -1161,9 +1612,9 @@ Direct imports: [MultiProtocolBoundaryDecryption](#multiprotocolboundarydecrypti
 | --- | --- |
 | `def` | [`ignoresTracking`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L7) |
 | `lemma` | [`atom_holds_ignores_tracking`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L11) |
-| `def` | [`carrierRecordPacket`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L16) |
-| `def` | [`TableDrivenCarrierInputChecks`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L25) |
-| `theorem` | [`table_driven_carrier_input_checks_sound`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L43) |
+| `def` | [`l2TunnelRecordPacket`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L16) |
+| `def` | [`TableDrivenL2TunnelInputChecks`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L25) |
+| `theorem` | [`table_driven_l2_tunnel_input_checks_sound`](../TDN/Models/TableDrivenMultiProtocolAuth.lean#L43) |
 
 Explicit instances:
 
@@ -1185,7 +1636,7 @@ Source: [KernelGeneratedReplies.lean](../TDN/Models/KernelGeneratedReplies.lean)
 
 The reply-generation relation is deliberately broad. Applications must justify the chosen generation scope and emission function for the behavior they claim to cover.
 
-Direct imports: [IpsecAndAclRuleModel](#ipsecandaclrulemodel), `Cslib.Foundations.Semantics.LTS.Basic`.
+Imported modules include [IpsecAndAclRuleModel](../TDN/Models/IpsecAndAclRuleModel.lean).
 
 <details>
 <summary>All 16 named declarations in KernelGeneratedReplies</summary>
@@ -1226,7 +1677,7 @@ Source: [IngressToOutputReplyPairChecks.lean](../TDN/Models/IngressToOutputReply
 
 [`TableDrivenGuardCoverage`](../TDN/Models/IngressToOutputReplyPairChecks.lean#L273) ensures that source-guard rules cover both encoded address families. [`table_driven_guard_coverage_excludes_fallback`](../TDN/Models/IngressToOutputReplyPairChecks.lean#L284) supplies an actual matching rule, so a permissive source fallback cannot silently justify an unchecked reply. The rule-pair conditions and coverage checks must both hold.
 
-Direct imports: [KernelGeneratedReplies](#kernelgeneratedreplies), [TableDrivenDataPlane](#tabledrivendataplane), [InboundIpsecSelectorPreservation](#inboundipsecselectorpreservation).
+Imported modules include [KernelGeneratedReplies](../TDN/Models/KernelGeneratedReplies.lean), [TableDrivenDataPlane](../TDN/Models/TableDrivenDataPlane.lean), [InboundIpsecSelectorPreservation](../TDN/Models/InboundIpsecSelectorPreservation.lean).
 
 <details>
 <summary>All 18 named declarations in IngressToOutputReplyPairChecks</summary>
@@ -1269,52 +1720,43 @@ Explicit instances:
 
 ### SourceGuardedAutoReplyNetwork
 
-Source: [SourceGuardedAutoReplyNetwork.lean](../TDN/Models/SourceGuardedAutoReplyNetwork.lean). Namespace: `TDN.GuardedResponseNetwork`.
+Source: [SourceGuardedAutoReplyNetwork.lean](../TDN/Models/SourceGuardedAutoReplyNetwork.lean).
 
-`SourceGuardedAutoReplyNetwork` combines finite IP execution data with per-device source guards. [`RequiresIpsecPolicyMatch`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L29) requires active processing states to pass those guards. [`network`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L38) adds that condition to each underlying execution step. [`Safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L41) combines the stack invariant, authentication-selector consistency, and source guards.
-
-[`responseConfig`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L45) generates replies for eligible non-loopback ingress records and routes them back to the source address. [`reply_emission_preserves_safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L80) proves safety from finite source/reply checks, source-rule coverage, default-deny output, and local stack conditions. [`all_guarded_response_traces_preserve_stack`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L130) extends the result to complete finite runs.
-
-A deployment application must account for the added source guards. Restricting the modeled steps is justified only when the real processing under consideration enforces those restrictions.
-
-Direct imports: [IngressToOutputReplyPairChecks](#ingresstooutputreplypairchecks).
+A source filter checks a received IP packet before the model follows a reply carrying its plaintext. The reply has a fresh ICMP header. The proof checks the output filter, the return route and whether the output permits sending the reply in cleartext.
 
 <details>
 <summary>All 14 named declarations in SourceGuardedAutoReplyNetwork</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`ActivePhase`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L6) |
-| `structure` | [`Data`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L13) |
-| `def` | [`Data.config`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L21) |
-| `def` | [`Data.expectedEncapStack`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L24) |
-| `def` | [`sourcePacket`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L26) |
-| `def` | [`RequiresIpsecPolicyMatch`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L29) |
-| `def` | [`network`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L38) |
-| `def` | [`Safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L41) |
-| `def` | [`responseConfig`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L45) |
-| `lemma` | [`processing_of_active`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L62) |
-| `lemma` | [`selectors_of_active`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L67) |
-| `lemma` | [`network_preserves_safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L73) |
-| `lemma` | [`reply_emission_preserves_safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L80) |
-| `theorem` | [`all_guarded_response_traces_preserve_stack`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L130) |
+| `def` | [`ActivePhase`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L7) |
+| `structure` | [`Data`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L14) |
+| `def` | [`Data.config`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L22) |
+| `def` | [`Data.expectedEncapStack`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L25) |
+| `def` | [`sourcePacket`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L27) |
+| `def` | [`RequiresIpsecPolicyMatch`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L30) |
+| `def` | [`network`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L41) |
+| `def` | [`Safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L49) |
+| `def` | [`responseConfig`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L53) |
+| `lemma` | [`processing_of_active`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L70) |
+| `lemma` | [`selectors_of_active`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L78) |
+| `lemma` | [`network_preserves_safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L84) |
+| `lemma` | [`reply_emission_preserves_safe`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L91) |
+| `theorem` | [`all_guarded_response_traces_preserve_stack`](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L146) |
 
 Explicit instances:
 
-- [Instance at line 9](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L9)
-- [Instance at line 34](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L34)
+- [Instance at line 10](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L10)
+- [Instance at line 37](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L37)
+- [Instance at line 44](../TDN/Models/SourceGuardedAutoReplyNetwork.lean#L44)
 
 </details>
 
 ### BlockRepliesToLocalCiphertext
 
-Source: [BlockRepliesToLocalCiphertext.lean](../TDN/Models/BlockRepliesToLocalCiphertext.lean). Namespace: `TDN.EncryptedResponseGuards`.
+Source: [BlockRepliesToLocalCiphertext.lean](../TDN/Models/BlockRepliesToLocalCiphertext.lean).
 
-`BlockRepliesToLocalCiphertext` handles replies associated with locally encrypted frames. [`LocallyEncrypted`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L6) identifies frames produced by an outbound policy on the same device. [`LocalDeny`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L35) requires output rules to reject external responses to the encrypted frame's source, either through protocol/loopback restrictions or destination exclusion.
-
-[`encrypted_error_cannot_leave_component`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L42) proves that such an external response cannot be accepted. [`TableDrivenDeny`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L67) and [`table_driven_deny_sound`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L76) connect the obligation to device records. [`combinedConfig`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L91) includes both guarded ordinary sources and locally encrypted sources; [`combined_traces_preserve_stack`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L125) proves the resulting stack property. [`network_trace_in_response_system`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L150) embeds an ordinary execution in the response model.
-
-Direct imports: [SourceGuardedAutoReplyNetwork](#sourceguardedautoreplynetwork).
+The proof checks the output rules of the device that encrypted a packet. A rule can block a new local ICMP reply to the visible ESP sender even when that sender and the device share a subnet.
 
 <details>
 <summary>All 12 named declarations in BlockRepliesToLocalCiphertext</summary>
@@ -1326,30 +1768,26 @@ Direct imports: [SourceGuardedAutoReplyNetwork](#sourceguardedautoreplynetwork).
 | `lemma` | [`matching_destination_not_excluded`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L24) |
 | `def` | [`LocalDeny`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L35) |
 | `theorem` | [`encrypted_error_cannot_leave_component`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L42) |
-| `def` | [`TableDrivenDeny`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L67) |
-| `theorem` | [`table_driven_deny_sound`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L76) |
-| `def` | [`combinedConfig`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L91) |
-| `lemma` | [`combined_reply_preserves_safe`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L97) |
-| `theorem` | [`combined_traces_preserve_stack`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L125) |
-| `lemma` | [`encryption_step_is_local`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L144) |
-| `lemma` | [`network_trace_in_response_system`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L150) |
+| `def` | [`TableDrivenDeny`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L70) |
+| `theorem` | [`table_driven_deny_sound`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L79) |
+| `def` | [`combinedConfig`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L94) |
+| `lemma` | [`combined_reply_preserves_safe`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L100) |
+| `theorem` | [`combined_traces_preserve_stack`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L128) |
+| `lemma` | [`encryption_step_is_local`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L147) |
+| `lemma` | [`network_trace_in_response_system`](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L153) |
 
 Explicit instances:
 
 - [Instance at line 16](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L16)
-- [Instance at line 72](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L72)
+- [Instance at line 75](../TDN/Models/BlockRepliesToLocalCiphertext.lean#L75)
 
 </details>
 
 ### UniformStackDeviceReplies
 
-Source: [UniformStackDeviceReplies.lean](../TDN/Models/UniformStackDeviceReplies.lean). Namespace: `TDN.UniformResponseRegions`.
+Source: [UniformStackDeviceReplies.lean](../TDN/Models/UniformStackDeviceReplies.lean).
 
-`UniformStackDeviceReplies` handles devices whose interfaces all require the same protection stack and that have no inbound decryption policies. [`Uniform`](../TDN/Models/UniformStackDeviceReplies.lean#L6) states those two conditions. [`all_active_phases_have_uniform_stack`](../TDN/Models/UniformStackDeviceReplies.lean#L26) proves that every non-dropped state satisfying the stack invariant has the stack assigned to its current interface.
-
-[`TableDrivenUniform`](../TDN/Models/UniformStackDeviceReplies.lean#L44) checks the condition over device and interface records. The response configuration extends the previous model to those devices, and [`all_component_response_traces_preserve_stack`](../TDN/Models/UniformStackDeviceReplies.lean#L109) combines uniform-device checks with the source-guard and encrypted-response checks. A device that crosses encryption boundaries needs the stronger checks from the other response modules.
-
-Direct imports: [BlockRepliesToLocalCiphertext](#blockrepliestolocalciphertext).
+If every interface on a device has the same assigned protection, a reply carrying plaintext can leave on the selected interface when its output rules permit it. The proof reads the header of the newly generated reply.
 
 <details>
 <summary>All 8 named declarations in UniformStackDeviceReplies</summary>
@@ -1358,28 +1796,24 @@ Direct imports: [BlockRepliesToLocalCiphertext](#blockrepliestolocalciphertext).
 | --- | --- |
 | `def` | [`Uniform`](../TDN/Models/UniformStackDeviceReplies.lean#L6) |
 | `lemma` | [`processing_stack_at_iface`](../TDN/Models/UniformStackDeviceReplies.lean#L11) |
-| `theorem` | [`all_active_phases_have_uniform_stack`](../TDN/Models/UniformStackDeviceReplies.lean#L26) |
-| `def` | [`TableDrivenUniform`](../TDN/Models/UniformStackDeviceReplies.lean#L44) |
-| `theorem` | [`table_driven_uniform_sound`](../TDN/Models/UniformStackDeviceReplies.lean#L54) |
-| `def` | [`responseConfig`](../TDN/Models/UniformStackDeviceReplies.lean#L67) |
-| `lemma` | [`reply_preserves_safe`](../TDN/Models/UniformStackDeviceReplies.lean#L74) |
+| `theorem` | [`clear_packet_on_uniform_device`](../TDN/Models/UniformStackDeviceReplies.lean#L27) |
+| `def` | [`TableDrivenUniform`](../TDN/Models/UniformStackDeviceReplies.lean#L45) |
+| `theorem` | [`table_driven_uniform_sound`](../TDN/Models/UniformStackDeviceReplies.lean#L55) |
+| `def` | [`responseConfig`](../TDN/Models/UniformStackDeviceReplies.lean#L68) |
+| `lemma` | [`reply_preserves_safe`](../TDN/Models/UniformStackDeviceReplies.lean#L76) |
 | `theorem` | [`all_component_response_traces_preserve_stack`](../TDN/Models/UniformStackDeviceReplies.lean#L109) |
 
 Explicit instances:
 
-- [Instance at line 49](../TDN/Models/UniformStackDeviceReplies.lean#L49)
+- [Instance at line 50](../TDN/Models/UniformStackDeviceReplies.lean#L50)
 
 </details>
 
 ### SingleEnclaveDeviceReplies
 
-Source: [SingleEnclaveDeviceReplies.lean](../TDN/Models/SingleEnclaveDeviceReplies.lean). Namespace: `TDN.UniformDomainResponses`.
+Source: [SingleEnclaveDeviceReplies.lean](../TDN/Models/SingleEnclaveDeviceReplies.lean).
 
-`SingleEnclaveDeviceReplies` extends uniform-device reasoning with membership in an allowed set of interfaces. [`Uniform`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L7) requires both uniform stacks and preservation of allowed membership between interfaces on the device.
-
-[`responseConfig`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L39) covers two declared device sets: devices whose output rules strictly block external responses, and devices satisfying the uniform conditions. [`reply_preserves_domain`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L51) proves that permitted emissions preserve [`DomainInvariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L38). [`TableDrivenUniform`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L85) and its soundness theorem reduce the uniform premise to recorded interfaces and devices. The sets of response-generating devices and their premises are explicit application inputs.
-
-Direct imports: [UniformStackDeviceReplies](#uniformstackdevicereplies), [EnclaveIsolationInvariants](#enclaveisolationinvariants).
+The byte proofs follow a reply carrying plaintext from its triggering datagram. The proof checks the device, route and output filter. The reply starts with an empty encryption stack. The separate gateway rule accounts for errors triggered by locally encrypted ESP.
 
 <details>
 <summary>All 7 named declarations in SingleEnclaveDeviceReplies</summary>
@@ -1388,15 +1822,15 @@ Direct imports: [UniformStackDeviceReplies](#uniformstackdevicereplies), [Enclav
 | --- | --- |
 | `def` | [`Uniform`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L7) |
 | `lemma` | [`processing_at_iface`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L13) |
-| `lemma` | [`active_domain_at_iface`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L21) |
-| `def` | [`responseConfig`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L39) |
-| `lemma` | [`reply_preserves_domain`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L51) |
-| `def` | [`TableDrivenUniform`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L85) |
-| `theorem` | [`table_driven_uniform_sound`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L98) |
+| `lemma` | [`clear_domain_at_iface`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L21) |
+| `def` | [`responseConfig`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L40) |
+| `lemma` | [`reply_preserves_domain`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L52) |
+| `def` | [`TableDrivenUniform`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L86) |
+| `theorem` | [`table_driven_uniform_sound`](../TDN/Models/SingleEnclaveDeviceReplies.lean#L99) |
 
 Explicit instances:
 
-- [Instance at line 92](../TDN/Models/SingleEnclaveDeviceReplies.lean#L92)
+- [Instance at line 93](../TDN/Models/SingleEnclaveDeviceReplies.lean#L93)
 
 </details>
 
@@ -1408,7 +1842,7 @@ Source: [BlockedRepliesReduceToForwarding.lean](../TDN/Models/BlockedRepliesRedu
 
 The proof removes response-processing branches that cannot emit externally and recovers a list of original network actions. The theorem provides a useful connection when applying existing path or execution results to a model that includes blocked generated responses.
 
-Direct imports: [KernelGeneratedReplies](#kernelgeneratedreplies).
+Imported modules include [KernelGeneratedReplies](../TDN/Models/KernelGeneratedReplies.lean).
 
 <details>
 <summary>All 1 named declarations in BlockedRepliesReduceToForwarding</summary>
@@ -1427,7 +1861,7 @@ Source: [DelayedPacketReplySafety.lean](../TDN/Models/DelayedPacketReplySafety.l
 
 [`Safe`](../TDN/Models/DelayedPacketReplySafety.lean#L24) requires the property for every retained state as well as the current one. [`network_preserves_retained_safety`](../TDN/Models/DelayedPacketReplySafety.lean#L27) and [`all_historical_responses_preserve_safety`](../TDN/Models/DelayedPacketReplySafety.lean#L50) preserve that condition, including generated replies when their local emission check holds. [`lift_network_trace`](../TDN/Models/DelayedPacketReplySafety.lean#L74) embeds an ordinary trace. The model supports delayed processing of saved packet states; it supplies no wall-clock scheduling guarantee.
 
-Direct imports: [KernelGeneratedReplies](#kernelgeneratedreplies).
+Imported modules include [KernelGeneratedReplies](../TDN/Models/KernelGeneratedReplies.lean).
 
 <details>
 <summary>All 9 named declarations in DelayedPacketReplySafety</summary>
@@ -1460,7 +1894,7 @@ Source: [DatagramFragmentationAndSimulation.lean](../TDN/Models/DatagramFragment
 
 [`StepProjection`](../TDN/Models/DatagramFragmentationAndSimulation.lean#L41) requires each detailed step to correspond to an abstract step or leave the abstract state unchanged. [`fragmented_forwarding_preserves_invariant`](../TDN/Models/DatagramFragmentationAndSimulation.lean#L63) transfers an abstract invariant through that connection. The concrete fragmented-system constructors establish the projection for the defined model. A deployment still needs a justified mapping from its fragmentation behavior to those constructors.
 
-Direct imports: `Cslib.Foundations.Semantics.LTS.Simulation`, `Mathlib.Data.List.Basic`.
+
 
 <details>
 <summary>All 24 named declarations in DatagramFragmentationAndSimulation</summary>
@@ -1506,7 +1940,7 @@ Source: [MultiPathFragmentForwarding.lean](../TDN/Models/MultiPathFragmentForwar
 
 [`DistributedInvariant`](../TDN/Models/MultiPathFragmentForwarding.lean#L33) requires each located piece to satisfy the underlying invariant and carry the header of its logical state. [`distributed_step_preserves`](../TDN/Models/MultiPathFragmentForwarding.lean#L40) and [`distributed_forwarding_preserves`](../TDN/Models/MultiPathFragmentForwarding.lean#L64) lift any locally preserved invariant to that model. The argument covers the allowed movement and reassembly steps; it does not require all fragments to move together.
 
-Direct imports: [DatagramFragmentationAndSimulation](#datagramfragmentationandsimulation).
+Imported modules include [DatagramFragmentationAndSimulation](../TDN/Models/DatagramFragmentationAndSimulation.lean).
 
 <details>
 <summary>All 6 named declarations in MultiPathFragmentForwarding</summary>
@@ -1524,23 +1958,23 @@ Direct imports: [DatagramFragmentationAndSimulation](#datagramfragmentationandsi
 
 ### ForwardedFragments
 
-Source: [ForwardedFragments.lean](../TDN/Models/ForwardedFragments.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [ForwardedFragments.lean](../TDN/Models/ForwardedFragments.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`ForwardedFragments` connects IP packet execution to the generic fragmentation model. [`FragmentDescriptor`](../TDN/Models/ForwardedFragments.lean#L6) records payload identity, origin domain, visible source/destination addresses, and protection tags. [`encodeForFragmentation`](../TDN/Models/ForwardedFragments.lean#L18) pairs that descriptor with bytes supplied by the caller's encoding function.
+`ForwardedFragments` connects IP packet execution to the generic fragmentation model. [`FragmentDescriptor`](../TDN/Models/ForwardedFragments.lean#L7) records payload identity, origin domain, visible source/destination addresses, and protection tags. [`encodeForFragmentation`](../TDN/Models/ForwardedFragments.lean#L19) pairs that descriptor with bytes supplied by the caller's encoding function.
 
-[`forwarding_fragment_descriptors_match`](../TDN/Models/ForwardedFragments.lean#L22) proves that every retained fragment has the descriptor of the current logical execution state when the run starts whole. The encoding function and the admissible fragment movements determine what implementation behavior the result covers.
+[`forwarding_fragment_descriptors_match`](../TDN/Models/ForwardedFragments.lean#L23) proves that every retained fragment has the descriptor of the current logical execution state when the run starts whole. The encoding function and the admissible fragment movements determine what implementation behavior the result covers.
 
-Direct imports: [EncapStackPreservation](#encapstackpreservation), [DatagramFragmentationAndSimulation](#datagramfragmentationandsimulation).
+Imported modules include [DeviceDatapath](../TDN/Models/DeviceDatapath.lean), [DatagramFragmentationAndSimulation](../TDN/Models/DatagramFragmentationAndSimulation.lean).
 
 <details>
 <summary>All 4 named declarations in ForwardedFragments</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `structure` | [`FragmentDescriptor`](../TDN/Models/ForwardedFragments.lean#L6) |
-| `def` | [`fragmentDescriptor`](../TDN/Models/ForwardedFragments.lean#L14) |
-| `def` | [`encodeForFragmentation`](../TDN/Models/ForwardedFragments.lean#L18) |
-| `theorem` | [`forwarding_fragment_descriptors_match`](../TDN/Models/ForwardedFragments.lean#L22) |
+| `structure` | [`FragmentDescriptor`](../TDN/Models/ForwardedFragments.lean#L7) |
+| `def` | [`fragmentDescriptor`](../TDN/Models/ForwardedFragments.lean#L15) |
+| `def` | [`encodeForFragmentation`](../TDN/Models/ForwardedFragments.lean#L19) |
+| `theorem` | [`forwarding_fragment_descriptors_match`](../TDN/Models/ForwardedFragments.lean#L23) |
 
 </details>
 
@@ -1548,13 +1982,13 @@ Direct imports: [EncapStackPreservation](#encapstackpreservation), [DatagramFrag
 
 Source: [NonInitialFragmentFilterLemmas.lean](../TDN/Models/NonInitialFragmentFilterLemmas.lean). Namespace: `TDN.FragmentHeaders`.
 
-`NonInitialFragmentFilterLemmas` models rule evaluation when a fragment lacks transport-header fields. [`availableWithoutTransport`](../TDN/Models/NonInitialFragmentFilterLemmas.lean#L6) excludes transport-port and ICMP type/code atoms. A fragment rule matches only when all its atoms are available and hold. [`completeTransport`](../TDN/Models/NonInitialFragmentFilterLemmas.lean#L46) supplies arbitrary values for the missing fields.
+`NonInitialFragmentFilterLemmas` models rule evaluation when a fragment lacks transport-header fields. [`availableWithoutTransport`](../TDN/Models/NonInitialFragmentFilterLemmas.lean#L6) excludes transport-port and ICMP type/code matchConditions. A fragment rule matches only when all its matchConditions are available and hold. [`completeTransport`](../TDN/Models/NonInitialFragmentFilterLemmas.lean#L46) supplies arbitrary values for the missing fields.
 
 [`every_transport_completion_covers_accepted_fragment`](../TDN/Models/NonInitialFragmentFilterLemmas.lean#L65) proves that acceptance extends to every such completion for an allow-only rule list. [`fragment_forwarding_inherits_packet_policy`](../TDN/Models/NonInitialFragmentFilterLemmas.lean#L37) derives guarded forwarding under default deny. The route and policy-selection lemmas prove independence from the missing fields because the modeled selectors use addresses.
 
 The allow-only premise is essential to the supplied argument. More general ordered mixtures of allow and deny rules need additional reasoning about how missing fields affect earlier rules.
 
-Direct imports: [DataPlaneForwarding](#dataplaneforwarding).
+Imported modules include [IpForwardingTables](../TDN/Models/IpForwardingTables.lean).
 
 <details>
 <summary>All 10 named declarations in NonInitialFragmentFilterLemmas</summary>
@@ -1582,7 +2016,7 @@ Source: [ReassemblyBufferDomainSafety.lean](../TDN/Models/ReassemblyBufferDomain
 
 [`PieceSafe`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L18) and [`BufferSafe`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L22) require a chosen property for every byte. The buffer steps admit pieces, discard pieces, or clear the buffer. [`every_reassembly_history_preserves_byte_safety`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L83) proves the property for every assembled byte when each admitted piece satisfies it. [`reassembled_bytes_stay_in_admitted_domain`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L98) specializes the property to one domain. The caller must prove the piece-admission rule, including how source annotations correspond to actual received data.
 
-Direct imports: [DatagramFragmentationAndSimulation](#datagramfragmentationandsimulation).
+Imported modules include [DatagramFragmentationAndSimulation](../TDN/Models/DatagramFragmentationAndSimulation.lean).
 
 <details>
 <summary>All 12 named declarations in ReassemblyBufferDomainSafety</summary>
@@ -1597,7 +2031,7 @@ Direct imports: [DatagramFragmentationAndSimulation](#datagramfragmentationandsi
 | `theorem` | [`assembled_bytes_inherit_piece_safety`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L36) |
 | `inductive` | [`BufferAction`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L48) |
 | `inductive` | [`BufferStep`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L52) |
-| `def` | [`system`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L62) |
+| `def` | [`lts`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L62) |
 | `lemma` | [`admission_preserves_byte_safety`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L67) |
 | `theorem` | [`every_reassembly_history_preserves_byte_safety`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L83) |
 | `theorem` | [`reassembled_bytes_stay_in_admitted_domain`](../TDN/Models/ReassemblyBufferDomainSafety.lean#L98) |
@@ -1616,7 +2050,7 @@ The [standalone Lean regression](../tests/AuthenticatedAssembly.lean) exercises 
 
 The application must include every producer capable of authenticating under the receiving context and justify key, direction, epoch, and no-forgery assumptions. The property applies to all matching publications, which matters when identical plaintext could have several producers.
 
-Direct imports: [ReassemblyBufferDomainSafety](#reassemblybufferdomainsafety).
+Imported modules include [ReassemblyBufferDomainSafety](../TDN/Models/ReassemblyBufferDomainSafety.lean).
 
 <details>
 <summary>All 15 named declarations in AuthenticatedCiphertextReassembly</summary>
@@ -1632,7 +2066,7 @@ Direct imports: [ReassemblyBufferDomainSafety](#reassemblybufferdomainsafety).
 | `inductive` | [`ReassemblyAction`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L44) |
 | `def` | [`AuthenticationSound`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L47) |
 | `inductive` | [`ReassemblyStep`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L54) |
-| `def` | [`system`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L77) |
+| `def` | [`lts`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L77) |
 | `def` | [`Safe`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L84) |
 | `lemma` | [`local_publication_preserves`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L92) |
 | `theorem` | [`all_accepted_messages_inherit_publication_property`](../TDN/Models/AuthenticatedCiphertextReassembly.lean#L128) |
@@ -1647,9 +2081,9 @@ Source: [MultiPacketByteFlows.lean](../TDN/Models/MultiPacketByteFlows.lean). Na
 
 `MultiPacketByteFlows` lifts a packet-state model to a collection of packets carrying explicit byte lists. [`PacketBytes`](../TDN/Models/MultiPacketByteFlows.lean#L6) pairs a network state with its bytes. The steps inject packets, advance one packet, split, assemble, copy selected bytes, discard packets, or reorder the collection.
 
-[`all_traces_preserve_byte_properties`](../TDN/Models/MultiPacketByteFlows.lean#L108) proves a property for every byte in every resulting carrier. The caller supplies three premises: valid origins satisfy the property; network steps preserve it; and permitted assembly preserves it. [`network_trace_on_one_carrier`](../TDN/Models/MultiPacketByteFlows.lean#L122) embeds an ordinary network trace into the collection model. Copying is based on membership in a source byte list, so applications should use origin-bearing byte identities when equal byte values could otherwise hide distinct sources.
+[`all_traces_preserve_byte_properties`](../TDN/Models/MultiPacketByteFlows.lean#L108) proves a property for every byte in every resulting packet. The caller supplies three premises: valid origins satisfy the property; network steps preserve it; and permitted assembly preserves it. [`network_trace_on_one_carrier`](../TDN/Models/MultiPacketByteFlows.lean#L122) embeds an ordinary network trace into the collection model. Copying is based on membership in a source byte list, so applications should use origin-bearing byte identities when equal byte values could otherwise hide distinct sources.
 
-Direct imports: `Cslib.Foundations.Semantics.LTS.Basic`, `Mathlib.Data.List.Basic`.
+
 
 <details>
 <summary>All 8 named declarations in MultiPacketByteFlows</summary>
@@ -1675,7 +2109,7 @@ Source: [PayloadByteOriginPath.lean](../TDN/Models/PayloadByteOriginPath.lean). 
 
 [`every_byte_has_source_path`](../TDN/Models/PayloadByteOriginPath.lean#L19) proves that every byte present after a `MultiPacketByteFlows` execution from an empty collection has an admitted source path. [`local_checks_preserve_lineage`](../TDN/Models/PayloadByteOriginPath.lean#L38) carries a property along that path when network steps and assembly each preserve it. The result lets a proof identify encryption events along a copied or reassembled byte's own path.
 
-Direct imports: [MultiPacketByteFlows](#multipacketbyteflows).
+Imported modules include [MultiPacketByteFlows](../TDN/Models/MultiPacketByteFlows.lean).
 
 <details>
 <summary>All 5 named declarations in PayloadByteOriginPath</summary>
@@ -1692,21 +2126,16 @@ Direct imports: [MultiPacketByteFlows](#multipacketbyteflows).
 
 ### PlaintextReassemblyPreservesEnclave
 
-Source: [PlaintextReassemblyPreservesEnclave.lean](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean). Namespace: `TDN.DataPlaneForwarding`.
+Source: [PlaintextReassemblyPreservesEnclave.lean](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean).
 
-[`PlaintextAssembly`](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean#L6) permits assembly between received states at the same interface when both states have empty encryption-tag lists. [`plaintext_assembly_preserves_domain`](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean#L10) proves that such a change preserves [`DomainInvariant`](../TDN/Models/EnclaveIsolationInvariants.lean#L38).
-
-The proof works because the received-state domain invariant depends on the interface and expected stack. It gives a specific assembly relation for byte-flow applications. Authenticated ciphertext assembly uses the separate authentication model.
-
-Direct imports: [MultiPacketByteFlows](#multipacketbyteflows), [EnclaveIsolationInvariants](#enclaveisolationinvariants).
+Reassembly combines clear fragments at the same receiving interface. The assembled IP datagram or Ethernet frame keeps the allowed enclave at that interface.
 
 <details>
-<summary>All 2 named declarations in PlaintextReassemblyPreservesEnclave</summary>
+<summary>All 1 named declarations in PlaintextReassemblyPreservesEnclave</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`PlaintextAssembly`](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean#L6) |
-| `lemma` | [`plaintext_assembly_preserves_domain`](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean#L10) |
+| `lemma` | [`plain_assembly_preserves_enclave`](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean#L7) |
 
 </details>
 
@@ -1718,7 +2147,7 @@ Source: [ByteFlowsWithKernelReplies.lean](../TDN/Models/ByteFlowsWithKernelRepli
 
 [`all_fragment_and_response_histories_preserve_bytes`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L31) uses strict response output guards. [`all_fragment_and_permitted_response_histories_preserve_bytes`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L61) allows external replies when their emission preserves the byte property. Both require safe injection, invariant-preserving network steps, and safe assembly. The latter theorem retains the source state's property through reply generation and routing, which supports reasoning about copied bytes in replies.
 
-Direct imports: [MultiPacketByteFlows](#multipacketbyteflows), [KernelGeneratedReplies](#kernelgeneratedreplies).
+Imported modules include [MultiPacketByteFlows](../TDN/Models/MultiPacketByteFlows.lean), [KernelGeneratedReplies](../TDN/Models/KernelGeneratedReplies.lean).
 
 <details>
 <summary>All 6 named declarations in ByteFlowsWithKernelReplies</summary>
@@ -1727,7 +2156,7 @@ Direct imports: [MultiPacketByteFlows](#multipacketbyteflows), [KernelGeneratedR
 | --- | --- |
 | `def` | [`source`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L6) |
 | `def` | [`assembly`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L11) |
-| `def` | [`system`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L16) |
+| `def` | [`lts`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L16) |
 | `lemma` | [`assembled_response_state_preserves`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L20) |
 | `theorem` | [`all_fragment_and_response_histories_preserve_bytes`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L31) |
 | `theorem` | [`all_fragment_and_permitted_response_histories_preserve_bytes`](../TDN/Models/ByteFlowsWithKernelReplies.lean#L61) |
@@ -1740,9 +2169,9 @@ Source: [BytePathEncryptionEvents.lean](../TDN/Models/BytePathEncryptionEvents.l
 
 `BytePathEncryptionEvents` follows protection tags along byte-origin paths that include IP execution, generated responses, and plaintext assembly. [`encapLayerIds`](../TDN/Models/BytePathEncryptionEvents.lean#L10) reads the source frame's tags during response generation and routing. [`EncryptionEvent`](../TDN/Models/BytePathEncryptionEvents.lean#L19) identifies an actual underlying IP encryption step.
 
-[`trace_tag_addition_has_encryption`](../TDN/Models/BytePathEncryptionEvents.lean#L49) proves that a tag appearing along such a path has a corresponding encryption event. [`domain_lineage_preservation`](../TDN/Models/BytePathEncryptionEvents.lean#L63) preserves the allowed-domain invariant through the combined model under local domain conditions and strict/uniform response checks. The module prevents copying or assembly steps from being mistaken for encryption operations in the proof.
+[`trace_tag_addition_has_encryption`](../TDN/Models/BytePathEncryptionEvents.lean#L52) proves that a tag appearing along such a path has a corresponding encryption event. [`domain_lineage_preservation`](../TDN/Models/BytePathEncryptionEvents.lean#L66) preserves the allowed-domain invariant through the combined model under local domain conditions and strict/uniform response checks. The module prevents copying or assembly steps from being mistaken for encryption operations in the proof.
 
-Direct imports: [PayloadByteOriginPath](#payloadbyteoriginpath), [ByteFlowsWithKernelReplies](#byteflowswithkernelreplies), [PlaintextReassemblyPreservesEnclave](#plaintextreassemblypreservesenclave), [SingleEnclaveDeviceReplies](#singleenclavedevicereplies), [TunnelEncryptionEvents](#tunnelencryptionevents).
+Imported modules include [PayloadByteOriginPath](../TDN/Models/PayloadByteOriginPath.lean), [ByteFlowsWithKernelReplies](../TDN/Models/ByteFlowsWithKernelReplies.lean), [PlaintextReassemblyPreservesEnclave](../TDN/Models/PlaintextReassemblyPreservesEnclave.lean), [SingleEnclaveDeviceReplies](../TDN/Models/SingleEnclaveDeviceReplies.lean), [MultiProtocolEncryptionEvents](../TDN/Models/MultiProtocolEncryptionEvents.lean).
 
 <details>
 <summary>All 6 named declarations in BytePathEncryptionEvents</summary>
@@ -1750,11 +2179,11 @@ Direct imports: [PayloadByteOriginPath](#payloadbyteoriginpath), [ByteFlowsWithK
 | Kind | Declaration |
 | --- | --- |
 | `def` | [`encapLayerIds`](../TDN/Models/BytePathEncryptionEvents.lean#L10) |
-| `def` | [`system`](../TDN/Models/BytePathEncryptionEvents.lean#L14) |
+| `def` | [`lts`](../TDN/Models/BytePathEncryptionEvents.lean#L14) |
 | `def` | [`EncryptionEvent`](../TDN/Models/BytePathEncryptionEvents.lean#L19) |
 | `lemma` | [`added_tag_is_actual_encryption`](../TDN/Models/BytePathEncryptionEvents.lean#L27) |
-| `theorem` | [`trace_tag_addition_has_encryption`](../TDN/Models/BytePathEncryptionEvents.lean#L49) |
-| `lemma` | [`domain_lineage_preservation`](../TDN/Models/BytePathEncryptionEvents.lean#L63) |
+| `theorem` | [`trace_tag_addition_has_encryption`](../TDN/Models/BytePathEncryptionEvents.lean#L52) |
+| `lemma` | [`domain_lineage_preservation`](../TDN/Models/BytePathEncryptionEvents.lean#L66) |
 
 </details>
 
@@ -1762,11 +2191,11 @@ Direct imports: [PayloadByteOriginPath](#payloadbyteoriginpath), [ByteFlowsWithK
 
 Source: [MultiProtocolByteFlows.lean](../TDN/Models/MultiProtocolByteFlows.lean). Namespace: `TDN.MultiProtocolForwarding`.
 
-`MultiProtocolByteFlows` applies byte-origin reasoning to the IPsec/MACsec/carrier model. [`PlainByteAssembly`](../TDN/Models/MultiProtocolByteFlows.lean#L7) permits same-interface assembly of received plaintext into a datagram or Ethernet body. [`mixed_byte_forwarding_preserves_stack`](../TDN/Models/MultiProtocolByteFlows.lean#L26) lifts the mixed stack invariant to all resulting byte carriers when injection and local conditions are checked.
+`MultiProtocolByteFlows` applies byte-origin reasoning to the IPsec/MACsec/L2 tunnel model. [`PlainByteAssembly`](../TDN/Models/MultiProtocolByteFlows.lean#L7) permits same-interface assembly of received plaintext into a datagram or Ethernet body. [`mixed_byte_forwarding_preserves_stack`](../TDN/Models/MultiProtocolByteFlows.lean#L26) lifts the mixed stack invariant to all resulting byte L2 tunnels when injection and local conditions are checked.
 
 [`payloadByteOriginPath`](../TDN/Models/MultiProtocolByteFlows.lean#L40) tracks the individual source paths. [`byte_path_layer_addition_has_encryption`](../TDN/Models/MultiProtocolByteFlows.lean#L68) locates an IPsec or MACsec encryption event on such a path. [`mixed_byte_path_requires_ordered_encryptions`](../TDN/Models/MultiProtocolByteFlows.lean#L88) proves Inner-before-Outer order under the two-layer placement premise. The scope is the mixed network and stated plaintext assembly relation; generated-response composition is provided separately for the IP model.
 
-Direct imports: [PayloadByteOriginPath](#payloadbyteoriginpath), [MultiProtocolEncryptionEvents](#multiprotocolencryptionevents).
+Imported modules include [PayloadByteOriginPath](../TDN/Models/PayloadByteOriginPath.lean), [MultiProtocolEncryptionEvents](../TDN/Models/MultiProtocolEncryptionEvents.lean).
 
 <details>
 <summary>All 11 named declarations in MultiProtocolByteFlows</summary>
@@ -1775,7 +2204,7 @@ Direct imports: [PayloadByteOriginPath](#payloadbyteoriginpath), [MultiProtocolE
 | --- | --- |
 | `def` | [`PlainByteAssembly`](../TDN/Models/MultiProtocolByteFlows.lean#L7) |
 | `lemma` | [`plain_byte_assembly_preserves_stack`](../TDN/Models/MultiProtocolByteFlows.lean#L13) |
-| `def` | [`byteSystem`](../TDN/Models/MultiProtocolByteFlows.lean#L23) |
+| `def` | [`ByteFlow.lts`](../TDN/Models/MultiProtocolByteFlows.lean#L23) |
 | `theorem` | [`mixed_byte_forwarding_preserves_stack`](../TDN/Models/MultiProtocolByteFlows.lean#L26) |
 | `def` | [`payloadByteOriginPath`](../TDN/Models/MultiProtocolByteFlows.lean#L40) |
 | `lemma` | [`byte_lineage_preserves_stack`](../TDN/Models/MultiProtocolByteFlows.lean#L42) |
@@ -1799,7 +2228,7 @@ Source: [PkiAndPskTrustDomains.lean](../TDN/Models/PkiAndPskTrustDomains.lean). 
 
 [`scoped_authorities_exclude_cross_domain`](../TDN/Models/PkiAndPskTrustDomains.lean#L24) rules out mutual admission between different domains under those conditions. [`SharedKeyIdentity`](../TDN/Models/PkiAndPskTrustDomains.lean#L30), [`KeyAdmits`](../TDN/Models/PkiAndPskTrustDomains.lean#L34), and [`scoped_keys_exclude_cross_domain`](../TDN/Models/PkiAndPskTrustDomains.lean#L36) give the corresponding equality-based key argument. The library treats issuer and key identities as supplied data. Certificate validation, possession of secrets, and correct ownership assignments require evidence or explicit implementation assumptions.
 
-Direct imports: `Mathlib.Data.List.Basic`.
+
 
 <details>
 <summary>All 9 named declarations in PkiAndPskTrustDomains</summary>
@@ -1826,7 +2255,7 @@ Source: [IkePeerSessionAgreement.lean](../TDN/Models/IkePeerSessionAgreement.lea
 
 [`reciprocal_peers_agree_on_directional_record`](../TDN/Models/IkePeerSessionAgreement.lean#L48) proves agreement between the sender's [`sendName`](../TDN/Models/IkePeerSessionAgreement.lean#L40) and receiver's [`receiveName`](../TDN/Models/IkePeerSessionAgreement.lean#L44). [`reciprocal_peers_share_key_under_derivation_contract`](../TDN/Models/IkePeerSessionAgreement.lean#L53) applies a supplied premise that reciprocal peers derive matching keys. The second theorem explicitly depends on that key-derivation contract; the observed identifiers alone establish the directional record agreement.
 
-Direct imports: `Mathlib.Data.List.Basic`.
+
 
 <details>
 <summary>All 6 named declarations in IkePeerSessionAgreement</summary>
@@ -1858,7 +2287,7 @@ Source: [PrerequisiteEventHistory.lean](../TDN/Models/PrerequisiteEventHistory.l
 
 [`all_admitted_events_have_prerequisites`](../TDN/Models/PrerequisiteEventHistory.lean#L33) proves that every triggered event in a history reached from empty has a supporting event in the retained history. The transition rule enforces the prior-history condition. Timestamp ordering can be included in the supplied prerequisite relation when required.
 
-Direct imports: `Cslib.Foundations.Semantics.LTS.Basic`.
+
 
 <details>
 <summary>All 5 named declarations in PrerequisiteEventHistory</summary>
@@ -1881,7 +2310,7 @@ Source: [FindStepInForwardingTrace.lean](../TDN/Models/FindStepInForwardingTrace
 
 [`changing_predicate_has_event`](../TDN/Models/FindStepInForwardingTrace.lean#L13) proves that a property holding initially and failing finally must be lost at some actual step. [`map_event`](../TDN/Models/FindStepInForwardingTrace.lean#L31) strengthens the description of an already located event using a one-step argument. The execution-event modules reuse those results to locate encryption and decryption operations.
 
-Direct imports: `Cslib.Foundations.Semantics.LTS.Basic`.
+
 
 <details>
 <summary>All 3 named declarations in FindStepInForwardingTrace</summary>
@@ -1902,7 +2331,7 @@ Source: [TracePushPopBalance.lean](../TDN/Models/TracePushPopBalance.lean). Name
 
 [`trace_balance`](../TDN/Models/TracePushPopBalance.lean#L7) proves the complete-run balance. [`increase_requires_pushes`](../TDN/Models/TracePushPopBalance.lean#L21) bounds the increase in stack size by the total number of layers added. `EncapDecapBalance` instantiates the measure with envelope count and the additions and removals with encryption and decryption events. Other applications can reuse the same proofs with a different measure.
 
-Direct imports: `Cslib.Foundations.Semantics.LTS.Basic`, `Mathlib.Data.List.Basic`, `Lean.Elab.Tactic.Omega`.
+
 
 <details>
 <summary>All 2 named declarations in TracePushPopBalance</summary>
@@ -1922,7 +2351,7 @@ Source: [SubgraphScopedTraces.lean](../TDN/Models/SubgraphScopedTraces.lean). Na
 
 [`actual_event_in_scope`](../TDN/Models/SubgraphScopedTraces.lean#L16) transfers an event witness to the original system and retains the scope conditions at the event's endpoints. Boundary-decryption proofs instantiate the predicate with membership in one component. A caller must separately establish that the execution being analyzed stays within that scope.
 
-Direct imports: [FindStepInForwardingTrace](#findstepinforwardingtrace).
+Imported modules include [FindStepInForwardingTrace](../TDN/Models/FindStepInForwardingTrace.lean).
 
 <details>
 <summary>All 3 named declarations in SubgraphScopedTraces</summary>
@@ -1947,7 +2376,7 @@ Source: [BlockAlignedEspLength.lean](../TDN/Models/BlockAlignedEspLength.lean). 
 
 [`aligned_wire_length_monotone`](../TDN/Models/BlockAlignedEspLength.lean#L10) proves that larger payloads cannot produce a smaller modeled wire length. [`all_sizes_fit_from_maximum`](../TDN/Models/BlockAlignedEspLength.lean#L19) therefore reduces a bound for every payload size to one check at the maximum. The caller supplies the actual overheads, MTU, and payload limit. A meaningful protocol application also uses a positive alignment and accounts for each encapsulation layer.
 
-Direct imports: `Mathlib.Data.Nat.Basic`, `Mathlib.Order.Monotone.Defs`, `Lean.Elab.Tactic.Omega`.
+
 
 <details>
 <summary>All 3 named declarations in BlockAlignedEspLength</summary>
@@ -1968,7 +2397,7 @@ Source: [ConstantRateCoverTraffic.lean](../TDN/Models/ConstantRateCoverTraffic.l
 
 [`all_traces_have_bounded_queues_and_fixed_records`](../TDN/Models/ConstantRateCoverTraffic.lean#L143) proves the queue bound and fixed attempted record size under a valid configuration. [`equal_schedule_gives_equal_size_observations`](../TDN/Models/ConstantRateCoverTraffic.lean#L149) proves equal time/size/success observations for two safe states when their attempt times and success flags already match. The schedule equality is a premise. The results do not guarantee periodic delivery by a real scheduler or hide losses, timing differences, or other traffic features.
 
-Direct imports: `Cslib.Foundations.Semantics.LTS.Basic`, `Mathlib.Data.List.Basic`, `Lean.Elab.Tactic.Omega`.
+
 
 <details>
 <summary>All 23 named declarations in ConstantRateCoverTraffic</summary>
@@ -1993,7 +2422,7 @@ Direct imports: `Cslib.Foundations.Semantics.LTS.Basic`, `Mathlib.Data.List.Basi
 | `lemma` | [`deadline_advances`](../TDN/Models/ConstantRateCoverTraffic.lean#L102) |
 | `inductive` | [`SchedulerAction`](../TDN/Models/ConstantRateCoverTraffic.lean#L107) |
 | `inductive` | [`SchedulerStep`](../TDN/Models/ConstantRateCoverTraffic.lean#L112) |
-| `def` | [`system`](../TDN/Models/ConstantRateCoverTraffic.lean#L124) |
+| `def` | [`lts`](../TDN/Models/ConstantRateCoverTraffic.lean#L124) |
 | `def` | [`Safe`](../TDN/Models/ConstantRateCoverTraffic.lean#L126) |
 | `lemma` | [`step_preserves_size_and_capacity`](../TDN/Models/ConstantRateCoverTraffic.lean#L129) |
 | `theorem` | [`all_traces_have_bounded_queues_and_fixed_records`](../TDN/Models/ConstantRateCoverTraffic.lean#L143) |
@@ -2041,29 +2470,28 @@ Source: [PerimeterWireToModelCorrespondence.lean](../TDN/Models/PerimeterWireToM
 Connects a packet observed at a physical boundary to the modeled operations that produced it. The outbound argument follows filtering, any selected IPsec operation, and routing until transmission is ready. The inbound argument requires a real modeled decryption step for the corresponding policy annotation. The caller supplies the configuration and a permitted native execution.
 
 <details>
-<summary>All 19 named declarations in PerimeterWireToModelCorrespondence</summary>
+<summary>All 18 named declarations in PerimeterWireToModelCorrespondence</summary>
 
 | Kind | Declaration |
 | --- | --- |
 | `def` | [`BoundaryPacket`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L6) |
 | `lemma` | [`boundary_packet_keeps_endpoints`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L13) |
 | `lemma` | [`ipsec_output_has_configured_outer_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L20) |
-| `lemma` | [`ipsec_input_has_configured_outer_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L41) |
-| `lemma` | [`outer_route_keeps_boundary_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L72) |
-| `lemma` | [`wire_keeps_boundary_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L82) |
-| `inductive` | [`OutboundSuffix`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L89) |
-| `lemma` | [`outbound_suffix_has_ready_state`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L98) |
-| `lemma` | [`outbound_suffix_is_native_forwarding`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L108) |
-| `lemma` | [`ipsec_suffix_boundary_packet_uses_installed_policy`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L117) |
-| `inductive` | [`FirstReadyRun`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L135) |
-| `lemma` | [`first_ready_run_is_native_forwarding`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L144) |
-| `lemma` | [`first_ready_run_finishes_ready`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L153) |
-| `lemma` | [`first_ready_run_from_ready_is_identity`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L160) |
-| `lemma` | [`dropped_state_has_no_first_ready_run`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L167) |
-| `lemma` | [`first_ready_run_from_encapsulated_is_one_route`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L177) |
-| `theorem` | [`first_ready_run_from_filtered_is_native_suffix`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L192) |
-| `theorem` | [`outbound_policy_annotation_forces_actual_ipsec`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L210) |
-| `theorem` | [`inbound_policy_annotation_requires_actual_decryption`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L225) |
+| `lemma` | [`ipsec_input_has_configured_outer_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L42) |
+| `lemma` | [`outer_route_keeps_boundary_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L74) |
+| `lemma` | [`wire_keeps_boundary_header`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L84) |
+| `inductive` | [`OutboundSuffix`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L91) |
+| `lemma` | [`outbound_suffix_has_ready_state`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L100) |
+| `lemma` | [`ipsec_suffix_boundary_packet_uses_installed_policy`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L110) |
+| `inductive` | [`FirstReadyRun`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L128) |
+| `lemma` | [`first_ready_run_is_native_forwarding`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L137) |
+| `lemma` | [`first_ready_run_finishes_ready`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L146) |
+| `lemma` | [`first_ready_run_from_ready_is_identity`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L153) |
+| `lemma` | [`dropped_state_has_no_first_ready_run`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L160) |
+| `lemma` | [`first_ready_run_from_encapsulated_is_one_route`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L170) |
+| `theorem` | [`first_ready_run_from_filtered_is_native_suffix`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L186) |
+| `theorem` | [`outbound_policy_annotation_forces_actual_ipsec`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L206) |
+| `theorem` | [`inbound_policy_annotation_requires_actual_decryption`](../TDN/Models/PerimeterWireToModelCorrespondence.lean#L221) |
 
 </details>
 
@@ -2191,7 +2619,7 @@ Preserves a plain Ethernet payload size bound across the supported native steps.
 | `structure` | [`EthernetMtuChecks`](../TDN/Models/L2BridgeMtuPreservation.lean#L12) |
 | `lemma` | [`ethernet_no_visible`](../TDN/Models/L2BridgeMtuPreservation.lean#L16) |
 | `theorem` | [`device_step_preserves_ethernet_size`](../TDN/Models/L2BridgeMtuPreservation.lean#L22) |
-| `lemma` | [`ethernet_reassembly_size`](../TDN/Models/L2BridgeMtuPreservation.lean#L69) |
+| `lemma` | [`ethernet_reassembly_size`](../TDN/Models/L2BridgeMtuPreservation.lean#L73) |
 
 </details>
 
@@ -2259,7 +2687,7 @@ Source: [HeaderAwareEncapPreservation.lean](../TDN/Models/HeaderAwareEncapPreser
 Maintains the expected encryption layers as packets move through routing, filtering, encapsulation and decryption. The argument uses the header currently visible to each operation. Checked local conditions and the initial invariant imply that every finite execution preserves the expected stack.
 
 <details>
-<summary>All 14 named declarations in HeaderAwareEncapPreservation</summary>
+<summary>All 23 named declarations in HeaderAwareEncapPreservation</summary>
 
 | Kind | Declaration |
 | --- | --- |
@@ -2269,14 +2697,23 @@ Maintains the expected encryption layers as packets move through routing, filter
 | `lemma` | [`TunnelFrame.pop_visible`](../TDN/Models/HeaderAwareEncapPreservation.lean#L26) |
 | `abbrev` | [`withoutHeaderProcessing`](../TDN/Models/HeaderAwareEncapPreservation.lean#L37) |
 | `abbrev` | [`HeaderedLocalConditions`](../TDN/Models/HeaderAwareEncapPreservation.lean#L39) |
-| `lemma` | [`carrier_bodies_without_headers`](../TDN/Models/HeaderAwareEncapPreservation.lean#L42) |
+| `lemma` | [`l2_tunnel_bodies_without_headers`](../TDN/Models/HeaderAwareEncapPreservation.lean#L42) |
 | `def` | [`HeaderedLocalHeader`](../TDN/Models/HeaderAwareEncapPreservation.lean#L46) |
 | `def` | [`HeaderedAcceptedHook`](../TDN/Models/HeaderAwareEncapPreservation.lean#L50) |
 | `def` | [`HeaderedStackInvariant`](../TDN/Models/HeaderAwareEncapPreservation.lean#L57) |
 | `lemma` | [`selected_associations_same_header`](../TDN/Models/HeaderAwareEncapPreservation.lean#L78) |
 | `lemma` | [`headered_hook_stack_effect`](../TDN/Models/HeaderAwareEncapPreservation.lean#L85) |
-| `lemma` | [`headered_step_preserves_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L106) |
-| `theorem` | [`headered_traces_preserve_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L294) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.receive_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L106) |
+| `lemma` | [`_root_.TDN.IpRouting.steps_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L122) |
+| `lemma` | [`_root_.TDN.NetfilterAcl.steps_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L179) |
+| `lemma` | [`_root_.TDN.IpsecXfrm.steps_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L212) |
+| `lemma` | [`_root_.TDN.MacsecSecY.steps_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L257) |
+| `lemma` | [`_root_.TDN.L2Tunnel.steps_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L307) |
+| `lemma` | [`_root_.TDN.L2Bridge.steps_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L340) |
+| `lemma` | [`_root_.TDN.L2Bridge.transmit_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L357) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.deliver_preserves_headered_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L371) |
+| `lemma` | [`headered_step_preserves_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L386) |
+| `theorem` | [`headered_traces_preserve_stack`](../TDN/Models/HeaderAwareEncapPreservation.lean#L408) |
 
 </details>
 
@@ -2287,7 +2724,7 @@ Source: [NetfilterHookChains.lean](../TDN/Models/NetfilterHookChains.lean).
 Adds the actual receiving or sending interface to a rule program. The proofs show how the added interface conditions affect evaluation and preserve the corresponding native admission decision. A caller provides the original rules, interface names and interface context.
 
 <details>
-<summary>All 15 named declarations in NetfilterHookChains</summary>
+<summary>All 14 named declarations in NetfilterHookChains</summary>
 
 | Kind | Declaration |
 | --- | --- |
@@ -2305,7 +2742,6 @@ Adds the actual receiving or sending interface to a rule program. The proofs sho
 | `theorem` | [`contextual_link_admission_preserves_actual_hook`](../TDN/Models/NetfilterHookChains.lean#L90) |
 | `def` | [`TunnelForwardingModel.withLinkContext`](../TDN/Models/NetfilterHookChains.lean#L114) |
 | `theorem` | [`link_context_preserves_native_admission`](../TDN/Models/NetfilterHookChains.lean#L118) |
-| `theorem` | [`link_context_preserves_native_step_admission`](../TDN/Models/NetfilterHookChains.lean#L132) |
 
 </details>
 
@@ -2335,14 +2771,14 @@ Chooses fragment capacities from the IP header size and MTU, then constructs IPv
 
 Source: [IpsecOnlyEncapInvariant.lean](../TDN/Models/IpsecOnlyEncapInvariant.lean).
 
-Tracks whether a packet contains only the supported IPsec layers and a plain inner body. The preservation lemma rules out introducing unsupported MACsec or carrier wrappers when those mechanisms are absent from the supplied configuration.
+Tracks whether a packet contains only the supported IPsec layers and a plain inner body. The preservation lemma rules out introducing unsupported MACsec or L2 tunnel wrappers when those mechanisms are absent from the supplied configuration.
 
 <details>
 <summary>All 3 named declarations in IpsecOnlyEncapInvariant</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`Body.IPsecOnly`](../TDN/Models/IpsecOnlyEncapInvariant.lean#L5) |
+| `def` | [`EncapStack.IPsecOnly`](../TDN/Models/IpsecOnlyEncapInvariant.lean#L5) |
 | `lemma` | [`TunnelForwardingModel.visible_implies_body_header`](../TDN/Models/IpsecOnlyEncapInvariant.lean#L16) |
 | `lemma` | [`step_preserves_ipsec_body_shape`](../TDN/Models/IpsecOnlyEncapInvariant.lean#L27) |
 
@@ -2361,7 +2797,7 @@ Serializes and decodes nested IPsec bodies while preserving their original paylo
 | --- | --- |
 | `structure` | [`Parameters`](../TDN/Models/RecursiveEspWireCodec.lean#L8) |
 | `structure` | [`Codec`](../TDN/Models/RecursiveEspWireCodec.lean#L15) |
-| `def` | [`KnownIPv4Seal`](../TDN/Models/RecursiveEspWireCodec.lean#L22) |
+| `def` | [`KnownIPv4SaTuple`](../TDN/Models/RecursiveEspWireCodec.lean#L22) |
 | `def` | [`nextHeader`](../TDN/Models/RecursiveEspWireCodec.lean#L26) |
 | `lemma` | [`next_header_bound`](../TDN/Models/RecursiveEspWireCodec.lean#L31) |
 | `def` | [`networkLength`](../TDN/Models/RecursiveEspWireCodec.lean#L38) |
@@ -2583,37 +3019,46 @@ Replaces the local-address predicate in an execution configuration and proves wh
 
 </details>
 
-### MultiProtocolHeaderCoherence
+### MultiProtocolHeaderInvariants
 
-Source: [MultiProtocolHeaderCoherence.lean](../TDN/Models/MultiProtocolHeaderCoherence.lean).
+Source: [MultiProtocolHeaderInvariants.lean](../TDN/Models/MultiProtocolHeaderInvariants.lean).
 
-Tracks the visible and hidden headers through forwarding, IPsec, MACsec and carrier operations. The step lemma proves header consistency for one operation, and the execution theorem extends that result to any finite run. Generated header bounds and initial header consistency remain required inputs.
+Tracks the visible and hidden headers through forwarding, IPsec, MACsec and L2 tunnel operations. The step lemma proves header consistency for one operation, and the execution theorem extends that result to any finite run. Generated header bounds and initial header consistency remain required inputs.
 
 <details>
-<summary>All 20 named declarations in MultiProtocolHeaderCoherence</summary>
+<summary>All 29 named declarations in MultiProtocolHeaderInvariants</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `lemma` | [`HeaderIdentity.decrement`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L5) |
-| `lemma` | [`Body.coherent_visible`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L12) |
-| `lemma` | [`Body.coherent_set_active`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L19) |
-| `lemma` | [`TunnelFrame.coherent_visible`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L27) |
-| `lemma` | [`TunnelFrame.forwarded_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L39) |
-| `lemma` | [`TunnelFrame.push_ipsec_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L49) |
-| `lemma` | [`TunnelFrame.push_carrier_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L56) |
-| `lemma` | [`TunnelFrame.push_macsec_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L63) |
-| `lemma` | [`TunnelFrame.push_macsec_pdu_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L68) |
-| `lemma` | [`TunnelFrame.pop_macsec_pdu_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L73) |
-| `lemma` | [`TunnelFrame.pop_ipsec_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L82) |
-| `lemma` | [`TunnelFrame.pop_macsec_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L90) |
-| `lemma` | [`TunnelFrame.pop_carrier_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L98) |
-| `lemma` | [`unwrap_carrier_has_body`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L106) |
-| `def` | [`HeaderBounds`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L124) |
-| `lemma` | [`step_preserves_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L127) |
-| `theorem` | [`all_traces_preserve_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L176) |
-| `lemma` | [`field_byte_bound`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L190) |
-| `lemma` | [`matched_network_hop_bound`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L201) |
-| `lemma` | [`decoded_source_headers`](../TDN/Models/MultiProtocolHeaderCoherence.lean#L212) |
+| `lemma` | [`HeaderIdentity.decrement`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L5) |
+| `lemma` | [`EncapStack.well_formed_visible`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L12) |
+| `lemma` | [`EncapStack.well_formed_set_active`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L19) |
+| `lemma` | [`TunnelFrame.well_formed_visible`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L27) |
+| `lemma` | [`TunnelFrame.forwarded_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L39) |
+| `lemma` | [`TunnelFrame.push_ipsec_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L49) |
+| `lemma` | [`TunnelFrame.push_l2_tunnel_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L56) |
+| `lemma` | [`TunnelFrame.push_macsec_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L63) |
+| `lemma` | [`TunnelFrame.push_macsec_pdu_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L68) |
+| `lemma` | [`TunnelFrame.pop_macsec_pdu_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L73) |
+| `lemma` | [`TunnelFrame.pop_ipsec_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L82) |
+| `lemma` | [`TunnelFrame.pop_macsec_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L90) |
+| `lemma` | [`TunnelFrame.pop_l2_tunnel_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L98) |
+| `lemma` | [`unwrap_l2_tunnel_has_body`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L106) |
+| `def` | [`HeaderBounds`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L124) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.receive_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L127) |
+| `lemma` | [`_root_.TDN.IpRouting.steps_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L135) |
+| `lemma` | [`_root_.TDN.NetfilterAcl.steps_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L146) |
+| `lemma` | [`_root_.TDN.IpsecXfrm.steps_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L156) |
+| `lemma` | [`_root_.TDN.MacsecSecY.steps_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L171) |
+| `lemma` | [`_root_.TDN.L2Tunnel.steps_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L191) |
+| `lemma` | [`_root_.TDN.L2Bridge.steps_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L205) |
+| `lemma` | [`_root_.TDN.L2Bridge.transmit_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L214) |
+| `lemma` | [`_root_.TDN.DeviceDatapath.deliver_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L222) |
+| `lemma` | [`step_preserves_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L231) |
+| `theorem` | [`all_traces_preserve_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L249) |
+| `lemma` | [`field_byte_bound`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L263) |
+| `lemma` | [`matched_network_hop_bound`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L274) |
+| `lemma` | [`decoded_source_headers`](../TDN/Models/MultiProtocolHeaderInvariants.lean#L285) |
 
 </details>
 
@@ -2647,7 +3092,7 @@ Keeps every reachable packet state within an explicit interface inventory. Local
 | --- | --- |
 | `structure` | [`IfaceConditions`](../TDN/Models/InterfaceInventoryClosure.lean#L5) |
 | `lemma` | [`step_preserves_iface_inventory`](../TDN/Models/InterfaceInventoryClosure.lean#L16) |
-| `theorem` | [`all_traces_stay_in_iface_inventory`](../TDN/Models/InterfaceInventoryClosure.lean#L48) |
+| `theorem` | [`all_traces_stay_in_iface_inventory`](../TDN/Models/InterfaceInventoryClosure.lean#L54) |
 
 </details>
 
@@ -2808,12 +3253,12 @@ Defines raw packet decoding, IP and link-layer filter contexts, and the observed
 | `def` | [`Context.Packet`](../TDN/Models/RawPacketDecodeAndHooks.lean#L90) |
 | `def` | [`Context.AtHook`](../TDN/Models/RawPacketDecodeAndHooks.lean#L98) |
 | `structure` | [`LinkContext`](../TDN/Models/RawPacketDecodeAndHooks.lean#L118) |
-| `structure` | [`CarrierEncoding`](../TDN/Models/RawPacketDecodeAndHooks.lean#L124) |
-| `def` | [`CarrierEncoding.header`](../TDN/Models/RawPacketDecodeAndHooks.lean#L130) |
-| `def` | [`CarrierEncoding.session`](../TDN/Models/RawPacketDecodeAndHooks.lean#L133) |
-| `def` | [`carrierNetworkOrder`](../TDN/Models/RawPacketDecodeAndHooks.lean#L136) |
-| `def` | [`CarrierEncoding.Valid`](../TDN/Models/RawPacketDecodeAndHooks.lean#L139) |
-| `structure` | [`CarrierBinding`](../TDN/Models/RawPacketDecodeAndHooks.lean#L151) |
+| `structure` | [`L2TunnelEncoding`](../TDN/Models/RawPacketDecodeAndHooks.lean#L124) |
+| `def` | [`L2TunnelEncoding.header`](../TDN/Models/RawPacketDecodeAndHooks.lean#L130) |
+| `def` | [`L2TunnelEncoding.session`](../TDN/Models/RawPacketDecodeAndHooks.lean#L133) |
+| `def` | [`l2TunnelNetworkOrder`](../TDN/Models/RawPacketDecodeAndHooks.lean#L136) |
+| `def` | [`L2TunnelEncoding.Valid`](../TDN/Models/RawPacketDecodeAndHooks.lean#L139) |
+| `structure` | [`L2TunnelBinding`](../TDN/Models/RawPacketDecodeAndHooks.lean#L151) |
 | `structure` | [`MKAEndpoint`](../TDN/Models/RawPacketDecodeAndHooks.lean#L159) |
 | `structure` | [`IpsecSizeBinding`](../TDN/Models/RawPacketDecodeAndHooks.lean#L166) |
 | `def` | [`IpsecSizeBinding.EncodedSize`](../TDN/Models/RawPacketDecodeAndHooks.lean#L172) |
@@ -2871,20 +3316,20 @@ Defines an application request, its network and transport headers, emitted datag
 | `def` | [`Request.ProtocolLimit`](../TDN/Models/EndpointTransmitSpec.lean#L78) |
 | `def` | [`Request.PacketSize`](../TDN/Models/EndpointTransmitSpec.lean#L84) |
 | `def` | [`Request.MtuOverhead`](../TDN/Models/EndpointTransmitSpec.lean#L87) |
-| `def` | [`Request.MtuBytes`](../TDN/Models/EndpointTransmitSpec.lean#L92) |
+| `def` | [`Request.mtuPayloadBytes`](../TDN/Models/EndpointTransmitSpec.lean#L92) |
 | `def` | [`NetworkHeaderMatches`](../TDN/Models/EndpointTransmitSpec.lean#L95) |
 | `def` | [`TransportHeaderMatches`](../TDN/Models/EndpointTransmitSpec.lean#L114) |
 | `def` | [`EthernetHeaderMatches`](../TDN/Models/EndpointTransmitSpec.lean#L126) |
 | `structure` | [`EncodedFragment`](../TDN/Models/EndpointTransmitSpec.lean#L135) |
 | `def` | [`EncodedFragment.Raw`](../TDN/Models/EndpointTransmitSpec.lean#L141) |
-| `def` | [`EncodedFragment.MtuBytes`](../TDN/Models/EndpointTransmitSpec.lean#L144) |
+| `def` | [`EncodedFragment.mtuPayloadBytes`](../TDN/Models/EndpointTransmitSpec.lean#L144) |
 | `def` | [`EncodedFragment.AsPiece`](../TDN/Models/EndpointTransmitSpec.lean#L149) |
 | `def` | [`EncodedFragment.IPv4Fields`](../TDN/Models/EndpointTransmitSpec.lean#L152) |
 | `def` | [`EncodedFragment.IPv6Fields`](../TDN/Models/EndpointTransmitSpec.lean#L160) |
 | `structure` | [`EncodedDatagram`](../TDN/Models/EndpointTransmitSpec.lean#L174) |
 | `def` | [`EncodedDatagram.Data`](../TDN/Models/EndpointTransmitSpec.lean#L181) |
 | `def` | [`EncodedDatagram.Raw`](../TDN/Models/EndpointTransmitSpec.lean#L184) |
-| `def` | [`EncodedDatagram.MtuBytes`](../TDN/Models/EndpointTransmitSpec.lean#L187) |
+| `def` | [`EncodedDatagram.mtuPayloadBytes`](../TDN/Models/EndpointTransmitSpec.lean#L187) |
 | `def` | [`EncodedDatagram.Decoded`](../TDN/Models/EndpointTransmitSpec.lean#L192) |
 | `def` | [`EncodedDatagram.HeaderFrom`](../TDN/Models/EndpointTransmitSpec.lean#L206) |
 | `def` | [`EncodedDatagram.Reassembles`](../TDN/Models/EndpointTransmitSpec.lean#L219) |
@@ -2952,20 +3397,21 @@ Describes a set of packets using finite conditions on addresses, protocols, port
 | --- | --- |
 | `structure` | [`AclFlowSelector`](../TDN/Models/AclFlowCoverageMasks.lean#L5) |
 | `def` | [`AclFlowSelector.Matches`](../TDN/Models/AclFlowCoverageMasks.lean#L22) |
-| `def` | [`AclFlowSelector.Allows`](../TDN/Models/AclFlowCoverageMasks.lean#L34) |
-| `lemma` | [`AclFlowSelector.allowed_atom_holds`](../TDN/Models/AclFlowCoverageMasks.lean#L53) |
-| `def` | [`AclFlowSelector.Rejects`](../TDN/Models/AclFlowCoverageMasks.lean#L82) |
-| `lemma` | [`AclFlowSelector.rejected_atom_fails`](../TDN/Models/AclFlowCoverageMasks.lean#L97) |
-| `def` | [`AclFlowSelector.IsPermittedByAclChain`](../TDN/Models/AclFlowCoverageMasks.lean#L128) |
-| `def` | [`AclFlowSelector.checkPermittedByAclChain`](../TDN/Models/AclFlowCoverageMasks.lean#L134) |
-| `lemma` | [`AclFlowSelector.finite_covers_correct`](../TDN/Models/AclFlowCoverageMasks.lean#L141) |
-| `theorem` | [`AclFlowSelector.covered_packets_are_allowed`](../TDN/Models/AclFlowCoverageMasks.lean#L152) |
+| `def` | [`AclFlowSelector.Allows`](../TDN/Models/AclFlowCoverageMasks.lean#L38) |
+| `lemma` | [`AclFlowSelector.allowed_atom_holds`](../TDN/Models/AclFlowCoverageMasks.lean#L57) |
+| `def` | [`AclFlowSelector.Rejects`](../TDN/Models/AclFlowCoverageMasks.lean#L86) |
+| `lemma` | [`AclFlowSelector.rejected_atom_fails`](../TDN/Models/AclFlowCoverageMasks.lean#L101) |
+| `def` | [`AclFlowSelector.IsPermittedByAclChain`](../TDN/Models/AclFlowCoverageMasks.lean#L132) |
+| `def` | [`AclFlowSelector.checkPermittedByAclChain`](../TDN/Models/AclFlowCoverageMasks.lean#L138) |
+| `lemma` | [`AclFlowSelector.finite_covers_correct`](../TDN/Models/AclFlowCoverageMasks.lean#L145) |
+| `theorem` | [`AclFlowSelector.covered_packets_are_allowed`](../TDN/Models/AclFlowCoverageMasks.lean#L156) |
 
 Explicit instances:
 
-- [Instance at line 50](../TDN/Models/AclFlowCoverageMasks.lean#L50)
-- [Instance at line 94](../TDN/Models/AclFlowCoverageMasks.lean#L94)
-- [Instance at line 149](../TDN/Models/AclFlowCoverageMasks.lean#L149)
+- [Instance at line 34](../TDN/Models/AclFlowCoverageMasks.lean#L34)
+- [Instance at line 54](../TDN/Models/AclFlowCoverageMasks.lean#L54)
+- [Instance at line 98](../TDN/Models/AclFlowCoverageMasks.lean#L98)
+- [Instance at line 153](../TDN/Models/AclFlowCoverageMasks.lean#L153)
 
 </details>
 
@@ -3224,7 +3670,7 @@ Emits a datagram as one fragment when it fits and constructs fragments when nece
 
 ## Indexed route and ACL checks
 
-The generator identifies the matching routes and firewall rules in the captured tables. Lean checks each proposed index and proves that applying the original table gives the same result. The [construction tools](../scripts/construction/README.md#generate-route-and-acl-lookup-hints) generate these lookup hints.
+The [construction tools](../scripts/construction/README.md#generate-route-and-acl-lookup-hints) prepare two records from the captured tables. Lean checks whether a `FibRouteLookup` includes every winning route and whether an `AclPermitLookup` establishes that the firewall permits the selected traffic.
 
 ### IndexedLookupTree
 
@@ -3256,30 +3702,27 @@ Source: [TDN/Models/IndexedLookupTree.lean](../TDN/Models/IndexedLookupTree.lean
 
 Source: [TDN/Models/FibRouteLookupHints.lean](../TDN/Models/FibRouteLookupHints.lean)
 
-`FibRouteLookupHint` supplies the selected routes for one destination address. Every matching captured route is compared with a proposed best route for its incoming interface. Every equal-priority alternative must be retained. Retained records also have checked indices into the original table.
+`FibRouteLookup` supplies the selected routes for one destination address. Every matching captured route is compared with a proposed best route for its incoming interface. Every equal-priority alternative must be retained. Retained records also have checked indices into the original table.
 
 `checked_route_hint_selects_exact_routes` proves that the retained routes are exactly those permitted by `SelectedFibRoute`. The theorem preserves routing-table priority, longest-prefix matching, metric comparisons, and equal-cost alternatives. A new snapshot supplies new records and indices while reusing the same proof.
 
 <details>
-<summary>All 9 named declarations in FibRouteLookupHints</summary>
+<summary>All 7 named declarations in FibRouteLookupHints</summary>
 
 | Kind | Declaration |
 | --- | --- |
-| `def` | [`routePriorityAllows`](../TDN/Models/FibRouteLookupHints.lean#L8) |
-| `lemma` | [`route_priority_transitive`](../TDN/Models/FibRouteLookupHints.lean#L17) |
-| `structure` | [`FibRouteLookupHint`](../TDN/Models/FibRouteLookupHints.lean#L36) |
-| `def` | [`FibRouteLookupHint.best`](../TDN/Models/FibRouteLookupHints.lean#L44) |
-| `def` | [`FibRouteLookupHint.Covers`](../TDN/Models/FibRouteLookupHints.lean#L48) |
-| `def` | [`FibRouteLookupHint.Retains`](../TDN/Models/FibRouteLookupHints.lean#L62) |
-| `def` | [`FibRouteLookupHint.check`](../TDN/Models/FibRouteLookupHints.lean#L73) |
-| `lemma` | [`route_hint_covers`](../TDN/Models/FibRouteLookupHints.lean#L77) |
-| `theorem` | [`checked_route_hint_selects_exact_routes`](../TDN/Models/FibRouteLookupHints.lean#L98) |
+| `structure` | [`FibRouteLookup`](../TDN/Models/FibRouteLookupHints.lean#L8) |
+| `def` | [`FibRouteLookup.best`](../TDN/Models/FibRouteLookupHints.lean#L16) |
+| `def` | [`FibRouteLookup.Covers`](../TDN/Models/FibRouteLookupHints.lean#L20) |
+| `def` | [`FibRouteLookup.Retains`](../TDN/Models/FibRouteLookupHints.lean#L34) |
+| `def` | [`FibRouteLookup.check`](../TDN/Models/FibRouteLookupHints.lean#L45) |
+| `lemma` | [`route_hint_covers`](../TDN/Models/FibRouteLookupHints.lean#L49) |
+| `theorem` | [`checked_route_hint_selects_exact_routes`](../TDN/Models/FibRouteLookupHints.lean#L70) |
 
 Explicit instances:
 
-- [Instance at line 13](../TDN/Models/FibRouteLookupHints.lean#L13)
-- [Instance at line 57](../TDN/Models/FibRouteLookupHints.lean#L57)
-- [Instance at line 68](../TDN/Models/FibRouteLookupHints.lean#L68)
+- [Instance at line 29](../TDN/Models/FibRouteLookupHints.lean#L29)
+- [Instance at line 40](../TDN/Models/FibRouteLookupHints.lean#L40)
 
 </details>
 
@@ -3287,7 +3730,7 @@ Explicit instances:
 
 Source: [TDN/Models/AclPermitLookupHints.lean](../TDN/Models/AclPermitLookupHints.lean)
 
-`AclRuleIndex` divides an ordered ACL into earlier rules and a remaining tree containing only allow rules. An `AclPermitLookupHint` names an allow rule and one rejecting condition for each earlier deny rule. The caller establishes that the indexed rules reconstruct the captured ACL.
+`AclRuleIndex` divides an ordered ACL into earlier rules and a remaining tree containing only allow rules. An `AclPermitLookup` names an allow rule and one rejecting condition for each earlier deny rule. The caller establishes that the indexed rules reconstruct the captured ACL.
 
 `checked_acl_hint_proves_permit` derives `IsPermittedByAclChain` after checking the selected allow rule and every earlier deny rule. The proof preserves first-match behavior. The selected-rule lookup uses a balanced tree; checking earlier deny rules remains necessary.
 
@@ -3297,7 +3740,7 @@ Source: [TDN/Models/AclPermitLookupHints.lean](../TDN/Models/AclPermitLookupHint
 | Kind | Declaration |
 | --- | --- |
 | `structure` | [`AclRuleIndex`](../TDN/Models/AclPermitLookupHints.lean#L8) |
-| `structure` | [`AclPermitLookupHint`](../TDN/Models/AclPermitLookupHints.lean#L13) |
+| `structure` | [`AclPermitLookup`](../TDN/Models/AclPermitLookupHints.lean#L13) |
 | `def` | [`AclRuleIndex.rules`](../TDN/Models/AclPermitLookupHints.lean#L18) |
 | `def` | [`AclRuleIndex.Valid`](../TDN/Models/AclPermitLookupHints.lean#L20) |
 | `def` | [`checkAclPrefix`](../TDN/Models/AclPermitLookupHints.lean#L25) |
@@ -3322,16 +3765,16 @@ The catalog lists every explicit named declaration and every explicit decidabili
 Build a module and its dependencies from the repository root with:
 
 ```sh
-lake build TDN.Models.EncapStackPreservation
+lake build TDN.Models.MultiProtocolEncapPreservation
 ```
 
 Inspect a declaration in Lean by importing its module and using its namespace-qualified name:
 
 ```lean
-import TDN.Models.EncapStackPreservation
+import TDN.Models.MultiProtocolEncapPreservation
 
-#check TDN.DataPlaneForwarding.forwarding_preserves_encap_stack
-#print TDN.DataPlaneForwarding.PerHopEncapConditions
+#check TDN.MultiProtocolForwarding.all_traces_preserve_stack
+#print TDN.MultiProtocolForwarding.LocalConditions
 ```
 
 `#check` shows the declaration's type, including its parameters, premises, and conclusion. `#print` shows the definition or theorem body, which helps trace how the result depends on the smaller declarations listed in the catalog.

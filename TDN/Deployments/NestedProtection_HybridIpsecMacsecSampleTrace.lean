@@ -8,7 +8,7 @@ set_option maxRecDepth 1000000
 lemma protection_path_source_allowed (path : ProtectionPath) (listed : path ∈ protectionPaths) :
     (binding deviceBinding ifaces).SourceRequestAllowed deployment path.sourceFlow.request := by
   have checked : ∀ path ∈ protectionPaths,
-      sourceEntry records.entries path.sourceFlow.iface = some (records.redNetwork path.sourceFlow.domain) ∧
+      ingressEnclave records.entries path.sourceFlow.iface = some (records.redNetwork path.sourceFlow.domain) ∧
       ∃ network ∈ records.networks, network.id = records.redNetwork path.sourceFlow.domain := by native_decide
   exact ⟨Or.inl ⟨_, rfl⟩, rfl, checked path listed⟩
 
@@ -22,13 +22,13 @@ lemma protection_path_reaches (path : ProtectionPath) (listed : path ∈ protect
     (emitted : deviceBinding.sourceProcessing.process path.sourceFlow.request = .emitted [path.datagram])
     (operations : List MultiProtocolForwarding.TunnelForwardingAction)
     (run : (⟨deviceBinding.AcceptedStep⟩ : Cslib.LTS _ _).MTr path.start operations (path.state path.moves.length)) :
-    ∃ start actions finish, forwarding.initial start ∧ forwarding.system.MTr start actions finish ∧
+    ∃ start actions finish, forwarding.initial start ∧ forwarding.lts.MTr start actions finish ∧
       finish.deviceState = path.state path.moves.length := by
   have allowed := protection_path_source_allowed path listed
-  obtain ⟨_, start, initialized, sameStart, _⟩ := deployment_covered.2.2.2.1.2.1
+  obtain ⟨_, start, initialized, sameStart, _⟩ := deployment_covered.sources.2.1
     path.sourceFlow.request [path.datagram] path.datagram allowed emitted (by simp)
   obtain ⟨actions, finish, trace, sameFinish⟩ := device_trace_has_model_trace forwarding
-    deployment_covered.2.2.1 run sameStart
+    deployment_covered.deviceSteps run sameStart
   exact ⟨start, actions, finish, initialized, trace, sameFinish⟩
 
 lemma sample_path_delivery_endpoints : ∀ path ∈ protectionPaths,
@@ -51,7 +51,7 @@ lemma protected_path_delivery (path : ProtectionPath) (listed : path ∈ protect
     (emitted : deviceBinding.sourceProcessing.process path.sourceFlow.request = .emitted [path.datagram])
     (operations : List MultiProtocolForwarding.TunnelForwardingAction)
     (run : (⟨deviceBinding.AcceptedStep⟩ : Cslib.LTS _ _).MTr path.start operations (path.state path.moves.length)) :
-    ∃ start actions finish, forwarding.initial start ∧ forwarding.system.MTr start actions finish ∧
+    ∃ start actions finish, forwarding.initial start ∧ forwarding.lts.MTr start actions finish ∧
       finish.deviceState.datapathStage = .delivered ∧ finish.deviceState.iface = path.destinationIface ∧
       finish.deviceState.frame.originDomain = path.sourceFlow.domain ∧ finish.deviceState.frame.payload ≠ 0 ∧
       finish.deviceState.frame.body.protectionLayers = [] := by
@@ -62,14 +62,14 @@ lemma protected_path_delivery (path : ProtectionPath) (listed : path ∈ protect
     result.2.2.2.2.1, result.2.2.2.2.2.1, result.2.2.2.2.2.2⟩
 
 theorem snapshot_rg007_hybrid_ipsec_macsec_forward_payload_delivered :
-    ∃ start actions finish, forwarding.initial start ∧ forwarding.system.MTr start actions finish ∧
+    ∃ start actions finish, forwarding.initial start ∧ forwarding.lts.MTr start actions finish ∧
       finish.deviceState.datapathStage = .delivered ∧ finish.deviceState.iface = (samplePath 0).destinationIface ∧
       finish.deviceState.frame.originDomain = (samplePath 0).sourceFlow.domain ∧ finish.deviceState.frame.payload ≠ 0 ∧
       finish.deviceState.frame.body.protectionLayers = [] :=
   protected_path_delivery (samplePath 0) (by exact List.mem_cons_self) sample_path_0_source_emitted _ sample_path_0_device_trace
 
 theorem snapshot_rg007_hybrid_ipsec_macsec_reverse_payload_delivered :
-    ∃ start actions finish, forwarding.initial start ∧ forwarding.system.MTr start actions finish ∧
+    ∃ start actions finish, forwarding.initial start ∧ forwarding.lts.MTr start actions finish ∧
       finish.deviceState.datapathStage = .delivered ∧ finish.deviceState.iface = (samplePath 1).destinationIface ∧
       finish.deviceState.frame.originDomain = (samplePath 1).sourceFlow.domain ∧ finish.deviceState.frame.payload ≠ 0 ∧
       finish.deviceState.frame.body.protectionLayers = [] :=
@@ -79,11 +79,12 @@ lemma recorded_layer_key_contexts_are_nonempty : ∀ selected ∈ contexts,
     (flowKeyContexts selected).1 ≠ "" ∧ (flowKeyContexts selected).2 ≠ "" := by native_decide
 
 theorem snapshot_rg007_hybrid_ipsec_macsec_missing_key_independence_rejected :
-    ¬ nested_layer_protection deployment forwarding flows
+    ¬ nested_layer_protection deployment.architecture forwarding flows
       (fun start _ _ payload => flowAt start payload) (fun _ _ => False) := by
   intro claimed
   have member : (contexts.head (by native_decide)).flow ∈ flows := by native_decide
-  have valid := claimed.2.2.1 _ member
+  obtain ⟨_, _, _, validFlows, _⟩ := claimed
+  have valid := validFlows _ member
   obtain ⟨inner, innerMember, outer, outerMember, innerName, outerName, innerLayer, outerLayer,
     independent, remaining⟩ := valid
   exact independent

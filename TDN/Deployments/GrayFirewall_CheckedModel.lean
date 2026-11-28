@@ -9,13 +9,14 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_
 
 lemma registered_model_from_finite_gray_checks (records : Records)
     (services : List ServiceRegistration) (endpoints : List RedServiceEndpoint)
-    (controls : List BoundaryControlFlow) (base : Deployment)
+    (controls : List BoundaryControlFlow) (base : MscNetwork)
+    (wellFormed : (registeredDeployment records services endpoints base controls).WellFormed)
     (address : addressRecordsChecked (registeredDeployment records services endpoints base controls) = true)
     (structureChecked : ProcessingStructuralChecks (records.deployment base) records.inventory)
     (interfaceSelection : ∀ interface ∈ records.interfaces,
       records.ifaceIndex interface ∈ records.inventory.ifaces ∧
       records.inventory.ifaceName (records.ifaceIndex interface) = interface.id)
-    (atoms : ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface)
+    (matchConditions : ∀ iface ∈ records.inventory.ifaces, DeviceProgramAtoms records.inventory iface)
     (ids : InterfaceIDsUnique records.interfaces)
     (core : GrayCoreChecks (registeredDeployment records services endpoints base controls)
       records.inventory records.pairs controls)
@@ -26,24 +27,23 @@ lemma registered_model_from_finite_gray_checks (records : Records)
       GrayPermitChecks (registeredDeployment records services endpoints base controls)
         records.inventory records.pairs interface) (required : Bool) :
     gray_firewall_allowlist
-      (registeredDeployment records services endpoints base controls) required := by
-  let d := registeredDeployment records services endpoints base controls
+      (registeredDeployment records services endpoints base controls).architecture required := by
+  let net := registeredDeployment records services endpoints base controls
   obtain ⟨bindings, identifiers, observations, revocation, mechanisms, coverage, unique, ipv4, disjoint⟩ := core
-  have workstations := gray_workstation_role_is_empty d observations.2 rfl
-  have coherent : d.ProcessingCoherent :=
-    records.processing_coherent_from_structure base structureChecked interfaceSelection atoms
-  have udp : d.UDPBindingsCoherent := by
-    simp [Deployment.UDPBindingsCoherent, d, registeredDeployment, Records.deployment]
-  have indices := device_policies_have_checked_indices d records.inventory records.ifaceIndex rfl ids
-  apply gray_firewall_allowlist_from_native_ipsec_checks d rfl records.inventory rfl
+  have coherent : net.ProcessingWellFormed :=
+    records.processing_coherent_from_structure base structureChecked interfaceSelection matchConditions
+  have udp : net.UDPBindingsWellFormed := by
+    simp [MscNetwork.UDPBindingsWellFormed, NetworkSnapshot.UDPBindingsWellFormed, net, registeredDeployment, Records.deployment]
+  have indices := device_policies_have_checked_indices net ids coherent.1
+  apply gray_firewall_allowlist_from_native_ipsec_checks net wellFormed records.inventory rfl
     ⟨fun _ => 64, fun _ => 64⟩ rfl
     (by intro iface; exact ⟨by change 64 ≤ 255; native_decide, by change 64 ≤ 255; native_decide⟩)
-    records.pairs address workstations coherent udp indices bindings identifiers observations revocation
+    records.pairs address coherent udp indices bindings identifiers observations revocation
     rfl rfl mechanisms coverage unique ipv4
   · intro interface member role
     exact (interfaces interface member role).1
   · intro interface member role traffic
-    exact declared_control_inventory_has_no_gray_firewall_approval d controls rfl disjoint interface member role traffic
+    exact declared_control_inventory_has_no_gray_firewall_approval net controls rfl disjoint interface member role traffic
   · intro interface member role traffic
     change ¬ False
     exact id

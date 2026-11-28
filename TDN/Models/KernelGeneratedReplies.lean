@@ -15,8 +15,8 @@ instance (protocol : String) : Decidable (ResponseProtocol protocol) := by
   infer_instance
 
 def SafeResponseRule (rule : PacketPolicy.PacketAclRule) : Prop :=
-  PacketPolicy.MatchCondition.egress "lo" ∈ rule.atoms ∨
-  ∃ atom ∈ rule.atoms, match atom with
+  PacketPolicy.MatchCondition.egress "lo" ∈ rule.matchConditions ∨
+  ∃ atom ∈ rule.matchConditions, match atom with
     | .protocol name => ¬ ResponseProtocol name
     | _ => False
 
@@ -35,8 +35,8 @@ theorem accepted_response_is_loopback (rules : List PacketPolicy.PacketAclRule)
   obtain ⟨rule, member, matched, allows⟩ := Filter.allowed_has_matching_allow _ packet accepted
   obtain ⟨original, inRules, rfl⟩ := List.mem_map.mp member
   rcases checked original inRules allows with loopback | ⟨atom, inAtoms, excludes⟩
-  · exact PacketPolicy.matching_atom matched loopback
-  · have holds := PacketPolicy.matching_atom matched inAtoms
+  · exact PacketPolicy.matching_condition matched loopback
+  · have holds := PacketPolicy.matching_condition matched inAtoms
     cases atom <;> simp only at excludes <;> try contradiction
     case protocol name =>
       exact False.elim (excludes (holds ▸ response))
@@ -55,7 +55,7 @@ structure ReplyConfig (NetworkState : Type) where
   generates : NetworkState → Prop
   selectedRoute : NetworkState → PacketPolicy.Packet → Nat → Prop
   outputRules : NetworkState → Nat → List PacketPolicy.PacketAclRule
-  outputFallback : NetworkState → Nat → Filter.Verdict
+  outputDefaultPolicy : NetworkState → Nat → Filter.Verdict
   interfaceName : Nat → String
   emit : NetworkState → PacketPolicy.Packet → Nat → NetworkState
 
@@ -75,7 +75,7 @@ inductive ReplyStep {S A : Type} (network : Cslib.LTS S A) (config : ReplyConfig
       ReplyStep network config (.generated source kind header) .route (.routed source kind header iface)
   | emit (source : S) (kind : Kind) (header : PacketPolicy.Packet) (iface : Nat)
       (accepted : Filter.evaluate
-        ((config.outputRules source iface).map PacketPolicy.PacketAclRule.toFilter) (config.outputFallback source iface)
+        ((config.outputRules source iface).map PacketPolicy.PacketAclRule.toFilter) (config.outputDefaultPolicy source iface)
         (outputPacket config header iface) = .allow)
       (external : config.interfaceName iface ≠ "lo") :
       ReplyStep network config (.routed source kind header iface) .emit
@@ -95,7 +95,7 @@ lemma response_output_guards_preserve_network_invariant {S A : Type}
     (network : Cslib.LTS S A) (config : ReplyConfig S) (safe : S → Prop)
     (networkPreserves : network.TrInv safe)
     (checked : ∀ source, config.generates source → ∀ iface,
-      config.outputFallback source iface = .deny ∧
+      config.outputDefaultPolicy source iface = .deny ∧
       ∀ rule ∈ config.outputRules source iface,
         rule.verdict = .allow → SafeResponseRule rule) :
     (lts network config).TrInv (Invariant config safe) := by
@@ -115,7 +115,7 @@ theorem network_observations_remain_safe_with_kernel_responses {S A : Type}
     (network : Cslib.LTS S A) (config : ReplyConfig S) (safe : S → Prop)
     (networkPreserves : network.TrInv safe)
     (checked : ∀ source, config.generates source → ∀ iface,
-      config.outputFallback source iface = .deny ∧
+      config.outputDefaultPolicy source iface = .deny ∧
       ∀ rule ∈ config.outputRules source iface,
         rule.verdict = .allow → SafeResponseRule rule)
     {before after : S} {actions : List (ReplyAction A)}
@@ -141,7 +141,7 @@ lemma local_reply_checks_preserve_network_safety {S A : Type}
       safe source → config.generates source → ResponseProtocol header.protocol →
       config.selectedRoute source header iface →
       Filter.evaluate ((config.outputRules source iface).map PacketPolicy.PacketAclRule.toFilter)
-        (config.outputFallback source iface) (outputPacket config header iface) = .allow →
+        (config.outputDefaultPolicy source iface) (outputPacket config header iface) = .allow →
       config.interfaceName iface ≠ "lo" → safe (config.emit source header iface)) :
     (lts network config).TrInv (ProvenanceInvariant config safe) := by
   intro before action after step valid
@@ -160,7 +160,7 @@ theorem copied_response_traces_remain_safe {S A : Type}
       safe source → config.generates source → ResponseProtocol header.protocol →
       config.selectedRoute source header iface →
       Filter.evaluate ((config.outputRules source iface).map PacketPolicy.PacketAclRule.toFilter)
-        (config.outputFallback source iface) (outputPacket config header iface) = .allow →
+        (config.outputDefaultPolicy source iface) (outputPacket config header iface) = .allow →
       config.interfaceName iface ≠ "lo" → safe (config.emit source header iface))
     {before after : S} {actions : List (ReplyAction A)}
     (run : (lts network config).MTr (.network before) actions (.network after))

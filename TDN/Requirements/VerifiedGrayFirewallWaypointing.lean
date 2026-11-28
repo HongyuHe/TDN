@@ -5,43 +5,43 @@ import Cslib.Foundations.Data.List.IsChainFromTo
 namespace TDN.Requirements.Msc
 open Compliance DeriveEndpointInputOutputRules
 
-def GrayEndpointNode (d : Deployment) (topology : GrayTopology) (node : String) : Prop :=
-  d.IsLayer node .inner ∨ topology.workstation node ∨
-    topology.certificationAuthority node ∨ topology.revocationService node
+def GrayEndpointNode (net : MscNetwork) (node : String) : Prop :=
+  net.IsLayer node .inner ∨ net.grayWorkstation node ∨
+    net.GrayService node .certificationAuthority ∨ net.GrayService node .revocationService
 
-def GrayEndpointRelation (d : Deployment) (topology : GrayTopology)
+def GrayEndpointRelation (net : MscNetwork) (topology : GrayTopology)
     (source destination : String) : Prop :=
-  (d.IsLayer source .inner → d.IsLayer destination .inner →
-    SameLevelComponents d source destination) ∧
-  (GrayManagement topology source → topology.inner destination →
-    topology.level destination ≠ topology.highest → False) ∧
-  (GrayManagement topology destination → topology.inner source →
-    topology.level source ≠ topology.highest → False)
+  (net.IsLayer source .inner → net.IsLayer destination .inner →
+    SameLevelComponents net source destination) ∧
+  (GrayManagement net topology source → net.IsLayer destination .inner →
+    net.deviceLevel? destination ≠ some topology.highest → False) ∧
+  (GrayManagement net topology destination → net.IsLayer source .inner →
+    net.deviceLevel? source ≠ some topology.highest → False)
 
-lemma bound_gray_endpoint_rules_filter_inner_peers (d : Deployment)
+lemma bound_gray_endpoint_rules_filter_inner_peers (net : MscNetwork)
     (topology : GrayTopology) (inventory : PacketProcessing.Inventory)
-    (present : d.processing = some inventory) (coherent : d.AddressInventoryCoherent)
+    (present : net.processing = inventory) (coherent : net.AddressInventoryWellFormed)
     (pairs : List EndpointPair)
-    (bindings : ∀ pair ∈ pairs, pair.Bound d ∧
-      GrayEndpointRelation d topology pair.source pair.destination)
-    (interface : Interface) (indices : policyIndicesChecked d = true)
-    (member : interface ∈ d.interfaces)
-    (checks : ∀ program ∈ admissionPrograms d inventory interface.id,
-      ProgramRuleChecks (RuleEndpointGuard d (GrayEndpointNode d topology) pairs) program) :
-    d.PolicyCoverage interface ∧ ∀ direction traffic,
-      d.PermitsOnInterface interface.id direction traffic → InnerEndpoints d traffic →
-      d.SameLevelInner traffic := by
-  refine ⟨policy_coverage_from_checked_indices d indices interface member, ?_⟩
+    (bindings : ∀ pair ∈ pairs, pair.Bound net ∧
+      GrayEndpointRelation net topology pair.source pair.destination)
+    (interface : Interface) (indices : policyIndicesChecked net = true)
+    (member : interface ∈ net.interfaces)
+    (checks : ∀ program ∈ admissionPrograms net inventory interface.id,
+      ProgramRuleChecks (RuleEndpointGuard net (GrayEndpointNode net) pairs) program) :
+    net.PolicyCoverage interface ∧ ∀ direction traffic,
+      net.PermitsOnInterface interface.id direction traffic → InnerEndpoints net traffic →
+      net.SameLevelInner traffic := by
+  refine ⟨policy_coverage_from_checked_indices net indices interface member, ?_⟩
   intro direction traffic accepted endpoints
   obtain ⟨source, destination, sourceMetadata, destinationMetadata, sourceInner, destinationInner⟩ := endpoints
   obtain ⟨pair, pairMember, rule, guard, sourceAtom, destinationAtom, matched⟩ :=
-    accepted_endpoints_have_named_pair d inventory present (GrayEndpointNode d topology) pairs
+    accepted_endpoints_have_named_pair net inventory present (GrayEndpointNode net) pairs
       interface.id checks direction traffic accepted source destination
       sourceMetadata destinationMetadata (Or.inl sourceInner) (Or.inl destinationInner)
   have records := bindings pair pairMember
   obtain ⟨sourceId, destinationId, firstInterface, secondInterface⟩ :=
-    matched_bound_pair_recovers_metadata d coherent pair records.1 rule guard sourceAtom
-      destinationAtom traffic (accepted_traffic_supported d interface.id direction traffic accepted) matched
+    matched_bound_pair_recovers_metadata net coherent pair records.1 rule guard sourceAtom
+      destinationAtom traffic (accepted_traffic_supported net interface.id direction traffic accepted) matched
   have sourceEq : source = pair.source := Option.some.inj (sourceMetadata.symm.trans sourceId)
   have destinationEq : destination = pair.destination :=
     Option.some.inj (destinationMetadata.symm.trans destinationId)
@@ -54,35 +54,34 @@ lemma bound_gray_endpoint_rules_filter_inner_peers (d : Deployment)
   · rw [firstId, secondId]
     exact ⟨sourceId, destinationId, firstInterface, secondInterface⟩
 
-lemma bound_gray_endpoint_rules_reject_lower_management (d : Deployment)
+lemma bound_gray_endpoint_rules_reject_lower_management (net : MscNetwork)
     (topology : GrayTopology) (inventory : PacketProcessing.Inventory)
-    (present : d.processing = some inventory) (coherent : d.AddressInventoryCoherent)
-    (innerBinding : ∀ node, topology.inner node ↔ d.IsLayer node .inner)
-    (localCABinding : ∀ node, topology.localCA node → topology.certificationAuthority node)
+    (present : net.processing = inventory) (coherent : net.AddressInventoryWellFormed)
+    (localCABinding : ∀ node, topology.localCA node → net.GrayService node .certificationAuthority)
     (pairs : List EndpointPair)
-    (bindings : ∀ pair ∈ pairs, pair.Bound d ∧
-      GrayEndpointRelation d topology pair.source pair.destination)
+    (bindings : ∀ pair ∈ pairs, pair.Bound net ∧
+      GrayEndpointRelation net topology pair.source pair.destination)
     (interface : Interface)
-    (checks : ∀ program ∈ admissionPrograms d inventory interface.id,
-      ProgramRuleChecks (RuleEndpointGuard d (GrayEndpointNode d topology) pairs) program)
+    (checks : ∀ program ∈ admissionPrograms net inventory interface.id,
+      ProgramRuleChecks (RuleEndpointGuard net (GrayEndpointNode net) pairs) program)
     (direction : Direction) (traffic : Traffic)
-    (accepted : d.PermitsOnInterface interface.id direction traffic)
-    (manager component : String) (managed : GrayManagement topology manager)
-    (inner : topology.inner component) (lower : topology.level component ≠ topology.highest) :
+    (accepted : net.PermitsOnInterface interface.id direction traffic)
+    (manager component : String) (managed : GrayManagement net topology manager)
+    (inner : net.IsLayer component .inner) (lower : net.deviceLevel? component ≠ some topology.highest) :
     ¬ ((traffic.sourceDevice = some manager ∧ traffic.destinationDevice = some component) ∨
       (traffic.sourceDevice = some component ∧ traffic.destinationDevice = some manager)) := by
-  have managerNode : GrayEndpointNode d topology manager := by
+  have managerNode : GrayEndpointNode net manager := by
     rcases managed with workstation | localCA
     · exact Or.inr (Or.inl workstation)
     · exact Or.inr (Or.inr (Or.inl (localCABinding manager localCA)))
-  have componentNode : GrayEndpointNode d topology component := Or.inl ((innerBinding component).mp inner)
+  have componentNode : GrayEndpointNode net component := Or.inl inner
   rintro (⟨source, destination⟩ | ⟨source, destination⟩)
-  · have relation := accepted_endpoints_preserve_local_relation d inventory present coherent
-      (GrayEndpointNode d topology) (GrayEndpointRelation d topology) pairs bindings interface.id
+  · have relation := accepted_endpoints_preserve_local_relation net inventory present coherent
+      (GrayEndpointNode net) (GrayEndpointRelation net topology) pairs bindings interface.id
       checks direction traffic accepted manager component source destination managerNode componentNode
     exact relation.2.1 managed inner lower
-  · have relation := accepted_endpoints_preserve_local_relation d inventory present coherent
-      (GrayEndpointNode d topology) (GrayEndpointRelation d topology) pairs bindings interface.id
+  · have relation := accepted_endpoints_preserve_local_relation net inventory present coherent
+      (GrayEndpointNode net) (GrayEndpointRelation net topology) pairs bindings interface.id
       checks direction traffic accepted component manager source destination componentNode managerNode
     exact relation.2.2 managed inner lower
 
@@ -93,206 +92,134 @@ structure GrayPathWitness where
   toFirewall : List String
   fromFirewall : List String
 
-def GrayPathWitness.Checked (witness : GrayPathWitness) (topology : GrayTopology) : Prop :=
-  topology.grayFirewall witness.firewall ∧ topology.inner witness.inner ∧ topology.outer witness.outer ∧
+def GrayPathWitness.Checked (witness : GrayPathWitness) (net : MscNetwork) (topology : GrayTopology) : Prop :=
+  net.IsDevice witness.firewall .grayFirewall ∧ net.IsLayer witness.inner .inner ∧ net.IsLayer witness.outer .outer ∧
   witness.toFirewall.IsChainFromTo topology.edge witness.inner witness.firewall ∧
   witness.fromFirewall.IsChainFromTo topology.edge witness.firewall witness.outer
 
-lemma device_kinds_unique (d : Deployment)
-    (identifiers : ∀ first ∈ d.devices, ∀ second ∈ d.devices,
+lemma device_kinds_unique (net : MscNetwork)
+    (identifiers : ∀ first ∈ net.devices, ∀ second ∈ net.devices,
       first.id = second.id → first = second)
     (node : String) (first second : DeviceKind)
-    (firstKind : d.IsDevice node first) (secondKind : d.IsDevice node second) :
+    (firstKind : net.IsDevice node first) (secondKind : net.IsDevice node second) :
     first = second := by
   obtain ⟨a, aMember, aId, aKind⟩ := firstKind
   obtain ⟨b, bMember, bId, bKind⟩ := secondKind
   have same := identifiers a aMember b bMember (aId.trans bId.symm)
   exact aKind.symm.trans ((congrArg Device.kind same).trans bKind)
 
-lemma inner_nodes_are_not_gray_firewalls (d : Deployment) (topology : GrayTopology)
-    (identifiers : ∀ first ∈ d.devices, ∀ second ∈ d.devices,
-      first.id = second.id → first = second)
-    (innerBinding : ∀ node, topology.inner node ↔ d.IsLayer node .inner)
-    (firewallBinding : ∀ node, topology.grayFirewall node ↔ d.IsDevice node .grayFirewall)
-    (kinds : ∀ device ∈ d.devices, device.layer = some .inner → device.kind ≠ .grayFirewall)
-    (node : String) (inner : topology.inner node) : ¬ topology.grayFirewall node := by
-  obtain ⟨device, member, deviceId, layer⟩ := (innerBinding node).mp inner
-  intro firewall
-  obtain ⟨other, otherMember, otherId, otherKind⟩ := (firewallBinding node).mp firewall
-  have same := identifiers device member other otherMember (deviceId.trans otherId.symm)
+lemma inner_nodes_are_not_gray_firewalls (net : MscNetwork) (wellFormed : net.WellFormed)
+    (kinds : ∀ device ∈ net.devices, device.layer = some .inner → device.kind ≠ .grayFirewall)
+    (node : String) (inner : net.IsLayer node .inner) : ¬ net.IsDevice node .grayFirewall := by
+  obtain ⟨device, member, deviceId, layer⟩ := inner
+  rintro ⟨other, otherMember, otherId, otherKind⟩
+  have same := wellFormed.2.1 device member other otherMember (deviceId.trans otherId.symm)
   exact kinds device member layer ((congrArg Device.kind same).trans otherKind)
 
-lemma service_nodes_are_not_gray_firewalls (d : Deployment) (topology : GrayTopology)
-    (identifiers : ∀ first ∈ d.devices, ∀ second ∈ d.devices,
-      first.id = second.id → first = second)
-    (workstationBinding : ∀ node, topology.workstation node ↔ d.grayWorkstation node)
-    (workstations : d.grayWorkstation = grayWorkstationRole d)
-    (caBinding : ∀ node, topology.certificationAuthority node ↔
-      d.IsDevice node .certificationAuthority ∧
-        ∃ interface ∈ d.interfaces, interface.device = node ∧ interface.zone = .gray)
-    (revocationBinding : ∀ node, topology.revocationService node ↔
-      d.IsDevice node .revocationService ∧
-        ∃ interface ∈ d.interfaces, interface.device = node ∧ interface.zone = .gray)
-    (firewallBinding : ∀ node, topology.grayFirewall node ↔ d.IsDevice node .grayFirewall)
-    (node : String)
-    (service : topology.workstation node ∨ topology.certificationAuthority node ∨
-      topology.revocationService node) : ¬ topology.grayFirewall node := by
+lemma service_nodes_are_not_gray_firewalls (net : MscNetwork) (wellFormed : net.WellFormed)
+    (node : String) (service : net.grayWorkstation node ∨ net.GrayService node .certificationAuthority ∨
+      net.GrayService node .revocationService) : ¬ net.IsDevice node .grayFirewall := by
   intro firewall
-  have firewallKind := (firewallBinding node).mp firewall
   rcases service with workstation | ca | revocation
-  · have actual := (workstationBinding node).mp workstation
-    rw [workstations] at actual
-    have wrong := device_kinds_unique d identifiers node .workstation .grayFirewall actual.1 firewallKind
-    cases wrong
-  · have wrong := device_kinds_unique d identifiers node .certificationAuthority .grayFirewall
-      ((caBinding node).mp ca).1 firewallKind
-    cases wrong
-  · have wrong := device_kinds_unique d identifiers node .revocationService .grayFirewall
-      ((revocationBinding node).mp revocation).1 firewallKind
-    cases wrong
-
-end TDN.Requirements.Msc
-
-namespace TDN.Requirements.Msc
-open Compliance DeriveEndpointInputOutputRules
+  · cases device_kinds_unique net wellFormed.2.1 node _ _ workstation.1 firewall
+  · cases device_kinds_unique net wellFormed.2.1 node _ _ ca.1 firewall
+  · cases device_kinds_unique net wellFormed.2.1 node _ _ revocation.1 firewall
 
 theorem gray_firewall_path_coverage_from_edge_inventory_and_rule_atoms
-    (d : Deployment) (topology : GrayTopology) (inventory : PacketProcessing.Inventory)
-    (present : d.processing = some inventory)
-    (addressChecked : addressRecordsChecked d = true)
-    (workstations : d.grayWorkstation = grayWorkstationRole d)
-    (indices : policyIndicesChecked d = true)
-    (innerBinding : ∀ node, topology.inner node ↔ d.IsLayer node .inner)
-    (firewallBinding : ∀ node, topology.grayFirewall node ↔ d.IsDevice node .grayFirewall)
-    (outerBinding : ∀ node, topology.outer node ↔ d.IsLayer node .outer)
-    (workstationBinding : ∀ node, topology.workstation node ↔ d.grayWorkstation node)
-    (localCABinding : ∀ node, topology.localCA node → topology.certificationAuthority node)
-    (caBinding : ∀ node, topology.certificationAuthority node ↔
-      d.IsDevice node .certificationAuthority ∧
-        ∃ interface ∈ d.interfaces, interface.device = node ∧ interface.zone = .gray)
-    (revocationBinding : ∀ node, topology.revocationService node ↔
-      d.IsDevice node .revocationService ∧
-        ∃ interface ∈ d.interfaces, interface.device = node ∧ interface.zone = .gray)
-    (levelBinding : ∀ device ∈ d.devices, topology.level device.id = device.level)
-    (identifiers : ∀ first ∈ d.devices, ∀ second ∈ d.devices,
-      first.id = second.id → first = second)
-    (innerKinds : ∀ device ∈ d.devices, device.layer = some .inner →
+    (net : MscNetwork) (wellFormed : net.WellFormed) (topology : GrayTopology) (inventory : PacketProcessing.Inventory)
+    (present : net.processing = inventory)
+    (addressChecked : addressRecordsChecked net = true)
+    (indices : policyIndicesChecked net = true)
+    (localCABinding : ∀ node, topology.localCA node → net.GrayService node .certificationAuthority)
+    (innerKinds : ∀ device ∈ net.devices, device.layer = some .inner →
       device.kind ≠ .grayFirewall)
     (edges : List (String × String))
     (edgeBinding : ∀ first second, topology.edge first second ↔ (first, second) ∈ edges)
-    (edgeChecks : ∀ edge ∈ edges, ¬ topology.grayFirewall edge.1 →
-      ¬ topology.grayFirewall edge.2 → topology.level edge.1 = topology.level edge.2)
-    (managementLevels : ∀ device ∈ d.devices,
-      GrayManagement topology device.id → device.level = topology.highest)
-    (highestLevels : ∀ device ∈ d.devices, device.layer = some .inner →
+    (edgeChecks : ∀ edge ∈ edges, ¬ net.IsDevice edge.1 .grayFirewall →
+      ¬ net.IsDevice edge.2 .grayFirewall → net.deviceLevel? edge.1 = net.deviceLevel? edge.2)
+    (managementLevels : ∀ device ∈ net.devices,
+      GrayManagement net topology device.id → device.level = topology.highest)
+    (highestLevels : ∀ device ∈ net.devices, device.layer = some .inner →
       topology.dominates topology.highest device.level)
-    (physicalProtection : ∀ device ∈ d.devices, device.kind = .grayFirewall →
-      d.authority.protectsAsClassified device.id)
-    (firewallPresence : ∀ first ∈ d.devices, ∀ second ∈ d.devices,
+    (physicalProtection : ∀ device ∈ net.devices, device.kind = .grayFirewall →
+      net.authority.protectsAsClassified device.id)
+    (firewallPresence : ∀ first ∈ net.devices, ∀ second ∈ net.devices,
       first.layer = some .inner → second.layer = some .inner →
-      first.level ≠ second.level → ∃ firewall ∈ d.devices, firewall.kind = .grayFirewall)
+      first.level ≠ second.level → ∃ firewall ∈ net.devices, firewall.kind = .grayFirewall)
     (pairs : List EndpointPair)
-    (pairChecks : ∀ pair ∈ pairs, pair.Bound d ∧
-      GrayEndpointRelation d topology pair.source pair.destination)
-    (ruleChecks : ∀ interface ∈ d.interfaces,
-      ((d.IsLayer interface.device .outer ∧ interface.zone = .gray) ∨
-        d.IsDevice interface.device .grayFirewall) →
-      ∀ program ∈ admissionPrograms d inventory interface.id,
-        ProgramRuleChecks (RuleEndpointGuard d (GrayEndpointNode d topology) pairs) program)
+    (pairChecks : ∀ pair ∈ pairs, pair.Bound net ∧
+      GrayEndpointRelation net topology pair.source pair.destination)
+    (ruleChecks : ∀ interface ∈ net.interfaces,
+      ((net.IsLayer interface.device .outer ∧ interface.zone = .gray) ∨
+        net.IsDevice interface.device .grayFirewall) →
+      ∀ program ∈ admissionPrograms net inventory interface.id,
+        ProgramRuleChecks (RuleEndpointGuard net (GrayEndpointNode net) pairs) program)
     (paths : List GrayPathWitness)
-    (pathChecks : ∀ witness ∈ paths, witness.Checked topology)
-    (pathCoverage : ∀ device ∈ d.devices, device.kind = .grayFirewall →
+    (pathChecks : ∀ witness ∈ paths, witness.Checked net topology)
+    (pathCoverage : ∀ device ∈ net.devices, device.kind = .grayFirewall →
       ∃ witness ∈ paths, witness.firewall = device.id) :
-    gray_firewall_path_coverage d topology := by
-  have coherent := address_inventory_from_checked_records d addressChecked workstations
+    gray_firewall_path_coverage net.architecture topology := by
+  have address := address_inventory_from_checked_records net addressChecked
   have localEdges : ∀ first second, topology.edge first second →
-      ¬ topology.grayFirewall first → ¬ topology.grayFirewall second →
-      topology.level first = topology.level second := by
+      ¬ net.IsDevice first .grayFirewall → ¬ net.IsDevice second .grayFirewall →
+      net.deviceLevel? first = net.deviceLevel? second := by
     intro first second edge
     exact edgeChecks (first, second) ((edgeBinding first second).mp edge)
-  have innerClear := inner_nodes_are_not_gray_firewalls d topology identifiers
-    innerBinding firewallBinding innerKinds
-  have serviceClear := service_nodes_are_not_gray_firewalls d topology identifiers
-    workstationBinding workstations caBinding revocationBinding firewallBinding
-  have managerClear : ∀ node, GrayManagement topology node → ¬ topology.grayFirewall node := by
-    intro node manager
-    apply serviceClear node
-    rcases manager with workstation | localCA
-    · exact Or.inl workstation
-    · exact Or.inr (Or.inl (localCABinding node localCA))
-  have managerHighest : ∀ node, GrayManagement topology node →
-      topology.level node = topology.highest := by
-    intro node manager
-    have actual : ∃ device ∈ d.devices, device.id = node := by
+  have managerIsService (node : String) (manager : GrayManagement net topology node) :
+      net.grayWorkstation node ∨ net.GrayService node .certificationAuthority ∨ net.GrayService node .revocationService :=
+    manager.elim Or.inl (fun localCA => Or.inr (Or.inl (localCABinding node localCA)))
+  have managerHighest (node : String) (manager : GrayManagement net topology node) :
+      net.deviceLevel? node = some topology.highest := by
+    have present : ∃ device ∈ net.devices, device.id = node := by
       rcases manager with workstation | localCA
-      · have role := (workstationBinding node).mp workstation
-        rw [workstations] at role
-        obtain ⟨device, member, same, _⟩ := role.1
+      · obtain ⟨device, member, same, _⟩ := workstation.1
         exact ⟨device, member, same⟩
-      · obtain ⟨device, member, same, _⟩ := ((caBinding node).mp (localCABinding node localCA)).1
+      · obtain ⟨device, member, same, _⟩ := (localCABinding node localCA).1
         exact ⟨device, member, same⟩
-    obtain ⟨device, member, same⟩ := actual
-    rw [← same, levelBinding device member]
-    exact managementLevels device member (same ▸ manager)
-  have innerDominated : ∀ node, topology.inner node →
-      topology.dominates topology.highest (topology.level node) := by
-    intro node inner
-    obtain ⟨device, member, same, layer⟩ := (innerBinding node).mp inner
-    rw [← same, levelBinding device member]
-    exact highestLevels device member layer
-  have filters : ∀ node, topology.outer node ∨ topology.grayFirewall node →
-      FiltersIntendedPeers {d with deviceScope := none} node := by
-    intro node role interface member _ owner gray
-    apply bound_gray_endpoint_rules_filter_inner_peers d topology inventory present coherent
+    obtain ⟨device, member, rfl⟩ := present
+    rw [net.deviceLevel?_of_mem wellFormed device member, managementLevels device member manager]
+  have innerDominated (node : String) (inner : net.IsLayer node .inner) :
+      Option.Rel topology.dominates (some topology.highest) (net.deviceLevel? node) := by
+    obtain ⟨device, member, rfl, layer⟩ := inner
+    rw [net.deviceLevel?_of_mem wellFormed device member]
+    exact .some (highestLevels device member layer)
+  have filters (node : String) (role : net.IsLayer node .outer ∨ net.IsDevice node .grayFirewall) :
+      FiltersIntendedPeers net node := by
+    intro interface member owner gray
+    apply bound_gray_endpoint_rules_filter_inner_peers net topology inventory present address
       pairs pairChecks interface indices member
     apply ruleChecks interface member
-    rcases role with outer | firewall
-    · exact Or.inl ⟨owner ▸ (outerBinding node).mp outer, gray⟩
-    · exact Or.inr (owner ▸ (firewallBinding node).mp firewall)
-  have firewallChecks : ∀ node, topology.grayFirewall node →
-      FiltersIntendedPeers {d with deviceScope := none} node ∧
-        d.authority.protectsAsClassified node := by
-    intro node firewall
+    exact role.elim (fun outer => Or.inl ⟨owner ▸ outer, gray⟩) (fun firewall => Or.inr (owner ▸ firewall))
+  have firewallChecks (node : String) (firewall : net.IsDevice node .grayFirewall) :
+      FiltersIntendedPeers net node ∧ net.authority.protectsAsClassified node := by
     refine ⟨filters node (Or.inr firewall), ?_⟩
-    obtain ⟨device, member, same, kind⟩ := (firewallBinding node).mp firewall
-    exact same ▸ physicalProtection device member kind
-  have presentFirewall : (∃ first second, topology.inner first ∧ topology.inner second ∧
-      topology.level first ≠ topology.level second) → ∃ firewall, topology.grayFirewall firewall := by
-    rintro ⟨first, second, firstInner, secondInner, different⟩
-    obtain ⟨a, aMember, aId, aLayer⟩ := (innerBinding first).mp firstInner
-    obtain ⟨b, bMember, bId, bLayer⟩ := (innerBinding second).mp secondInner
-    have differentLevels : a.level ≠ b.level := by
-      rw [← levelBinding a aMember, ← levelBinding b bMember, aId, bId]
-      exact different
-    obtain ⟨firewall, member, kind⟩ :=
-      firewallPresence a aMember b bMember aLayer bLayer differentLevels
-    exact ⟨firewall.id, (firewallBinding firewall.id).mpr ⟨firewall, member, rfl, kind⟩⟩
+    obtain ⟨device, member, rfl, kind⟩ := firewall
+    exact physicalProtection device member kind
+  have presentFirewall : (∃ a b, net.IsLayer a .inner ∧ net.IsLayer b .inner ∧
+      net.deviceLevel? a ≠ net.deviceLevel? b) → ∃ firewall, net.IsDevice firewall .grayFirewall := by
+    rintro ⟨_, _, ⟨a, ma, rfl, la⟩, ⟨b, mb, rfl, lb⟩, different⟩
+    rw [net.deviceLevel?_of_mem wellFormed a ma, net.deviceLevel?_of_mem wellFormed b mb] at different
+    obtain ⟨firewall, member, kind⟩ := firewallPresence a ma b mb la lb (fun eq => different (congrArg some eq))
+    exact ⟨firewall.id, firewall, member, rfl, kind⟩
   have core := TDN.Requirements.gray_firewall_paths_from_local_separation topology.edge
-    topology.grayFirewall topology.inner (GrayManagement topology) topology.level topology.highest
-    topology.dominates (FiltersIntendedPeers {d with deviceScope := none}) d.authority.protectsAsClassified
-    localEdges innerClear managerClear managerHighest innerDominated firewallChecks presentFirewall
-  change scoped_gray_firewall_path_coverage {d with deviceScope := none} topology
-  refine ⟨coherent, innerBinding, firewallBinding, outerBinding, workstationBinding,
-    localCABinding, caBinding, revocationBinding, ?_, core, ?_, ?_, ?_, ?_⟩
-  · intro device member _
-    exact levelBinding device member
+    (fun node => net.IsDevice node .grayFirewall) (fun node => net.IsLayer node .inner)
+    (GrayManagement net topology) net.deviceLevel? (some topology.highest) (Option.Rel topology.dominates)
+    (FiltersIntendedPeers net) net.authority.protectsAsClassified localEdges
+    (inner_nodes_are_not_gray_firewalls net wellFormed innerKinds)
+    (fun node manager => service_nodes_are_not_gray_firewalls net wellFormed node (managerIsService node manager))
+    managerHighest innerDominated firewallChecks presentFirewall
+  refine ⟨wellFormed, address, localCABinding, core, ?_, fun node outer => filters node (Or.inl outer), ?_, ?_⟩
   · intro service component role _ different
-    exact Waypointing.waypointing_of_edge_invariant topology.edge topology.grayFirewall topology.level
-      localEdges (serviceClear service role) different
-  · intro outer role
-    exact filters outer (Or.inl role)
-  · intro firewall role interface member _ owner direction traffic accepted manager component managed inner lower
-    apply bound_gray_endpoint_rules_reject_lower_management d topology inventory present coherent
-      innerBinding localCABinding pairs pairChecks interface
-      (ruleChecks interface member (Or.inr (owner ▸ (firewallBinding firewall).mp role)))
+    exact Waypointing.waypointing_of_edge_invariant topology.edge (fun node => net.IsDevice node .grayFirewall)
+      net.deviceLevel? localEdges (service_nodes_are_not_gray_firewalls net wellFormed service role) different
+  · intro firewall role interface member owner direction traffic accepted manager component managed inner lower
+    exact bound_gray_endpoint_rules_reject_lower_management net topology inventory present address
+      localCABinding pairs pairChecks interface (ruleChecks interface member (Or.inr (owner ▸ role)))
       direction traffic accepted manager component managed inner lower
-  · intro firewall role
-    obtain ⟨device, member, same, kind⟩ := (firewallBinding firewall).mp role
+  · rintro firewall ⟨device, member, rfl, kind⟩
     obtain ⟨witness, witnessMember, witnessId⟩ := pathCoverage device member kind
     obtain ⟨_, inner, outer, toFirewall, fromFirewall⟩ := pathChecks witness witnessMember
-    have equal : witness.firewall = firewall := witnessId.trans same
-    refine ⟨witness.outer, witness.inner, outer, inner, ?_, ?_⟩
-    · exact equal ▸ toFirewall.reflTransGen
-    · exact equal ▸ fromFirewall.reflTransGen
+    exact ⟨witness.outer, witness.inner, outer, inner, witnessId ▸ toFirewall.reflTransGen,
+      witnessId ▸ fromFirewall.reflTransGen⟩
 
 end TDN.Requirements.Msc

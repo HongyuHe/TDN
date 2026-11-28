@@ -12,9 +12,9 @@ def SourceBindingChecks (records : Records) (entries : List SourceEntry) (networ
   (∀ entry ∈ entries, entry.iface < records.nativeIfaces.length ∧
     ∃ network ∈ networks, network.id = entry.network) ∧
   ∀ iface ∈ List.range records.nativeIfaces.length, ∀ network ∈ networks,
-    sourceEntry entries iface = some network.id ↔
+    ingressEnclave entries iface = some network.id ↔
     ∃ interface ∈ records.interfaces, interface.id = records.ifaceName iface ∧ interface.zone = .red ∧
-      interface.managementNetwork = false ∧ interface.device ∈ network.innerComponents
+      interface.isManagementNetwork = false ∧ interface.device ∈ network.innerComponents
 
 instance (records : Records) (entries : List SourceEntry) (networks : List RedNetworkIdentity) :
     Decidable (SourceBindingChecks records entries networks) := by
@@ -22,9 +22,9 @@ instance (records : Records) (entries : List SourceEntry) (networks : List RedNe
   infer_instance
 
 lemma source_entry_is_recorded (entries : List SourceEntry) (iface : Nat) (network : String)
-    (selected : sourceEntry entries iface = some network) :
+    (selected : ingressEnclave entries iface = some network) :
     ∃ entry ∈ entries, entry.iface = iface ∧ entry.network = network := by
-  unfold sourceEntry at selected
+  unfold ingressEnclave at selected
   cases found : entries.find? (fun entry => entry.iface == iface) with
   | none => simp only [found, Option.map_none] at selected; cases selected
   | some entry =>
@@ -46,9 +46,9 @@ lemma interface_name_forces_iface (records : Records) (interface : Interface)
 
 theorem source_bindings_cover_all_ifaces (records : Records) (entries : List SourceEntry)
     (networks : List RedNetworkIdentity) (checked : SourceBindingChecks records entries networks) :
-    ∀ iface network, sourceEntry entries iface = some network ↔
+    ∀ iface network, ingressEnclave entries iface = some network ↔
       ∃ interface ∈ records.interfaces, interface.id = records.ifaceName iface ∧ interface.zone = .red ∧
-        interface.managementNetwork = false ∧ ∃ red ∈ networks,
+        interface.isManagementNetwork = false ∧ ∃ red ∈ networks,
           red.id = network ∧ interface.device ∈ red.innerComponents := by
   intro iface network
   constructor
@@ -70,17 +70,17 @@ theorem allowed_source_iface_is_recorded {Key : Type} (records : Records)
     (policies : List (Nat × LinkAdmission.IfacePolicy)) (epoch : String)
     (codec : IpsecFrameEncoding.Codec Key) (material : String → IpsecKeyMaterial)
     (networks : List RedNetworkIdentity) (attachments : List RedNetworkAttachment)
-    (services : List ServiceRegistration) (base : Deployment)
+    (services : List ServiceRegistration) (base : MscNetwork)
     (checked : SourceBindingChecks records entries networks)
     (request : Request)
     (allowed : (prototype records installations entries roles policies epoch codec material).SourceRequestAllowed
       (completeDeployment records installations policies codec networks attachments services base) request) :
     request.iface ∈ List.range records.nativeIfaces.length := by
   cases origin : sourceOrigin entries records.componentName request.originDomain with
-  | red network =>
+  | protectedNetwork network =>
     have source := allowed.2.2
     change (match sourceOrigin entries records.componentName request.originDomain with
-      | .red network => sourceEntry entries request.iface = some network ∧ _
+      | .protectedNetwork network => ingressEnclave entries request.iface = some network ∧ _
       | .management component => _
       | .control component protocol => _) at source
     rw [origin] at source
@@ -89,7 +89,7 @@ theorem allowed_source_iface_is_recorded {Key : Type} (records : Records)
   | management component =>
     have source := allowed.2.2
     change (match sourceOrigin entries records.componentName request.originDomain with
-      | .red network => _
+      | .protectedNetwork network => _
       | .management component => _ ∧ _ ∧ _
       | .control component protocol => _) at source
     rw [origin] at source
@@ -98,7 +98,7 @@ theorem allowed_source_iface_is_recorded {Key : Type} (records : Records)
   | control component protocol =>
     have source := allowed.2.2
     change (match sourceOrigin entries records.componentName request.originDomain with
-      | .red network => _
+      | .protectedNetwork network => _
       | .management component => _
       | .control component protocol => _ ∧ _ ∧ _) at source
     rw [origin] at source
@@ -117,8 +117,8 @@ instance (outcome : Outcome) : Decidable (EmittedOutcome outcome) := by
 def NetworkSourceChecks (entries : List SourceEntry) (roles : List SizingRole)
     (names : Nat → String) (networks : List RedNetworkIdentity) (flows : List SourceFlow) : Prop :=
   ∀ network ∈ networks, ∃ flow ∈ flows,
-    sourceEntry entries flow.iface = some network.id ∧
-    sourceOrigin entries names flow.domain = .red network.id ∧
+    ingressEnclave entries flow.iface = some network.id ∧
+    sourceOrigin entries names flow.domain = .protectedNetwork network.id ∧
     EmittedOutcome (processSource (sourceMtu roles flow.iface) flow.request)
 
 instance (entries : List SourceEntry) (roles : List SizingRole) (names : Nat → String)
@@ -133,12 +133,12 @@ theorem every_recorded_network_has_source {Key : Type} (records : Records)
     (policies : List (Nat × LinkAdmission.IfacePolicy)) (epoch : String)
     (codec : IpsecFrameEncoding.Codec Key) (material : String → IpsecKeyMaterial)
     (networks : List RedNetworkIdentity) (attachments : List RedNetworkAttachment)
-    (services : List ServiceRegistration) (base : Deployment) (flows : List SourceFlow)
+    (services : List ServiceRegistration) (base : MscNetwork) (flows : List SourceFlow)
     (checked : NetworkSourceChecks entries roles records.componentName networks flows) :
     ∀ network ∈ networks, ∃ request datagrams,
       (prototype records installations entries roles policies epoch codec material).SourceRequestAllowed
         (completeDeployment records installations policies codec networks attachments services base) request ∧
-      request.application ≠ [] ∧ sourceOrigin entries records.componentName request.originDomain = .red network.id ∧
+      request.application ≠ [] ∧ sourceOrigin entries records.componentName request.originDomain = .protectedNetwork network.id ∧
       (sourceProcessing (sourceMtu roles)).process request = .emitted datagrams := by
   intro network member
   obtain ⟨flow, flowMember, entry, origin, emitted⟩ := checked network member
@@ -147,7 +147,7 @@ theorem every_recorded_network_has_source {Key : Type} (records : Records)
   | emitted datagrams =>
     refine ⟨flow.request, datagrams, ?_, by simp [SourceFlow.request], origin, outcome⟩
     change _ ∧ _ ∧ match sourceOrigin entries records.componentName flow.domain with
-      | .red network => sourceEntry entries flow.iface = some network ∧ _
+      | .protectedNetwork network => ingressEnclave entries flow.iface = some network ∧ _
       | .management component => _
       | .control component protocol => _
     rw [origin]

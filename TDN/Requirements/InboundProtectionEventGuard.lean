@@ -1,5 +1,5 @@
 import TDN.Requirements.ProtectionLayerEventPayloads
-import TDN.Requirements.ScopedMscRequirements
+import TDN.Requirements.MscNetworkRequirements
 
 namespace TDN.Requirements.Msc
 open Compliance
@@ -9,44 +9,44 @@ structure PendingInboundProtection where
   layers : List String
   deriving DecidableEq
 
-def MatchingInboundDecryption (d : Deployment) (layer : EncryptionLayer)
+def MatchingInboundDecryption (net : MscNetwork) (layer : EncryptionLayer)
     (pending : PendingInboundProtection) (tunnel : String) : Prop :=
-  ∃ configured ∈ d.tunnels, configured.id = tunnel ∧ configured.layer = layer ∧
+  ∃ configured ∈ net.tunnels, configured.id = tunnel ∧ configured.layer = layer ∧
     configured.receiver = pending.component ∧ tunnel ∈ pending.layers
 
 def InboundGuardNeutral : NetworkEvent → Prop
   | .receive .. | .transmit .. => False
   | _ => True
 
-inductive InboundProtectionGuardStep (d : Deployment) (layer : EncryptionLayer)
+inductive InboundProtectionGuardStep (net : MscNetwork) (layer : EncryptionLayer)
     (target : PayloadId → String → Option String) (payload : PayloadId) :
     Option PendingInboundProtection → NetworkEvent → Option PendingInboundProtection → Prop
   | receiveProtected (iface component : String) (layers : List String) (trafficClass : TrafficClass)
       (selected : target payload iface = some component) :
-      InboundProtectionGuardStep d layer target payload none (.receive payload iface layers trafficClass)
+      InboundProtectionGuardStep net layer target payload none (.receive payload iface layers trafficClass)
         (some ⟨component, layers⟩)
   | receiveOther (pending : Option PendingInboundProtection) (iface : String)
       (layers : List String) (trafficClass : TrafficClass) (other : target payload iface = none) :
-      InboundProtectionGuardStep d layer target payload pending (.receive payload iface layers trafficClass) pending
+      InboundProtectionGuardStep net layer target payload pending (.receive payload iface layers trafficClass) pending
   | transmit (iface : String) (layers : List String) (trafficClass : TrafficClass) :
-      InboundProtectionGuardStep d layer target payload none (.transmit payload iface layers trafficClass) none
+      InboundProtectionGuardStep net layer target payload none (.transmit payload iface layers trafficClass) none
   | decrypt (pending : PendingInboundProtection) (tunnel : String)
-      (matched : MatchingInboundDecryption d layer pending tunnel) :
-      InboundProtectionGuardStep d layer target payload (some pending) (.decrypt payload tunnel) none
+      (matched : MatchingInboundDecryption net layer pending tunnel) :
+      InboundProtectionGuardStep net layer target payload (some pending) (.decrypt payload tunnel) none
   | neutral (pending : Option PendingInboundProtection) (event : NetworkEvent)
       (ignored : InboundGuardNeutral event) :
-      InboundProtectionGuardStep d layer target payload pending event pending
+      InboundProtectionGuardStep net layer target payload pending event pending
 
-def inboundProtectionGuard (d : Deployment) (layer : EncryptionLayer)
+def inboundProtectionGuard (net : MscNetwork) (layer : EncryptionLayer)
     (target : PayloadId → String → Option String) (payload : PayloadId) :
     Cslib.LTS (Option PendingInboundProtection) NetworkEvent :=
-  ⟨InboundProtectionGuardStep d layer target payload⟩
+  ⟨InboundProtectionGuardStep net layer target payload⟩
 
-lemma inbound_guard_receive_shape {d : Deployment} {layer : EncryptionLayer}
+lemma inbound_guard_receive_shape {net : MscNetwork} {layer : EncryptionLayer}
     {target : PayloadId → String → Option String} {payload observed : PayloadId}
     {before after : Option PendingInboundProtection} {iface component : String}
     {layers : List String} {trafficClass : TrafficClass}
-    (step : InboundProtectionGuardStep d layer target payload before
+    (step : InboundProtectionGuardStep net layer target payload before
       (.receive observed iface layers trafficClass) after)
     (selected : target observed iface = some component) :
     observed = payload ∧ before = none ∧ after = some ⟨component, layers⟩ := by
@@ -58,23 +58,23 @@ lemma inbound_guard_receive_shape {d : Deployment} {layer : EncryptionLayer}
   | receiveOther pending iface layers trafficClass other => simp [other] at selected
   | neutral pending event ignored => cases ignored
 
-lemma inbound_guard_transmit_shape {d : Deployment} {layer : EncryptionLayer}
+lemma inbound_guard_transmit_shape {net : MscNetwork} {layer : EncryptionLayer}
     {target : PayloadId → String → Option String} {payload observed : PayloadId}
     {before after : Option PendingInboundProtection} {iface : String}
     {layers : List String} {trafficClass : TrafficClass}
-    (step : InboundProtectionGuardStep d layer target payload before
+    (step : InboundProtectionGuardStep net layer target payload before
       (.transmit observed iface layers trafficClass) after) : before = none ∧ after = none := by
   cases step with
   | transmit => exact ⟨rfl, rfl⟩
   | neutral pending event ignored => cases ignored
 
-lemma inbound_guard_release_requires_decrypt {d : Deployment} {layer : EncryptionLayer}
+lemma inbound_guard_release_requires_decrypt {net : MscNetwork} {layer : EncryptionLayer}
     {target : PayloadId → String → Option String} {payload : PayloadId}
     {before after : Option PendingInboundProtection} {event : NetworkEvent}
     {pending : PendingInboundProtection}
-    (step : InboundProtectionGuardStep d layer target payload before event after)
+    (step : InboundProtectionGuardStep net layer target payload before event after)
     (current : before = some pending) (changed : after ≠ some pending) :
-    ∃ tunnel, MatchingInboundDecryption d layer pending tunnel ∧ event = .decrypt payload tunnel := by
+    ∃ tunnel, MatchingInboundDecryption net layer pending tunnel ∧ event = .decrypt payload tunnel := by
   cases step with
   | receiveProtected | transmit => cases current
   | receiveOther | neutral => exact False.elim (changed current)
@@ -83,31 +83,31 @@ lemma inbound_guard_release_requires_decrypt {d : Deployment} {layer : Encryptio
     subst received
     exact ⟨tunnel, matched, rfl⟩
 
-lemma inbound_guard_release_has_decrypt {d : Deployment} {layer : EncryptionLayer}
+lemma inbound_guard_release_has_decrypt {net : MscNetwork} {layer : EncryptionLayer}
     {target : PayloadId → String → Option String} {payload : PayloadId}
     {pending : PendingInboundProtection} {events : List NetworkEvent}
-    (run : (inboundProtectionGuard d layer target payload).MTr (some pending) events none) :
-    ∃ tunnel, MatchingInboundDecryption d layer pending tunnel ∧ .decrypt payload tunnel ∈ events := by
+    (run : (inboundProtectionGuard net layer target payload).MTr (some pending) events none) :
+    ∃ tunnel, MatchingInboundDecryption net layer pending tunnel ∧ .decrypt payload tunnel ∈ events := by
   obtain ⟨earlier, later, left, event, right, sequence, leading, step, trailing, current, changed⟩ :=
-    TraceEvents.changing_predicate_has_event (inboundProtectionGuard d layer target payload)
+    TraceEvents.changing_predicate_has_event (inboundProtectionGuard net layer target payload)
       (fun state => state = some pending) run rfl (by simp)
   obtain ⟨tunnel, matched, same⟩ := inbound_guard_release_requires_decrypt step current changed
   refine ⟨tunnel, matched, ?_⟩
   rw [sequence, same]
   simp
 
-theorem external_receive_before_transmit_has_decrypt {d : Deployment} {layer : EncryptionLayer}
+theorem external_receive_before_transmit_has_decrypt {net : MscNetwork} {layer : EncryptionLayer}
     {target : PayloadId → String → Option String} {payload : PayloadId}
     {start finish : Option PendingInboundProtection} {earlier middle later : List NetworkEvent}
     {observed : PayloadId} {ingress component egress : String} {received sent : List String}
     {receiveClass sendClass : TrafficClass}
-    (run : (inboundProtectionGuard d layer target payload).MTr start
+    (run : (inboundProtectionGuard net layer target payload).MTr start
       (earlier ++ [.receive observed ingress received receiveClass] ++ middle ++
         [.transmit observed egress sent sendClass] ++ later) finish)
     (selected : target observed ingress = some component) :
-    ∃ tunnel ∈ d.tunnels, tunnel.layer = layer ∧ tunnel.receiver = component ∧
+    ∃ tunnel ∈ net.tunnels, tunnel.layer = layer ∧ tunnel.receiver = component ∧
       tunnel.id ∈ received ∧ .decrypt observed tunnel.id ∈ middle := by
-  have splitRun : (inboundProtectionGuard d layer target payload).MTr start
+  have splitRun : (inboundProtectionGuard net layer target payload).MTr start
       (earlier ++ .receive observed ingress received receiveClass ::
         (middle ++ .transmit observed egress sent sendClass :: later)) finish := by
     simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using run
@@ -115,7 +115,7 @@ theorem external_receive_before_transmit_has_decrypt {d : Deployment} {layer : E
   have receivedShape := inbound_guard_receive_shape receivedStep selected
   obtain ⟨left, right, between, sentStep, trailing⟩ := event_trace_split _ suffix
   have sentShape := inbound_guard_transmit_shape sentStep
-  have segment : (inboundProtectionGuard d layer target payload).MTr
+  have segment : (inboundProtectionGuard net layer target payload).MTr
       (some ⟨component, received⟩) middle none := by
     simpa only [receivedShape.2.2, sentShape.1] using between
   obtain ⟨name, ⟨tunnel, member, same, selectedLayer, receiver, present⟩, decrypted⟩ :=
@@ -127,24 +127,24 @@ lemma stack_neutral_is_guard_neutral (event : NetworkEvent) (neutral : Protectio
     InboundGuardNeutral event := by
   cases event <;> simp_all [ProtectionLayerNeutral, InboundGuardNeutral]
 
-lemma gate_run_from_network_filter {d : Deployment} {layer : EncryptionLayer}
+lemma gate_run_from_network_filter {net : MscNetwork} {layer : EncryptionLayer}
     {target : PayloadId → String → Option String} {payload : PayloadId} {events : List NetworkEvent}
     {before after : Option PendingInboundProtection}
-    (run : (inboundProtectionGuard d layer target payload).MTr before
+    (run : (inboundProtectionGuard net layer target payload).MTr before
       (events.filter NetworkEvent.NetworkOperation) after) :
-    (inboundProtectionGuard d layer target payload).MTr before events after := by
+    (inboundProtectionGuard net layer target payload).MTr before events after := by
   induction events generalizing before with
   | nil => exact run
   | cons event rest ih =>
     cases selected : event.NetworkOperation with
     | false =>
-      have tail : (inboundProtectionGuard d layer target payload).MTr before
+      have tail : (inboundProtectionGuard net layer target payload).MTr before
           (rest.filter NetworkEvent.NetworkOperation) after := by
         simpa only [List.filter_cons, selected, Bool.false_eq_true, ↓reduceIte] using run
       exact .stepL (InboundProtectionGuardStep.neutral before event
         (stack_neutral_is_guard_neutral event (nonnetwork_event_is_layer_neutral event selected))) (ih tail)
     | true =>
-      have whole : (inboundProtectionGuard d layer target payload).MTr before
+      have whole : (inboundProtectionGuard net layer target payload).MTr before
           (event :: rest.filter NetworkEvent.NetworkOperation) after := by
         simpa only [List.filter_cons, selected, ↓reduceIte] using run
       cases whole with

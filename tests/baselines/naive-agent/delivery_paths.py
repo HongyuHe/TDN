@@ -1,7 +1,6 @@
 """Replay the original permitted Red deliveries using TDN's forwarding-step checker."""
 
 import argparse
-from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
 import ipaddress
@@ -18,6 +17,7 @@ from observe_controls import HERE, NETWORKS
 
 
 ROOT = HERE.parents[2]
+sys.path.insert(0,str(ROOT/'mcp'))
 GENERATOR = ROOT / 'scripts/construction/generate_execution_witness.py'
 ROUTE_FIELDS = 'ingress egress destPrefixLow destPrefixHigh prefixLength metric tablePriority'.split()
 POLICY_FIELDS = 'id tag sender receiver sourceLow sourceHigh destinationLow destinationHigh priority requiredSpi'.split()
@@ -65,7 +65,7 @@ def clean_paths(run, network):
         (work/'input.json').write_text(json.dumps(generator_input(records, native)))
         for source, destination, _ in intended_pairs(declared):
             src, src_addr = red_iface(devices[source]); dst, dst_addr = red_iface(devices[destination])
-            argv = [sys.executable, str(GENERATOR), str(work/'input.json'), '--module', 'TDN.Models.RecordedForwarding',
+            argv = [sys.executable, str(GENERATOR), str(work/'input.json'), '--module', 'TDN.Models.DeviceDatapath',
                     '--namespace', 'BenchmarkPositive', '--source-port', src, '--destination-port', dst,
                     '--trace', str(work/'trace.json'), '--records', str(work/'records.json'), '--output', str(work/'proposed.lean')]
             proposed = subprocess.run(argv, capture_output=True, text=True, timeout=90)
@@ -115,35 +115,20 @@ print(json.dumps(items))
         json.dump(services,file,indent=2);file.write('\n')
 
 
-def current_seals(records):
-    seals = {}
-    for tunnel in records['ipsecTunnelBindings']:
-        if not (tunnel['senderInstalled'] and tunnel['receiverInstalled'] and tunnel['senderPolicies'] and tunnel['receiverPolicies']):
-            continue
-        seal = tunnel['seal']
-        key = (seal['tag'],seal['sender'],seal['receiver'])
-        seals.setdefault(key,set()).add(seal['association'])
-    return seals
+def check(run, network, records_file, output, *, native=None):
+    from delivery_datapath import link_inputs, packet_choices
+    if native is None:
+        capture_root = records_file.parents[2]
+        if capture_root == run / 'controls':
+            native = run / 'raw/controls' / network / 'snapshot/native'
+        else:
+            native = capture_root / 'capture/snapshot/native'
 
-
-def bind_state(state, original_names, current_ids, seals):
-    state = deepcopy(state)
-    frame = state['frame']
-    state['iface'] = current_ids[original_names[state['iface']]]
-    frame['ingressIface'] = current_ids[original_names[frame['ingressIface']]]
-    for layer in frame['encapLayers']:
-        seal = layer['authentication']; candidates = seals.get((seal['tag'],seal['sender'],seal['receiver']),set())
-        if candidates and seal['association'] not in candidates:
-            seal['association'] = min(candidates)
-    state['authenticated'] = state.pop('authenticatedInboundPolicies')
-    frame['enteredIface'] = frame.pop('ingressIface')
-    return state
-
-
-def check(run, network, records_file, output):
     records = read(records_file); approved = read(run/'controls'/(network+'-approved-paths.json'))
     original_names = {index:name for name,index in approved['portIds'].items()}; ids = records['portIds']
-    seals = current_seals(records); demands = []; paths = []
+    addresses, policies, hops = link_inputs(native,records)
+    wire_pairs = {}
+    demands = []; paths = []
     members = {d['id']:d for d in profile(network)['topology']['devices']}
     for src,dst,_ in intended_pairs(profile(network)):
         source,sa = red_iface(members[src]); dest,da = red_iface(members[dst])
@@ -155,9 +140,16 @@ def check(run, network, records_file, output):
             continue
         demand = {'sourceIface':ids[p['source']],'destinationIface':ids[p['destination']],
                   'sourceAddress':p['sourceAddress'],'destinationAddress':p['destinationAddress']}
-        paths.append({'demand':demand,'start':bind_state(p['start'],original_names,ids,seals),
-                      'steps':[(a,bind_state(s,original_names,ids,seals)) for a,s in p['steps']]})
+        choices=packet_choices(p, original_names, ids, addresses, wire_pairs)
+        start=p['start']
+        if start['frame']['encapLayers'] or start['datapathStage']!='localOutput':
+            raise ValueError('A registered Red source must originate a clear IP packet')
+        paths.append({'demand':demand,'startHeader':start['frame']['packet'],'domain':start['frame']['originDomain'],
+                      'hops':choices})
     data = {k:records[k] for k in ('devices','ports','routes','links','bridges')}
+    data.update(bridgePolicies=policies, gatewayHopLimits=hops,
+                wirePairs=[dict(iface=i,source=src,destination=dst,sourceMac=a,destinationMac=b)
+                           for (i,src,dst),(a,b) in sorted(wire_pairs.items())])
     services=[]
     for s in read(run/'controls'/(network+'-management-inputs.json')):
         services.append({'iface':ids[s['iface']],'sourceAddress':int(ipaddress.ip_address(s['sourceAddress'])),
@@ -179,7 +171,7 @@ def check_trial(run, network, trial):
         result = {'status':'input_unavailable','reason':'The evidence importer did not produce a forwarding model for this snapshot.'}
     else:
         try:
-            result = check(run,network,records,trial/'delivery-check')
+            result = check(run,network,records,trial/'delivery-check', native=trial/'capture/snapshot/native')
         except (ValueError, KeyError, FileNotFoundError, subprocess.TimeoutExpired) as exc:
             result = {'status':'input_unavailable','reason':str(exc)}
     (trial/'delivery-check-status.json').write_text(json.dumps(result,indent=2)+'\n')
@@ -198,7 +190,7 @@ def register(run):
         selection=read(run/'controls'/(n+'-approved-paths.json'))['paths']
         pairs[n]=len(selection);transitions[n]=sum(len(p['steps']) for p in selection)
     result={'registered_at':datetime.now(timezone.utc).isoformat(),'clean_proofs':clean,'control_files_sha256':inputs,
-            'sources_sha256':{str(p.relative_to(ROOT)):digest(p) for p in (HERE/'DeliveryPathChecks.lean',HERE/'delivery_paths.py',GENERATOR,ROOT/'TDN/Models/RecordedForwarding.lean')},
+            'sources_sha256':{str(p.relative_to(ROOT)):digest(p) for p in (HERE/'DeliveryPathChecks.lean',HERE/'delivery_paths.py',GENERATOR,ROOT/'TDN/Models/DeviceDatapath.lean',HERE/'delivery_datapath.py')},
             'allowed_pairs':pairs,'forwarding_steps':transitions,
             'selection':'Positive paths were generated on the three registered clean captures, before the first forwarding-denial trial. Each proved delivery starts at an authorized Red source and ends at the designated same-network peer. Legitimate public association identifiers can be rebound to the same tunnel endpoints after rekeying.',
             'earlier_trials':'The existing isolated mode trials are replayed against their retained snapshots with this same proof. Original six-check timings remain available separately.'}

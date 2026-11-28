@@ -13,7 +13,6 @@ load_network_records capturedIfaceNames : List String from "../../data/evidence/
 
 load_network_records capturedOwnerNames : List String from "../../data/evidence/continuation/GrayFirewallSharedFields.json" ["ownerNames"]
 
-load_network_records capturedPolicies : List InterfacePolicy from "../../data/evidence/continuation/GrayFirewallSharedFields.json" ["policies"]
 
 load_network_records capturedTunnels : List Tunnel from "../../data/evidence/continuation/GrayFirewallSharedFields.json" ["tunnels"]
 
@@ -34,7 +33,7 @@ load_network_records capturedLinks : List (Nat × Nat) from "../../data/evidence
 load_network_records capturedBridges : List (Nat × Nat) from "../../data/evidence/continuation/GrayFirewallSharedFields.json" ["bridges"]
 
 def records : Records :=
-  { components := capturedComponents, interfaces := capturedInterfaces, ifaceNames := capturedIfaceNames, ownerNames := capturedOwnerNames, policies := capturedPolicies, tunnels := capturedTunnels, pairs := capturedPairs, masks := capturedMasks, ipsecSizes := capturedIpsecSizes, nativeDevices := capturedNativeDevices, nativeIfaces := capturedNativeIfaces, routes := capturedRoutes, links := capturedLinks, bridges := capturedBridges }
+  { components := capturedComponents, interfaces := capturedInterfaces, ifaceNames := capturedIfaceNames, ownerNames := capturedOwnerNames, tunnels := capturedTunnels, pairs := capturedPairs, masks := capturedMasks, ipsecSizes := capturedIpsecSizes, nativeDevices := capturedNativeDevices, nativeIfaces := capturedNativeIfaces, routes := capturedRoutes, links := capturedLinks, bridges := capturedBridges }
 load_network_records services : List ServiceRegistration from "../../data/evidence/continuation/GrayFirewallShared.json" ["services"]
 load_network_records redEndpoints : List RedServiceEndpoint from "../../data/evidence/continuation/GrayFirewallShared.json" ["redEndpoints"]
 load_network_records peers : List BoundaryPeer from "../../data/evidence/continuation/GrayFirewallShared.json" ["peers"]
@@ -43,7 +42,7 @@ load_network_records firewallInternal : List String from "../../data/evidence/co
 
 load_network_records controls : List BoundaryControlFlow from "../../data/evidence/continuation/GrayFirewallShared.json" ["controls"]
 
-def deployment (base : Deployment) : Deployment :=
+def deployment (base : MscNetwork) : MscNetwork :=
   registeredDeployment records services redEndpoints base controls
 
 end TDN.Deployments.GrayFirewall_Shared

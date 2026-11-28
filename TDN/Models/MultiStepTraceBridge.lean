@@ -27,10 +27,10 @@ end TDN.MultiStepTraceBridge
 
 namespace TDN.TraceEvents
 
-theorem action_member_has_actual_step {S A : Type} (system : Cslib.LTS S A)
-    {before after : S} {actions : List A} (run : system.MTr before actions after)
+theorem action_member_has_actual_step {S A : Type} (lts : Cslib.LTS S A)
+    {before after : S} {actions : List A} (run : lts.MTr before actions after)
     {chosen : A} (member : chosen ∈ actions) :
-    Contains system before actions after (fun _ action _ => action = chosen) := by
+    Contains lts before actions after (fun _ action _ => action = chosen) := by
   obtain ⟨earlier, later, sequence⟩ := List.mem_iff_append.mp member
   rw [sequence] at run
   obtain ⟨left, first, remainder⟩ := Cslib.LTS.MTr.split run
@@ -75,21 +75,21 @@ instance decidableChecks (next : Move → View → View) (allowed : Move → Vie
   | nil => exact isTrue trivial
   | cons m rest ih => exact @instDecidableAnd _ _ (inferInstanceAs (Decidable (allowed m before))) (ih _)
 
-theorem reaches (system : Cslib.LTS State Action) (view : State → View) (value : View → Value)
+theorem reaches (lts : Cslib.LTS State Action) (view : State → View) (value : View → Value)
     (next : Move → View → View) (allowed : Move → View → Prop) (start first : State)
-    (moves : List Move) (actions : List Action) (run : system.MTr start actions first)
+    (moves : List Move) (actions : List Action) (run : lts.MTr start actions first)
     (checked : Checks next allowed (view first) moves)
-    (realize : ∀ state earlier move, system.MTr start earlier state → allowed move (view state) →
-      ∃ action after, system.Tr state action after ∧ view after = next move (view state) ∧
+    (realize : ∀ state earlier move, lts.MTr start earlier state → allowed move (view state) →
+      ∃ action after, lts.Tr state action after ∧ view after = next move (view state) ∧
         value (view after) = value (view state)) :
-    ∃ steps last, system.MTr start steps last ∧ view last = finish next (view first) moves ∧
+    ∃ steps last, lts.MTr start steps last ∧ view last = finish next (view first) moves ∧
       value (view last) = value (view first) := by
   induction moves generalizing first actions with
   | nil => exact ⟨actions, first, run, rfl, rfl⟩
   | cons move rest ih =>
     obtain ⟨action, after, step, same, kept⟩ := realize first actions move run checked.1
     obtain ⟨steps, last, reachesLast, final, preserved⟩ := ih after (actions ++ [action])
-      ((Cslib.LTS.MTr.append_iff system).mpr ⟨first, run, .stepL step .refl⟩)
+      ((Cslib.LTS.MTr.append_iff lts).mpr ⟨first, run, .stepL step .refl⟩)
       (same.symm ▸ checked.2)
     exact ⟨steps, last, reachesLast, by simpa only [finish, same] using final, preserved.trans kept⟩
 

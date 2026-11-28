@@ -3,25 +3,28 @@ import TDN.Requirements.ExtractAllowedIpProtocols
 namespace TDN.Requirements.Msc
 open Compliance MultiProtocolForwarding
 
-def RouteOwnersCoherent (configuration : TunnelForwardingModel) : Prop :=
+def RouteOwnersWellFormed (configuration : TunnelForwardingModel) : Prop :=
   ∀ route ∈ configuration.ip.routes,
     configuration.ip.owner route.ingress = configuration.ip.owner route.egress
 
 lemma device_route_preserves_owner (configuration : TunnelForwardingModel)
-    (owners : RouteOwnersCoherent configuration)
+    (owners : RouteOwnersWellFormed configuration)
     {before after : MultiProtocolForwarding.TunnelForwardingState}
-    (route : MultiProtocolForwarding.TunnelForwardingStep configuration before .route after) :
+    (route : DeviceDatapath.Step configuration before .route after) :
     configuration.ip.owner after.iface = configuration.ip.owner before.iface := by
-  cases route with
-  | route route datapathStage visible selected entry =>
+  cases_datapath route
+  case routeDecision _ route datapathStage visible permission =>
+    obtain ⟨selected, entry⟩ := permission
     simpa only [entry] using (owners route selected.1).symm
-  | routeLocalOutput route datapathStage visible selected entry =>
+  case routeLocalOutputDecision _ route datapathStage visible permission =>
+    obtain ⟨selected, entry⟩ := permission
     simpa only [entry] using (owners route selected.1).symm
-  | routeOuterPacket route datapathStage visible selected entry =>
+  case routeOuterPacketDecision _ route datapathStage visible permission =>
+    obtain ⟨selected, entry⟩ := permission
     simpa only [entry] using (owners route selected.1).symm
 
 lemma device_context_preserves_owner (configuration : TunnelForwardingModel)
-    (owners : RouteOwnersCoherent configuration) (context : PacketProcessing.Context)
+    (owners : RouteOwnersWellFormed configuration) (context : PacketProcessing.Context)
     (atHook : context.AtHook configuration) :
     configuration.ip.owner context.state.iface = configuration.ip.owner context.entry.iface := by
   cases hook : context.hook with
@@ -40,20 +43,20 @@ lemma device_context_preserves_owner (configuration : TunnelForwardingModel)
   | link => simp [PacketProcessing.Context.AtHook, hook] at atHook
 
 lemma device_outbound_suffix_preserves_owner (configuration : TunnelForwardingModel)
-    (owners : RouteOwnersCoherent configuration)
+    (owners : RouteOwnersWellFormed configuration)
     {filtered ready : MultiProtocolForwarding.TunnelForwardingState}
     (suffix : OutboundSuffix configuration filtered ready) :
     configuration.ip.owner ready.iface = configuration.ip.owner filtered.iface := by
   cases suffix with
   | forwardWithoutEncap step datapathStage =>
-    cases step <;> simp_all
+    cases_datapath step <;> simp_all
   | IPsec protect route =>
     have selectedOwner := device_route_preserves_owner configuration owners route
-    cases protect
+    cases_datapath protect
     exact selectedOwner
 
 theorem boundary_view_preserves_owner (configuration : TunnelForwardingModel)
-    (owners : RouteOwnersCoherent configuration) (context : PacketProcessing.Context)
+    (owners : RouteOwnersWellFormed configuration) (context : PacketProcessing.Context)
     (atHook : context.AtHook configuration)
     (direction : Direction) (iface : Nat) (packet : PacketPolicy.Packet)
     (view : DeviceBoundaryView configuration context direction iface packet) :

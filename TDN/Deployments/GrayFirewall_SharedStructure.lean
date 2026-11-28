@@ -17,7 +17,7 @@ lemma interface_ids_unique : InterfaceIDsUnique records.interfaces :=
   interface_ids_unique_from_nodup records.interfaces
     (by change records.ifaceNames.Nodup; exact iface_names_are_nodup)
 
-lemma device_structure_checked (base : Deployment) :
+lemma device_structure_checked (base : MscNetwork) :
     ProcessingStructuralChecks (records.deployment base) records.inventory := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold_check_parameters; native_decide

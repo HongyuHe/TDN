@@ -7,7 +7,6 @@ from pathlib import Path
 from network_names import forwarding_lean
 
 from generate_execution_witness import atom_holds, bound, matches, packet_lean, selected
-from import_execution import association_list, tuple_list
 from import_family_execution import encode_address, render_rules
 from import_snapshot import lean_list, quoted
 from validate_evidence import require
@@ -16,9 +15,6 @@ from validate_evidence import require
 def tup(values):
     return "⟨" + ", ".join(str(v) for v in values) + "⟩"
 
-
-def policy_lean(policy):
-    return association_list([policy])[1:-1]
 
 
 def base_header(source, destination, protocol, sport=0, dport=0):
@@ -46,22 +42,28 @@ def body_lean(body):
     if kind in ["datagram", "ethernet"]:
         return "(." + kind + " " + packet_lean(body["header"]) + ")"
     if kind == "ipsec":
+        constructor = "ipsec"
         value = tup(body["seal"])
     elif kind == "macsec":
+        constructor = "macsecEncrypted"
         value = tup(body["association"])
+    elif kind == "carrier":
+        constructor = "l2Tunnel"
+        source, destination, source_port, destination_port, peer_session = body["endpoint"]
+        value = (f"{{ source := {source}, destination := {destination}, sourcePort := {source_port}, "
+                 f"destinationPort := {destination_port}, peerSession := {peer_session} }}")
     else:
-        value = tup(body["endpoint"])
-    return "(." + kind + " " + value + " " + body_lean(body["body"]) + ")"
+        raise ValueError(f"Unknown frame type: {kind}")
+    return "(." + constructor + " " + value + " " + body_lean(body["body"]) + ")"
 
 
 def state_lean(state):
     return "{ iface := " + str(state["port"]) + ", datapathStage := ." + state["phase"] + \
            ", frame := { payload := 1, originDomain := 1, body := " + body_lean(state["body"]) + \
-           " }, enteredIface := " + str(state["entered"]) + ", authenticated := " + \
-           lean_list([str(v) for v in state["authenticated"]]) + ', tracking := "NEW" }'
+           " }, ingressIface := " + str(state["entered"]) + ", authenticatedInboundPolicies := " + \
+           lean_list([str(v) for v in state["authenticated"]]) + ', conntrackState := "NEW" }'
 
 
-CHECK = "(by (try simp only [config, MultiProtocolForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.dataPlaneModelFromRecords, DataPlaneForwarding.SelectedFibRoute, DataPlaneForwarding.FibRoute.matches, PacketPolicy.AclAllows, DataPlaneForwarding.saMatchesPolicy, SameMACWireIdentity]); all_goals native_decide)"
 
 
 def search(report, source="HA:red", destination="HB:red", ethernet=False, tags=None):
@@ -91,8 +93,8 @@ def search(report, source="HA:red", destination="HB:red", ethernet=False, tags=N
         port, phase, body = s["port"], s["phase"], s["body"]
         device, header = owner(port), visible(body)
 
-        def emit(action, proof, **changes):
-            return action, proof, s | changes
+        def emit(action, **changes):
+            return action, s | changes
 
         def accepts(hook):
             p = header | {"ingress": interface(s["entered"]), "egress": interface(port),
@@ -112,82 +114,71 @@ def search(report, source="HA:red", destination="HB:red", ethernet=False, tags=N
             for route in candidates:
                 if rank(route) != min(map(rank, candidates)):
                     continue
-                row = [port, ids[route["egress"]], route["low"], route["high"],
-                       route["prefix"], route["metric"], route["priority"]]
-                constructor, next_phase = {"localOutput": ("routeLocalOutput", "outputRouted"),
-                    "ingress": ("route", "routed"), "encapsulated": ("routeOuterPacket", "ready")}[phase]
-                yield emit("route", "MultiProtocolForwarding.TunnelForwardingStep." + constructor + " " + tup(row) +
-                           " rfl rfl " + CHECK + " rfl", port=row[1], phase=next_phase)
+                next_phase = {"localOutput": "outputRouted", "ingress": "routed", "encapsulated": "ready"}[phase]
+                yield emit("route", port=ids[route["egress"]], phase=next_phase)
             if phase == "ingress" and header["destination"] in addresses(device) and accepts("INPUT"):
-                yield emit("inputFilter", "MultiProtocolForwarding.TunnelForwardingStep.inputFilter rfl rfl " + CHECK + " " + CHECK,
+                yield emit("inputFilter",
                            phase="localInput")
         if phase in ["routed", "outputRouted"] and header:
             hook = "FORWARD" if phase == "routed" else "OUTPUT"
-            constructor = "forwardFilter" if phase == "routed" else "outputFilter"
+
             if accepts(hook):
-                yield emit(constructor, "MultiProtocolForwarding.TunnelForwardingStep." + constructor + " rfl rfl " + CHECK, phase="filtered")
+                yield emit("forwardFilter" if phase == "routed" else "outputFilter", phase="filtered")
         if phase == "filtered" and header:
             policies = selected(data["policies"][device]["out"], header)
             if not policies:
-                yield emit("forwardWithoutEncap", "MultiProtocolForwarding.TunnelForwardingStep.forwardWithoutEncap rfl rfl " + CHECK, phase="ready")
+                yield emit("forwardWithoutEncap", phase="ready")
             for policy in policies:
                 for association in data["states"][device]:
                     if bound(policy, association):
                         seal = [policy[1], association[1], association[2], association[3]]
-                        yield emit("encryptIPsec", "MultiProtocolForwarding.TunnelForwardingStep.encryptIPsec " + policy_lean(policy) + " " +
-                                   tup(association) + " rfl rfl " + " ".join([CHECK]*3),
+                        yield emit("encryptIPsec",
                                    phase="encapsulated", body={"kind": "ipsec", "seal": seal, "body": body})
         if phase == "received":
             if header:
-                yield emit("receive", 'TunnelForwardingStep.receive rfl rfl "NEW"', phase="ingress",
+                yield emit("receive", phase="ingress",
                            entered=port, authenticated=[])
             if body["kind"] == "ipsec" and visible(body["body"]):
                 for policy in data["policies"][device]["in"]:
                     for association in data["states"][device]:
                         seal = [policy[1], association[1], association[2], association[3]]
                         if bound(policy, association) and seal == body["seal"] and matches(policy, visible(body["body"])):
-                            yield emit("decryptIPsec", "MultiProtocolForwarding.TunnelForwardingStep.decryptIPsec " + policy_lean(policy) + " " +
-                                tup(association) + " " + body_lean(body["body"]) + " " +
-                                packet_lean(visible(body["body"])) + " rfl rfl " +
-                                " ".join([CHECK]*3) + ' rfl ' + CHECK + ' "NEW"',
+                            yield emit("decryptIPsec",
                                 phase="ingress", body=body["body"], entered=port, authenticated=[policy[0]])
             if body["kind"] == "ethernet" and report["devices"][device]["role"] == "host":
-                yield emit("deliver", "MultiProtocolForwarding.TunnelForwardingStep.deliverEthernet " + packet_lean(body["header"]) +
-                           " 1 rfl rfl rfl", phase="delivered")
+                yield emit("deliver", phase="delivered")
         if phase == "localInput":
             if body["kind"] == "datagram" and report["devices"][device]["role"] == "host":
-                yield emit("deliver", "MultiProtocolForwarding.TunnelForwardingStep.deliver 1 rfl rfl rfl", phase="delivered")
+                yield emit("deliver", phase="delivered")
             if body["kind"] == "carrier":
                 ep = body["endpoint"]
-                for index, carrier in enumerate(data["carriers"]):
+                for carrier in data["carriers"]:
                     expected = [encode_address(carrier["destination"]), encode_address(carrier["source"]),
                                 carrier["destination_port"], carrier["source_port"], carrier["local_session"]]
                     if carrier["device"] == device and ep == expected:
-                        expression = "(carriers[" + str(index) + "]'(by native_decide))"
-                        yield emit("decapsulate", "MultiProtocolForwarding.TunnelForwardingStep.decapsulate " + expression + " " +
-                                   body_lean(body["body"]) + " " + CHECK + " rfl rfl rfl",
+
+                        yield emit("decapsulate",
                                    port=ids[device + ":" + carrier["interface"]], phase="received",
                                    body=body["body"], authenticated=[])
         if phase in ["received", "ready"]:
             for a, b in data["bridges"]:
                 if ids[a] == port:
-                    constructor = "bridge" if phase == "received" else "bridgeOutput"
-                    yield emit("bridge", "MultiProtocolForwarding.TunnelForwardingStep." + constructor + " " + str(ids[b]) + " rfl " + CHECK,
+
+                    yield emit("bridge",
                                port=ids[b], phase="ready")
         if phase == "ready":
             for a, b in data["links"]:
                 if ids[a] == port:
-                    yield emit("linkTransmit", "MultiProtocolForwarding.TunnelForwardingStep.linkTransmit " + str(ids[b]) + " rfl " + CHECK,
+                    yield emit("linkTransmit",
                                port=ids[b], phase="received", authenticated=[])
-            for index, mac in enumerate(data["mac_ports"]):
+            for mac in data["mac_ports"]:
                 if ids[mac["device"] + ":" + mac["logical"]] == port:
                     assoc = [mac["tag"], mac["tx_sci"], mac["tx_an"], 0]
-                    expression = "(macIfaces[" + str(index) + "]'(by native_decide))"
-                    yield emit("encryptMACsec", "MultiProtocolForwarding.TunnelForwardingStep.encryptMACsec " + expression + " " + tup(assoc) +
-                               " " + CHECK + " rfl rfl ⟨rfl, rfl⟩",
+
+                    yield emit("encryptMACsec",
                                port=ids[mac["device"] + ":" + mac["physical"]],
                                body={"kind": "macsec", "association": assoc, "body": body})
-            for index, carrier in enumerate(data["carriers"]):
+            for carrier in data["carriers"]:
                 if ids[carrier["device"] + ":" + carrier["interface"]] == port:
                     anchors = [ids[k] for k, row in data["interfaces"].items()
                                if k.startswith(device + ":") and
@@ -195,20 +186,16 @@ def search(report, source="HA:red", destination="HB:red", ethernet=False, tags=N
                     require(len(anchors) == 1, "Carrier routing anchor")
                     ep = [encode_address(carrier["source"]), encode_address(carrier["destination"]),
                           carrier["source_port"], carrier["destination_port"], carrier["peer_session"]]
-                    yield emit("encapsulate", "MultiProtocolForwarding.TunnelForwardingStep.encapsulate (carriers[" + str(index) + "]'(by native_decide)) " +
-                               CHECK + " rfl rfl", port=anchors[0], entered=anchors[0],
+                    yield emit("encapsulate", port=anchors[0], entered=anchors[0],
                                authenticated=[], phase="localOutput",
                                body={"kind": "carrier", "endpoint": ep, "body": body})
         if phase == "received" and body["kind"] == "macsec":
-            for index, mac in enumerate(data["mac_ports"]):
+            for mac in data["mac_ports"]:
                 if ids[mac["device"] + ":" + mac["physical"]] == port:
                     assoc = [mac["tag"], mac["rx_sci"], mac["rx_an"], 0]
                     if assoc[1:3] == body["association"][1:3]:
-                        expression = "(macIfaces[" + str(index) + "]'(by native_decide))"
-                        yield emit("decryptMACsec", "MultiProtocolForwarding.TunnelForwardingStep.decryptMACsec " + expression + " " +
-                                   tup(assoc) + " " + tup(body["association"]) + " " +
-                                   body_lean(body["body"]) + " " + CHECK + " rfl rfl rfl " +
-                                   CHECK + " " + CHECK, port=ids[mac["device"] + ":" + mac["logical"]],
+
+                        yield emit("decryptMACsec", port=ids[mac["device"] + ":" + mac["logical"]],
                                    body=body["body"], authenticated=[])
 
     finish = None
@@ -218,25 +205,24 @@ def search(report, source="HA:red", destination="HB:red", ethernet=False, tags=N
             finish = key(state)
             break
         require(len(history) < 20000, "Useful trace search exceeded diagnostic state bound")
-        for action, proof, after in transitions(state):
+        for action, after in transitions(state):
             encoded = key(after)
             if encoded in history:
                 continue
-            history[encoded] = (key(state), action, proof)
+            history[encoded] = (key(state), action)
             states_by_key[encoded] = after
             pending.append(after)
     require(finish is not None, "No modeled delivery: explored " + str(len(history)) + " states")
-    states, actions, proofs = [], [], []
+    states, actions = [], []
     cursor = finish
     while cursor is not None:
         states.append(states_by_key[cursor])
         parent = history[cursor]
         if parent is None:
             break
-        cursor, action, proof = parent
+        cursor, action = parent
         actions.append(action)
-        proofs.append(proof)
-    return list(reversed(states)), list(reversed(actions)), list(reversed(proofs))
+    return list(reversed(states)), list(reversed(actions))
 
 
 
@@ -283,17 +269,17 @@ def bridge_observations(report, states, actions):
 
 def render(report, module, ethernet=False, tags=None, reverse=False, label=""):
     source, destination = ("HB:red", "HA:red") if reverse else ("HA:red", "HB:red")
-    states, actions, proofs = search(report, source, destination, ethernet=ethernet, tags=tags)
+    states, actions = search(report, source, destination, ethernet=ethernet, tags=tags)
     bridge_checks = bridge_observations(report, states, actions)
-    ns = "TDN.Deployments." + report["namespace"] + ("." + label if label else "")
+    ns = "TDN.Deployments." + report["namespace"] + ("." + label.replace("VLAN", "Vlan") if label else "")
     lines = ["import " + module, "", "namespace " + ns,
              "open MultiProtocolForwarding LayeredFrame", "set_option maxRecDepth 1000000",
              "set_option linter.unusedSimpArgs false", ""]
     for i, state in enumerate(states):
         lines.append("def usefulState" + str(i) + " : MultiProtocolForwarding.TunnelForwardingState := " + state_lean(state))
-    for i, (action, proof) in enumerate(zip(actions, proofs)):
-        lines += ["", "lemma useful_step" + str(i) + " : MultiProtocolForwarding.TunnelForwardingStep config usefulState" + str(i) +
-                  " ." + action + " usefulState" + str(i+1) + " := by", "  exact " + proof]
+    for i, action in enumerate(actions):
+        lines += ["", "lemma useful_step" + str(i) + " : DeviceDatapath.Step config usefulState" + str(i) +
+                  " ." + action + " usefulState" + str(i+1) + " := by native_decide"]
     for check in bridge_checks:
         index = check["step"]
         lines += ["", "def bridgeRules" + str(index) + " : List PacketPolicy.PacketAclRule := " + render_rules(check["rules"]),
@@ -303,12 +289,12 @@ def render(report, module, ethernet=False, tags=None, reverse=False, label=""):
                   "  unfold PacketPolicy.AclAllows bridgeRules" + str(index) + " bridgePacket" + str(index) + "; decide"]
     lines += ["", "def usefulActions : List MultiProtocolForwarding.TunnelForwardingAction := " +
               lean_list(["." + action for action in actions]), "",
-              "theorem positive_mixed_delivery : (lts config).MTr usefulState0 usefulActions usefulState" +
+              "theorem positive_mixed_delivery : (DeviceDatapath.lts config).MTr usefulState0 usefulActions usefulState" +
               str(len(actions)) + " := by", "  exact " +
               "".join("Cslib.LTS.MTr.stepL useful_step" + str(i) + " (" for i in range(len(actions))) +
               "Cslib.LTS.MTr.refl" + ")"*len(actions), "",
-              "lemma useful_red_origin : Requirements.MixedRedOrigin redSources usefulState0 := by",
-              "  simp [Requirements.MixedRedOrigin, usefulState0, redSources]",
+              "lemma useful_red_origin : Requirements.MultiProtocolRedOrigin redSources usefulState0 := by",
+              "  simp [Requirements.MultiProtocolRedOrigin, usefulState0, redSources]",
               "", "lemma useful_plaintext_delivery : usefulState" + str(len(actions)) + ".datapathStage = .delivered ∧",
               "    usefulState" + str(len(actions)) + ".frame.body.protectionLayers = [] := ⟨rfl, rfl⟩",
               "end " + ns, ""]

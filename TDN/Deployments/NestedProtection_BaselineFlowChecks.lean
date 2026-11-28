@@ -16,7 +16,7 @@ lemma recorded_plain_bridges : ∀ edge ∈ records.bridges, expectedEncapStack 
 
 lemma flow_tunnel_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (selected : IpsecFlowEndpoints) (member : selected ∈ contexts) :
-    IpsecFlowTunnelChecks (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowedStamp
+    IpsecFlowTunnelChecks (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowsEspSa
       (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack := by
   refine ⟨rfl, rfl, OuterTunnelNoBypass_Baseline.route_owners, ?_, ?_, ?_, ?_, ?_⟩
   · intro first last body same allowed
@@ -39,13 +39,13 @@ lemma flow_tunnel_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
 lemma step_preserves_selected_flow (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (selected : IpsecFlowEndpoints) (member : selected ∈ contexts)
     {before after : MultiProtocolForwarding.TunnelForwardingState} {operation : MultiProtocolForwarding.TunnelForwardingAction}
-    (step : MultiProtocolForwarding.TunnelForwardingStep (configuration primitive) before operation after)
-    (safe : IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowedStamp
+    (step : DeviceDatapath.Step (configuration primitive) before operation after)
+    (safe : IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowsEspSa
       (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack before) :
-    IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowedStamp
+    IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowsEspSa
       (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack after := by
   exact ipsec_step_preserves_flow_tunnel_names (deviceBinding primitive) selected.flow selected.RemoteHeader
-    selected.AllowedStamp (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack
+    selected.AllowsEspSa (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack
     (flow_tunnel_checks primitive selected member)
     (OuterTunnelNoBypass_Baseline.headered_stack_conditions (OuterTunnelNoBypass_Baseline.codec primitive))
     ⟨fun _ => 64, fun _ => 64⟩ rfl (fun _ => ⟨by change 64 ≤ 255; native_decide, by change 64 ≤ 255; native_decide⟩) step safe
@@ -61,7 +61,7 @@ lemma recorded_context_networks : ∀ selected ∈ contexts,
     ∃ network ∈ networks, selected.flow.sourceNetwork = network.id := by native_decide
 
 lemma source_encap_stacks (iface : Nat) (network : String)
-    (source : sourceEntry entries iface = some network) : expectedEncapStack iface = [] := by
+    (source : ingressEnclave entries iface = some network) : expectedEncapStack iface = [] := by
   have checked : ∀ entry ∈ entries, expectedEncapStack entry.iface = [] := by native_decide
   obtain ⟨entry, member, same, _⟩ := source_entry_is_recorded entries iface network source
   rw [← same]

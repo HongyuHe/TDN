@@ -15,8 +15,8 @@ def IntendedPair (pairs : List IntendedAddressPair) (packet : PacketPolicy.Packe
 
 def RuleNamesPair (pairs : List IntendedAddressPair) (rule : PacketPolicy.PacketAclRule) : Prop :=
   ∃ pair ∈ pairs,
-    .sourceRange pair.source pair.source ∈ rule.atoms ∧
-    .destinationRange pair.destination pair.destination ∈ rule.atoms
+    .sourceRange pair.source pair.source ∈ rule.matchConditions ∧
+    .destinationRange pair.destination pair.destination ∈ rule.matchConditions
 
 instance (pairs : List IntendedAddressPair) (rule : PacketPolicy.PacketAclRule) :
     Decidable (RuleNamesPair pairs rule) := by
@@ -28,8 +28,8 @@ lemma named_pair_rule_matches_intended {pairs : List IntendedAddressPair}
     (guard : RuleNamesPair pairs rule) (matched : rule.toFilter.accepts packet = true) :
     IntendedPair pairs packet := by
   obtain ⟨pair, member, hs, hd⟩ := guard
-  have source := PacketPolicy.matching_atom matched hs
-  have destination := PacketPolicy.matching_atom matched hd
+  have source := PacketPolicy.matching_condition matched hs
+  have destination := PacketPolicy.matching_condition matched hd
   change pair.source ≤ packet.source ∧ packet.source ≤ pair.source at source
   change pair.destination ≤ packet.destination ∧ packet.destination ≤ pair.destination at destination
   exact ⟨pair, member, by omega, by omega⟩

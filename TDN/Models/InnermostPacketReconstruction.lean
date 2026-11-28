@@ -35,7 +35,7 @@ lemma matched_transport_template (packet : PacketPolicy.Packet) (transport paylo
 
 def canonicalIPRoot (header : PacketPolicy.Packet) : EncodedDatagram :=
   let payload := header.payloadBytes.getD []
-  let total := header.networkBytes.getD 0
+  let total := header.l3PacketBytes.getD 0
   let transportBytes := total - networkHeaderSize header - payload.length
   { body := .datagram header, application := payload,
     networkHeader := encodeNetworkHeader header (transportBytes + payload.length) 0 0,
@@ -50,7 +50,7 @@ theorem standard_ip_root_decodes (source : EncodedDatagram) (header : PacketPoli
   rw [EncodedDatagram.Decoded, body] at fields
   have transport := matched_transport_template header source.transportHeader source.application fields.2.2.2.1
   have payload : header.payloadBytes.getD [] = source.application := by rw [fields.1]; rfl
-  have total : header.networkBytes.getD 0 = source.Raw.length := by rw [fields.2.1]; rfl
+  have total : header.l3PacketBytes.getD 0 = source.Raw.length := by rw [fields.2.1]; rfl
   have width : source.Raw.length - networkHeaderSize header - source.application.length = source.transportHeader.length := by
     rw [← properties.2.1]
     simp only [EncodedDatagram.Raw, EncodedDatagram.Data, List.length_append]
@@ -152,7 +152,7 @@ theorem standard_root_properties (source : EncodedDatagram) (decoded : source.De
   | datagram header =>
     have root : canonicalRoot frame = canonicalIPRoot header := by
       unfold canonicalRoot
-      rw [originalIP, body, LayeredFrame.Body.originalHeader]
+      rw [originalIP, body, LayeredFrame.EncapStack.originalHeader]
     rw [root]
     have valid := standard_ip_root_decodes source header body decoded
     exact ⟨valid.1, valid.2, by rfl, by rfl⟩
@@ -162,7 +162,7 @@ theorem standard_root_properties (source : EncodedDatagram) (decoded : source.De
           networkHeader := encodeEthernetHeader header, transportHeader := [], fragments := [] } := by
       unfold canonicalRoot
       rw [originalIP, originalEthernet, body]
-      simp only [LayeredFrame.Body.originalHeader, LayeredFrame.Body.originalEthernet,
+      simp only [LayeredFrame.EncapStack.originalHeader, LayeredFrame.EncapStack.originalEthernet,
         Option.getD_some, payload, LinkAdmission.decode_payload_payload_code]
     rw [root]
     have fields := decoded
@@ -171,8 +171,8 @@ theorem standard_root_properties (source : EncodedDatagram) (decoded : source.De
     exact ⟨⟨rfl, encoded_ethernet_header_matches header bounds.1 bounds.2.1 bounds.2.2.1 bounds.2.2.2⟩,
       rfl, by rfl, by rfl⟩
   | ipsec association contents => simp [EncodedDatagram.Decoded, body] at decoded
-  | macsec association contents => simp [EncodedDatagram.Decoded, body] at decoded
-  | macsecPdu association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.Decoded, body] at decoded
-  | carrier endpoint contents => simp [EncodedDatagram.Decoded, body] at decoded
+  | macsecEncrypted association contents => simp [EncodedDatagram.Decoded, body] at decoded
+  | macsecWithOptions association encryptFrames confidentialityOffset contents => simp [EncodedDatagram.Decoded, body] at decoded
+  | l2Tunnel endpoint contents => simp [EncodedDatagram.Decoded, body] at decoded
 
 end TDN.PacketSource

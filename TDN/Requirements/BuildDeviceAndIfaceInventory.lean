@@ -3,43 +3,37 @@ import TDN.Requirements.MscComplianceSchema
 namespace TDN.Requirements
 open Compliance
 
-def AddressRecordChecks (d : Deployment) : Prop :=
-  (∀ exchange ∈ d.managementExchanges, exchange.Valid d) ∧
-  (∀ first ∈ d.managementExchanges, ∀ second ∈ d.managementExchanges,
+def AddressRecordChecks (net : MscNetwork) : Prop :=
+  (∀ exchange ∈ net.managementExchanges, exchange.Valid net) ∧
+  (∀ first ∈ net.managementExchanges, ∀ second ∈ net.managementExchanges,
     first.id = second.id → first = second) ∧
-  (∀ first ∈ d.managementHistory, ∀ second ∈ d.managementHistory,
+  (∀ first ∈ net.managementHistory, ∀ second ∈ net.managementHistory,
     first.observer = second.observer → first.order = second.order → first = second) ∧
-  (∀ first ∈ d.interfaces, ∀ second ∈ d.interfaces,
-    first.linkAddress.isSome = true → first.linkAddress = second.linkAddress →
+  (∀ first ∈ net.interfaces, ∀ second ∈ net.interfaces,
+    first.macAddress.isSome = true → first.macAddress = second.macAddress →
       first.device = second.device) ∧
-  (∀ first ∈ d.interfaces, ∀ second ∈ d.interfaces,
+  (∀ first ∈ net.interfaces, ∀ second ∈ net.interfaces,
     first.address.isSome = true → first.address = second.address → first.device = second.device) ∧
-  (∀ service ∈ d.services, ∃ device ∈ d.devices, device.id = service.device) ∧
-  (∀ first ∈ d.services, ∀ second ∈ d.services,
+  (∀ service ∈ net.services, ∃ device ∈ net.devices, device.id = service.device) ∧
+  (∀ first ∈ net.services, ∀ second ∈ net.services,
     first.device = second.device → first.protocol = second.protocol →
       first.port = second.port → first.kind = second.kind)
 
 deriving instance DecidableEq for ManagementExchange
 deriving instance DecidableEq for ManagementPacketObservation
 
-instance (d : Deployment) : Decidable (AddressRecordChecks d) := by
+instance (net : MscNetwork) : Decidable (AddressRecordChecks net) := by
   unfold AddressRecordChecks
   infer_instance
 
-def addressRecordsChecked (d : Deployment) : Bool := decide (AddressRecordChecks d)
+def addressRecordsChecked (net : MscNetwork) : Bool := decide (AddressRecordChecks net)
 
-def grayWorkstationRole (d : Deployment) (component : String) : Prop :=
-  d.IsDevice component .workstation ∧
-    ∃ interface ∈ d.interfaces, interface.device = component ∧ interface.zone = .gray ∧
-      interface.managementNetwork = true
-
-theorem address_inventory_from_checked_records (d : Deployment)
-    (checked : addressRecordsChecked d = true)
-    (workstations : d.grayWorkstation = grayWorkstationRole d) :
-    d.AddressInventoryCoherent := by
+theorem address_inventory_from_checked_records (net : MscNetwork)
+    (checked : addressRecordsChecked net = true) :
+    net.AddressInventoryWellFormed := by
   obtain ⟨exchanges, exchangeIds, historyIds, linkOwners, ipOwners, services, serviceKinds⟩ :
-    AddressRecordChecks d := of_decide_eq_true checked
-  refine ⟨⟨exchanges, exchangeIds, historyIds⟩, ?_, ?_, ?_, services, serviceKinds⟩
+    AddressRecordChecks net := of_decide_eq_true checked
+  refine ⟨⟨exchanges, exchangeIds, historyIds⟩, ?_, ?_, services, serviceKinds⟩
   · intro first memberFirst second memberSecond address firstAddress secondAddress
     apply linkOwners first memberFirst second memberSecond
     · simp [firstAddress]
@@ -48,19 +42,16 @@ theorem address_inventory_from_checked_records (d : Deployment)
     apply ipOwners first memberFirst second memberSecond
     · simp [firstAddress]
     · exact firstAddress.trans secondAddress.symm
-  · intro component
-    rw [workstations]
-    rfl
 
-lemma packet_owner_of_interface (d : Deployment) (packet : PacketPolicy.Packet)
-    (interface : Interface) (member : interface ∈ d.interfaces)
+lemma packet_owner_of_interface (net : MscNetwork) (packet : PacketPolicy.Packet)
+    (interface : Interface) (member : interface ∈ net.interfaces)
     (address : Nat) (assigned : interface.PacketAddress packet = some address)
-    (owners : ∀ first ∈ d.interfaces, ∀ second ∈ d.interfaces,
+    (owners : ∀ first ∈ net.interfaces, ∀ second ∈ net.interfaces,
       first.PacketAddress packet = some address → second.PacketAddress packet = some address →
       first.device = second.device) :
-    d.PacketOwner packet address = some interface.device := by
-  unfold Deployment.PacketOwner
-  generalize found : d.interfaces.find?
+    net.PacketOwner packet address = some interface.device := by
+  unfold MscNetwork.PacketOwner
+  generalize found : net.interfaces.find?
     (fun entry => entry.PacketAddress packet == some address) = result
   cases result with
   | none =>
@@ -89,40 +80,40 @@ instance (interface : Interface) (hook : PacketProcessing.Hook) (direction : Dir
   unfold Interface.HookApplies HookDirection
   infer_instance
 
-def PolicyIndexChecks (d : Deployment) : Prop :=
-  ∀ interface ∈ d.interfaces, ∀ direction ∈ [Direction.inbound, .outbound],
+def PolicyIndexChecks (net : MscNetwork) : Prop :=
+  ∀ interface ∈ net.interfaces, ∀ direction ∈ [Direction.inbound, .outbound],
     ∀ hook ∈ [PacketProcessing.Hook.input, .output, .forward, .link],
-      interface.HookApplies hook direction → ∃ policy ∈ d.policies,
+      interface.HookApplies hook direction → ∃ policy ∈ net.policies,
         policy.interface = interface.id ∧ policy.direction = direction ∧ policy.hook = hook ∧
-        ∀ other ∈ d.policies, other.interface = interface.id → other.direction = direction →
+        ∀ other ∈ net.policies, other.interface = interface.id → other.direction = direction →
           other.hook = hook → other = policy
 
-instance (d : Deployment) : Decidable (PolicyIndexChecks d) := by
+instance (net : MscNetwork) : Decidable (PolicyIndexChecks net) := by
   unfold PolicyIndexChecks
   infer_instance
 
-def policyIndicesChecked (d : Deployment) : Bool := decide (PolicyIndexChecks d)
+def policyIndicesChecked (net : MscNetwork) : Bool := decide (PolicyIndexChecks net)
 
-lemma policy_coverage_from_checked_indices (d : Deployment)
-    (checked : policyIndicesChecked d = true) (interface : Interface)
-    (member : interface ∈ d.interfaces) : d.PolicyCoverage interface := by
-  have checks : PolicyIndexChecks d := of_decide_eq_true checked
+lemma policy_coverage_from_checked_indices (net : MscNetwork)
+    (checked : policyIndicesChecked net = true) (interface : Interface)
+    (member : interface ∈ net.interfaces) : net.PolicyCoverage interface := by
+  have checks : PolicyIndexChecks net := of_decide_eq_true checked
   intro direction hook applicable
   exact checks interface member direction (by cases direction <;> simp)
     hook (by cases hook <;> simp) applicable
 
-lemma accepted_traffic_supported (d : Deployment) (interface : String) (direction : Direction)
-    (traffic : Traffic) (accepted : d.PermitsOnInterface interface direction traffic) :
-    d.Supported traffic := by
+lemma accepted_traffic_supported (net : MscNetwork) (interface : String) (direction : Direction)
+    (traffic : Traffic) (accepted : net.PermitsOnInterface interface direction traffic) :
+    net.Supported traffic := by
   obtain ⟨_, supported, _⟩ := accepted
   exact supported
 
-lemma packet_owner_has_interface (d : Deployment) (packet : PacketPolicy.Packet)
-    (address : Nat) (component : String) (owned : d.PacketOwner packet address = some component) :
-    ∃ interface ∈ d.interfaces, interface.device = component ∧
+lemma packet_owner_has_interface (net : MscNetwork) (packet : PacketPolicy.Packet)
+    (address : Nat) (component : String) (owned : net.PacketOwner packet address = some component) :
+    ∃ interface ∈ net.interfaces, interface.device = component ∧
       interface.PacketAddress packet = some address := by
-  unfold Deployment.PacketOwner at owned
-  cases found : d.interfaces.find?
+  unfold MscNetwork.PacketOwner at owned
+  cases found : net.interfaces.find?
       (fun entry => entry.PacketAddress packet == some address) with
   | none => simp [found] at owned
   | some actual =>

@@ -3,23 +3,23 @@ import TDN.Requirements.GrayFirewallRuleTemplates
 namespace TDN.Requirements.Msc
 open Compliance DeriveEndpointInputOutputRules MultiProtocolForwarding
 
-def PeerEndpointSeparation (d : Deployment) (pairs : List InnerIpsecPair)
+def PeerEndpointSeparation (net : MscNetwork) (pairs : List InnerIpsecPair)
     (interface : Interface) : Prop :=
-  ∀ endpoint ∈ d.interfaces, endpoint.device = interface.device →
+  ∀ endpoint ∈ net.interfaces, endpoint.device = interface.device →
     ∀ record ∈ pairs, ¬ endpoint.HasLocalAddress record.endpoints.sourceAddress ∧
       endpoint.address ≠ some record.endpoints.destinationAddress
 
-instance (d : Deployment) (pairs : List InnerIpsecPair) (interface : Interface) :
-    Decidable (PeerEndpointSeparation d pairs interface) := by
+instance (net : MscNetwork) (pairs : List InnerIpsecPair) (interface : Interface) :
+    Decidable (PeerEndpointSeparation net pairs interface) := by
   unfold PeerEndpointSeparation
   infer_instance
 
-lemma separated_peer_packet_uses_forward_hook (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
+lemma separated_peer_packet_uses_forward_hook (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
     (pairs : List InnerIpsecPair) (interface : Interface)
-    (separation : PeerEndpointSeparation d pairs interface) (direction : Direction)
+    (separation : PeerEndpointSeparation net pairs interface) (direction : Direction)
     (context : PacketProcessing.Context) (traffic : Traffic)
-    (supported : d.SupportedAt interface direction context traffic)
+    (supported : net.SupportedAt interface direction context traffic)
     (record : InnerIpsecPair) (recordMember : record ∈ pairs)
     (nonzero : record.endpoints.sourceAddress ≠ 0)
     (nonIPv6 : record.endpoints.sourceAddress ≠ 2^128)
@@ -27,7 +27,8 @@ lemma separated_peer_packet_uses_forward_hook (d : Deployment)
     (destination : traffic.packet.destination = record.endpoints.destinationAddress) :
     context.hook = .forward := by
   obtain ⟨actual, actualPresent, _, applies, _, location, _, packetEq, _⟩ := supported
-  have same : actual = inventory := Option.some.inj (actualPresent.symm.trans present)
+  have same : actual = inventory := actualPresent.symm.trans present
+  clear actualPresent
   subst actual
   have sourceHeader : context.header.source = record.endpoints.sourceAddress := by
     rw [packetEq, context_packet_source] at source
@@ -58,7 +59,7 @@ lemma separated_peer_packet_uses_forward_hook (d : Deployment)
       · exact False.elim (nonIPv6 (sourceHeader.symm.trans solicitation.1))
   | link => simp [Interface.HookApplies, hook] at applies
 
-def GrayForwardChecks (d : Deployment) (inventory : PacketProcessing.Inventory)
+def GrayForwardChecks (net : MscNetwork) (inventory : PacketProcessing.Inventory)
     (pairs : List InnerIpsecPair) (interface : Interface) (direction : Direction) : Prop :=
   ∀ record ∈ pairs, ∀ route ∈ inventory.configuration.ip.routes,
     (if direction = .inbound then inventory.ifaceName route.ingress = interface.id
@@ -66,8 +67,8 @@ def GrayForwardChecks (d : Deployment) (inventory : PacketProcessing.Inventory)
     route.ingress ∈ inventory.ifaces → route.egress ∈ inventory.ifaces →
     DataPlaneForwarding.SelectedFibRoute inventory.configuration.ip.routes route
       (addressPoint record.endpoints.sourceAddress record.endpoints.destinationAddress) →
-    GrayIncomingSource d inventory interface.device route.ingress record.endpoints.sourceAddress →
-    ∀ form ∈ PacketPolicy.IpsecForm.all, ∀ policy ∈ d.policies,
+    GrayIncomingSource net inventory interface.device route.ingress record.endpoints.sourceAddress →
+    ∀ form ∈ PacketPolicy.IpsecForm.all, ∀ policy ∈ net.policies,
       policy.interface = interface.id → policy.direction = direction → policy.hook = .forward →
       (form.maskWithOptions record.endpoints.sourceAddress record.endpoints.destinationAddress
         (inventory.configuration.ip.interfaceName route.ingress)
@@ -77,51 +78,52 @@ def GrayForwardChecks (d : Deployment) (inventory : PacketProcessing.Inventory)
             DataPlaneForwarding.IpsecPolicy.id) (interface.mtu.getD 0)).IsPermittedByAclChain policy.rules
 
 set_option synthInstance.maxSize 2048 in
-instance (d : Deployment) (inventory : PacketProcessing.Inventory) (pairs : List InnerIpsecPair)
+instance (net : MscNetwork) (inventory : PacketProcessing.Inventory) (pairs : List InnerIpsecPair)
     (interface : Interface) (direction : Direction)
-    [∀ name, DecidablePred (d.reachableSource name)] :
-    Decidable (GrayForwardChecks d inventory pairs interface direction) := by
+    [∀ name, DecidablePred (net.reachableSource name)] :
+    Decidable (GrayForwardChecks net inventory pairs interface direction) := by
   unfold GrayForwardChecks
   infer_instance
 
-lemma eligible_gray_ipsec_packet_is_allowed (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (present : d.processing = some inventory)
+lemma eligible_gray_ipsec_packet_is_allowed (net : MscNetwork)
+    (inventory : PacketProcessing.Inventory) (present : net.processing = inventory)
     (processing : HeaderProcessing) (mode : inventory.configuration.headerProcessing = some processing)
     (bounds : HeaderBounds processing) (pairs : List InnerIpsecPair)
-    (udp : d.udpBindings = []) (carrier : d.carrierBindings = [])
-    (mechanisms : ∀ tunnel ∈ d.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
-    (coverage : InnerIPsecAddressCoverage d pairs) (revocation : GrayRevocationServiceAbsent d)
+    (udp : net.udpBindings = []) (l2Tunnel : net.l2TunnelBindings = [])
+    (mechanisms : ∀ tunnel ∈ net.tunnels, tunnel.layer = .inner → tunnel.protocol = .ipsec)
+    (coverage : InnerIPsecAddressCoverage net pairs) (revocation : GrayRevocationServiceAbsent net)
     (unique : DeviceNamesUniqueByComponent inventory)
-    (interface : Interface) (separation : PeerEndpointSeparation d pairs interface)
+    (interface : Interface) (separation : PeerEndpointSeparation net pairs interface)
     (ipv4 : ∀ record ∈ pairs, 0 < record.endpoints.sourceAddress ∧
       record.endpoints.sourceAddress < 2^32 ∧ record.endpoints.destinationAddress < 2^32)
-    (noApproved : ∀ traffic, ¬ d.policyApproved interface.device traffic)
-    (noManagement : ∀ traffic, ¬ d.grayManagementService interface.device traffic)
+    (noApproved : ∀ traffic, ¬ net.policyApproved interface.device traffic)
+    (noManagement : ∀ traffic, ¬ net.grayManagementService interface.device traffic)
     (noInbound : ∀ iface ∈ inventory.ifaces,
       inventory.componentName (inventory.configuration.ip.owner iface) = interface.device →
       inventory.configuration.ip.ingressPolicies iface = [])
     (routed : ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface.id →
       DeriveDataPlaneFromDeviceRecords.RoutedIface inventory iface)
-    (mtuBound : InterfaceMtuBound d interface (interface.mtu.getD 0))
-    (direction : Direction) (checks : GrayForwardChecks d inventory pairs interface direction)
+    (mtuBound : InterfaceMtuBound net interface (interface.mtu.getD 0))
+    (direction : Direction) (checks : GrayForwardChecks net inventory pairs interface direction)
     (hook : PacketProcessing.Hook) (traffic : Traffic)
-    (eligible : d.PacketEligibleAt interface direction hook traffic)
-    (permission : d.GrayForwardPermission interface hook traffic)
-    (allowance : GrayPolicyAllowance d interface traffic)
-    (policy : InterfacePolicy) (policyMember : policy ∈ d.policies)
+    (eligible : net.PacketEligibleAt interface direction hook traffic)
+    (permission : net.GrayForwardPermission interface hook traffic)
+    (allowance : GrayPolicyAllowance net interface traffic)
+    (policy : InterfacePolicy) (policyMember : policy ∈ net.policies)
     (policyName : policy.interface = interface.id) (policyDirection : policy.direction = direction)
     (policyHook : policy.hook = hook) : policy.PermitsTraffic traffic := by
   obtain ⟨context, contextHook, supported, sizeEligible, ingressEligible⟩ :=
-    routed_eligible_packet_has_native_context d inventory present interface routed direction hook traffic eligible
+    routed_eligible_packet_has_native_context net inventory present interface routed direction hook traffic eligible
   have supportedForLater := supported
   obtain ⟨actual, actualPresent, _, _, atHook, location, raw, packetEq, packetSupported⟩ := supported
-  have same : actual = inventory := Option.some.inj (actualPresent.symm.trans present)
+  have same : actual = inventory := actualPresent.symm.trans present
+  clear actualPresent
   subst actual
   obtain ⟨ipsec, record, recordMember, source, destination⟩ := gray_ipsec_allowance_has_record
-    d pairs udp carrier mechanisms coverage revocation interface noApproved noManagement traffic packetSupported allowance
+    net pairs udp l2Tunnel mechanisms coverage revocation interface noApproved noManagement traffic packetSupported allowance
   have recordIPv4 := ipv4 record recordMember
   have sourceNonIPv6 : record.endpoints.sourceAddress ≠ 2^128 := by omega
-  have forwardHook := separated_peer_packet_uses_forward_hook d inventory present pairs interface separation
+  have forwardHook := separated_peer_packet_uses_forward_hook net inventory present pairs interface separation
     direction context traffic supportedForLater record recordMember (Nat.ne_of_gt recordIPv4.1)
     sourceNonIPv6 source destination
   have hookForward : hook = .forward := contextHook.symm.trans forwardHook
@@ -137,19 +139,19 @@ lemma eligible_gray_ipsec_packet_is_allowed (d : Deployment)
   obtain ⟨entered, route, ingress, _, routedStep, _, _, selected, atEntry, atExit⟩ := forward
   have ingressIfaces := ingress_has_native_ifaces ingress
   have preserved := route_from_ingress_preserves_local_state ingressIfaces.2.2 routedStep
-  have enteredIface : context.state.enteredIface = context.entry.iface :=
+  have ingressIface : context.state.ingressIface = context.entry.iface :=
     preserved.2.1.trans ingressIfaces.2.1
   obtain ⟨entryMember, exitMember, enteredMember, owner, sameOwner, location⟩ := location
   have entryOwner : inventory.componentName (inventory.configuration.ip.owner context.entry.iface) =
       interface.device := by
-    rw [← enteredIface, sameOwner]
+    rw [← ingressIface, sameOwner]
     exact owner
   obtain ⟨_, _, coherent, _⟩ := ingressEligible
   have empty := forward_context_without_inbound_policies_has_empty_authentication
     inventory.configuration processing mode bounds context forwardHook coherent atHookForLater
     (noInbound context.entry.iface entryMember entryOwner)
-  have routeIngress : route.ingress = context.state.enteredIface :=
-    atEntry.trans (ingressIfaces.1.trans enteredIface.symm)
+  have routeIngress : route.ingress = context.state.ingressIface :=
+    atEntry.trans (ingressIfaces.1.trans ingressIface.symm)
   have nativeIngress : route.ingress ∈ inventory.ifaces := routeIngress ▸ enteredMember
   have nativeEgress : route.egress ∈ inventory.ifaces := atExit ▸ exitMember
   have nativeName : (if direction = .inbound then inventory.ifaceName route.ingress = interface.id
@@ -163,9 +165,9 @@ lemma eligible_gray_ipsec_packet_is_allowed (d : Deployment)
       interface.device := by
     rw [routeIngress, sameOwner]
     exact owner
-  have incoming := forward_permission_has_known_source_at_actual_iface d inventory present unique interface traffic
+  have incoming := forward_permission_has_known_source_at_actual_iface net inventory present unique interface traffic
     route.ingress nativeIngress routeOwner ingressName (by simpa only [hookForward] using permission)
-  have incomingPoint : GrayIncomingSource d inventory interface.device route.ingress record.endpoints.sourceAddress := by
+  have incomingPoint : GrayIncomingSource net inventory interface.device route.ingress record.endpoints.sourceAddress := by
     simpa only [source] using incoming
   have selectedPoint := (selected_route_depends_on_destination _ route context.header
     (addressPoint record.endpoints.sourceAddress record.endpoints.destinationAddress) destinationHeader).mp selected
@@ -173,7 +175,7 @@ lemma eligible_gray_ipsec_packet_is_allowed (d : Deployment)
     simpa only [packetEq] using raw.1
   obtain ⟨form, formMember, formMatches⟩ := PacketPolicy.decoded_ipsec_has_form context.raw traffic.packet
     complete (by simpa only [source] using recordIPv4.2.1) ipsec
-  have size := eligible_forward_size_at_interface d inventory present interface direction context traffic
+  have size := eligible_forward_size_at_interface net inventory present interface direction context traffic
     forwardHook supportedForLater sizeEligible (interface.mtu.getD 0) mtuBound
   have covered := checks record recordMember route selected.1 nativeName nativeIngress nativeEgress
     selectedPoint incomingPoint form formMember policy policyMember policyName policyDirection
@@ -183,13 +185,13 @@ lemma eligible_gray_ipsec_packet_is_allowed (d : Deployment)
     simp [PacketProcessing.Context.Packet, forwardHook, policyHeader, atExit]
   have inbound : [] = traffic.packet.matchedInboundPolicyIds := by
     rw [packetEq]
-    simpa only [PacketProcessing.Context.Packet, forwardHook, policyHeader] using empty.symm
+    simpa only [PacketProcessing.Context.Packet, forwardHook, policyHeader, DataPlaneForwarding.DataPlaneModel.aclPacket] using empty.symm
   have outbound :
       ((DataPlaneForwarding.lookupSpdPolicies (inventory.configuration.ip.egressPolicies route.egress)
         (addressPoint record.endpoints.sourceAddress record.endpoints.destinationAddress)).map
           DataPlaneForwarding.IpsecPolicy.id) = traffic.packet.matchedOutboundPolicyIds := by
     rw [packetEq]
-    simp only [PacketProcessing.Context.Packet, forwardHook, policyHeader, atExit]
+    simp only [PacketProcessing.Context.Packet, forwardHook, policyHeader, DataPlaneForwarding.DataPlaneModel.aclPacket, atExit]
     rw [selected_associations_depend_on_addresses _ context.header
       (addressPoint record.endpoints.sourceAddress record.endpoints.destinationAddress) sourceHeader destinationHeader]
   exact PacketPolicy.AclFlowSelector.covered_packets_are_allowed _ policy.rules covered policy.defaultVerdict traffic.packet

@@ -4,29 +4,31 @@ Each row links a CSfC passage to the Lean condition that implements the chosen r
 
 A recorded input is a field from a saved capture or derived export. A declared input states what the network is meant to do. An assumption supplies a fact the caller must justify. A Lean proof checks what follows from those inputs. An accepted or rejected example shows which conditions a particular deployment actually exercises.
 
-The packet proofs for RG-007, RG-008, RG-029 and RG-030 require a forwarding model that covers the deployment. Coverage binds device steps, eligible sources, valid setup history, links and identities to the model. It also requires a nonempty Red inventory and an emission for each Red network. The processing model adds fixed installed associations and a specific ESP cipher profile. Those are conditions of the proof model. The CSfC passages below supply the network requirements. [`ForwardingModel.CoversDeployment`](../TDN/Requirements/MscComplianceSchema.lean#L1609) [`DeviceExecutionBinding.ProcessingBound`](../TDN/Requirements/MscComplianceSchema.lean#L1485)
+Both the static and packet-trace requirements that take an MSC network require a well-formed architecture. Every inner component named by a Red network and both endpoints of every tunnel must appear in the snapshot. Device, interface, and tunnel records with the same ID must agree within their respective inventories. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) The general placement theorem for RG-034 takes a graph and role predicates. The catalog applies it with Inner, Outer and firewall roles derived from the device inventory.
+
+The packet proofs for RG-007, RG-008, RG-029 and RG-030 check the snapshot and the architecture separately. Snapshot coverage checks interface MTUs, routing entries, and IPsec size records. It also ties the model to the captured configuration, source requests, and setup history. Architecture alignment connects Red sources and declared tunnels to observed forwarding behavior. For example, each declared MACsec tunnel must match an observed MKA peer. The processing model uses fixed installed associations and a specific ESP cipher profile. [`ForwardingModel.AlignWith`](../TDN/Requirements/MscComplianceSchema.lean#L888) [`ForwardingModel.CoversSnapshot`](../TDN/Models/ForwardingModel.lean#L538) [`NetworkSnapshot.ProcessingWellFormed`](../TDN/Models/NetworkSnapshot.lean#L191) [`SecurityArchitecture.AlignedWith`](../TDN/Requirements/MscComplianceSchema.lean#L855)
 
 A proof under a false condition holds without exercising any traffic. Read each positive example together with its profile and its exclusion example. The IPv4 firewall profiles and the captured link-layer program exercise different portions of the specifications.
 
 ## RG-007 Two independent encryption layers and allowed tunnel pairings
 
-Whole-deployment specification [`nested_layer_protection`](../TDN/Requirements/MscRequirements.lean#L6).
+Whole-deployment specification [`nested_layer_protection`](../TDN/Requirements/MscNetworkRequirements.lean#L58).
 
 A flow names two tunnels and the two Red networks. The trace records which tunnel handled the same payload. Exact layer lists implement the Red, Gray and Black data definitions. The phrase “at least two” on PDF page 22 alone would permit an additional layer. Cryptographic independence is an explicit input. Page 22 also names administrative workstations. This target checks the CA, key generator and Gray Firewall conditions there. Workstation provisioning belongs to the administration requirements. The clause about workstations concerns their presence. Stack and event proofs establish the modeled processing order. Confidentiality and integrity of the encryption operation depend on the supplied primitive. The general flow selector can inspect the complete trace. The two deployed applications fix the flow from the initial state.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [1](#rg-007-source-1), [2](#rg-007-source-2), [4](#rg-007-source-4), [5](#rg-007-source-5), [11](#rg-007-source-11), [12](#rg-007-source-12), [13](#rg-007-source-13), [14](#rg-007-source-14), [15](#rg-007-source-15), [16](#rg-007-source-16), [18](#rg-007-source-18), [19](#rg-007-source-19) | [`Flow.Valid`](../TDN/Requirements/ScopedMscRequirements.lean#L19) | Choose one Inner and one Outer tunnel and require independent key contexts. IPsec and MACsec can each occupy either layer. Table 1 on PDF page 19 lists all four combinations. | Both named layers use one key context that the independence relation rejects. |
-| [3](#rg-007-source-3), [5](#rg-007-source-5), [11](#rg-007-source-11), [14](#rg-007-source-14), [15](#rg-007-source-15) | [`Flow.Valid`](../TDN/Requirements/ScopedMscRequirements.lean#L23) | Each end is infrastructure of the proper kind and layer. A flow joins different sites and uses the Inner devices assigned to its Red networks. | An IPsec tunnel terminates on a device recorded as a MACsec device. |
-| [17](#rg-007-source-17) | [`Flow.Valid`](../TDN/Requirements/ScopedMscRequirements.lean#L33) | An Outer MACsec flow limits all in-scope Outer devices to two sites. | A third site has an Outer device in the same solution. |
-| [20](#rg-007-source-20) | [`ArchitectureServices`](../TDN/Requirements/ScopedMscRequirements.lean#L48) | Certificate users have a CA, pre-shared CAK users have a key generator, and different-level Inners sharing an Outer require a Gray Firewall. | Two levels share an Outer and the deployment lists no Gray Firewall. |
-| [1](#rg-007-source-1), [6](#rg-007-source-6), [8](#rg-007-source-8), [9](#rg-007-source-9), [10](#rg-007-source-10), [11](#rg-007-source-11), [18](#rg-007-source-18), [19](#rg-007-source-19) | [`scoped_nested_layer_protection`](../TDN/Requirements/ScopedMscRequirements.lean#L66) | An injected payload selects a declared flow starting on its actual Red network. On Gray egress it carries exactly the selected Inner layer after Inner encryption. | A Red payload leaves Gray with a different flow’s Inner tunnel. |
-| [1](#rg-007-source-1), [6](#rg-007-source-6), [10](#rg-007-source-10), [18](#rg-007-source-18), [19](#rg-007-source-19) | [`scoped_nested_layer_protection`](../TDN/Requirements/ScopedMscRequirements.lean#L75) | Black egress carries the Outer layer around the Inner layer. The two encryption events must already have occurred in that order. Black reception requires the same two identified layers. | The stack has the expected length but the trace records Outer encryption first. |
-| [7](#rg-007-source-7), [9](#rg-007-source-9) | [`scoped_nested_layer_protection`](../TDN/Requirements/ScopedMscRequirements.lean#L86) | A delivered payload that was injected and crossed Black reaches its declared destination in plaintext after Outer and then Inner decryption. | A payload reaches a different Red network after its two layers are removed. |
+| [1](#rg-007-source-1), [2](#rg-007-source-2), [4](#rg-007-source-4), [5](#rg-007-source-5), [11](#rg-007-source-11), [12](#rg-007-source-12), [13](#rg-007-source-13), [14](#rg-007-source-14), [15](#rg-007-source-15), [16](#rg-007-source-16), [18](#rg-007-source-18), [19](#rg-007-source-19) | [`Flow.Valid`](../TDN/Requirements/MscNetworkRequirements.lean#L19) | Choose one Inner and one Outer tunnel and require independent key contexts. IPsec and MACsec can each occupy either layer. Table 1 on PDF page 19 lists all four combinations. | Both named layers use one key context that the independence relation rejects. |
+| [3](#rg-007-source-3), [5](#rg-007-source-5), [11](#rg-007-source-11), [14](#rg-007-source-14), [15](#rg-007-source-15) | [`Flow.Valid`](../TDN/Requirements/MscNetworkRequirements.lean#L23) | Each end is infrastructure of the proper kind and layer. A flow joins different sites and uses the Inner devices assigned to its Red networks. | An IPsec tunnel terminates on a device recorded as a MACsec device. |
+| [17](#rg-007-source-17) | [`Flow.Valid`](../TDN/Requirements/MscNetworkRequirements.lean#L33) | An Outer MACsec flow limits all in-scope Outer devices to two sites. | A third site has an Outer device in the same solution. |
+| [20](#rg-007-source-20) | [`ArchitectureServices`](../TDN/Requirements/MscNetworkRequirements.lean#L48) | Certificate users have a CA, pre-shared CAK users have a key generator, and different-level Inners sharing an Outer require a Gray Firewall. | Two levels share an Outer and the deployment lists no Gray Firewall. |
+| [1](#rg-007-source-1), [6](#rg-007-source-6), [8](#rg-007-source-8), [9](#rg-007-source-9), [10](#rg-007-source-10), [11](#rg-007-source-11), [18](#rg-007-source-18), [19](#rg-007-source-19) | [`nested_layer_protection`](../TDN/Requirements/MscNetworkRequirements.lean#L69) | An injected payload selects a declared flow starting on its actual Red network. On Gray egress it carries exactly the selected Inner layer after Inner encryption. | A Red payload leaves Gray with a different flow’s Inner tunnel. |
+| [1](#rg-007-source-1), [6](#rg-007-source-6), [10](#rg-007-source-10), [18](#rg-007-source-18), [19](#rg-007-source-19) | [`nested_layer_protection`](../TDN/Requirements/MscNetworkRequirements.lean#L78) | Black egress carries the Outer layer around the Inner layer. The two encryption events must already have occurred in that order. Black reception requires the same two identified layers. | The stack has the expected length but the trace records Outer encryption first. |
+| [7](#rg-007-source-7), [9](#rg-007-source-9) | [`nested_layer_protection`](../TDN/Requirements/MscNetworkRequirements.lean#L89) | A delivered payload that was injected and crossed Black reaches its declared destination in plaintext after Outer and then Inner decryption. | A payload reaches a different Red network after its two layers are removed. |
 
-Additional conditions and definitions. [`Flow.Valid`](../TDN/Requirements/ScopedMscRequirements.lean#L16) [`AuthenticationServices`](../TDN/Requirements/ScopedMscRequirements.lean#L37) [`ForwardingModel.CoversDeployment`](../TDN/Requirements/MscComplianceSchema.lean#L1609) [`DeviceExecutionBinding.ProcessingBound`](../TDN/Requirements/MscComplianceSchema.lean#L1485)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`Flow.Valid`](../TDN/Requirements/MscNetworkRequirements.lean#L16) [`AuthenticationServices`](../TDN/Requirements/MscNetworkRequirements.lean#L37) [`ForwardingModel.AlignWith`](../TDN/Requirements/MscComplianceSchema.lean#L888) [`DeviceExecutionBinding.ProcessingBound`](../TDN/Models/ForwardingModel.lean#L519) [`PacketProcessing.Inventory.WellFormed`](../TDN/Models/NetworkSnapshot.lean#L153) [`SecurityArchitecture.MacsecPeersRecorded`](../TDN/Requirements/MscComplianceSchema.lean#L642)
 
 ### Evidence and assumptions
 
@@ -100,22 +102,22 @@ Additional context
 
 ## RG-008 Connectivity restricted to the same security level
 
-Whole-deployment specification [`security_level_connectivity`](../TDN/Requirements/MscRequirements.lean#L10).
+Whole-deployment specification [`security_level_connectivity`](../TDN/Requirements/MscRequirements.lean#L6).
 
 Security level includes classification, compartments, release controls and other controls. The reached safety conclusion compares the entire level. Forwarding, solution references and inherited duties can be inspected separately. For an enclave, Applicable admits all 76 catalog cases and Contains spans all devices. Each case still has its own conditions. The standalone baseline has no unclassified enclave and no referenced solution. The shared example includes an unclassified enclave and exercises the physical-host duty.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [1](#rg-008-source-1), [2](#rg-008-source-2), [3](#rg-008-source-3), [4](#rg-008-source-4), [5](#rg-008-source-5), [7](#rg-008-source-7), [9](#rg-008-source-9), [10](#rg-008-source-10), [11](#rg-008-source-11), [12](#rg-008-source-12), [13](#rg-008-source-13), [15](#rg-008-source-15) | [`scoped_security_level_connectivity`](../TDN/Requirements/ScopedMscRequirements.lean#L93) | Every Red network has dedicated Inner assignments at its own level. The network list can include several levels, shared Outer infrastructure and unclassified networks. The importer must supply a complete inventory. | Two Red networks share the same dedicated Inner component. |
-| [2](#rg-008-source-2), [6](#rg-008-source-6), [8](#rg-008-source-8), [14](#rg-008-source-14), [16](#rg-008-source-16) | [`scoped_security_level_connectivity`](../TDN/Requirements/ScopedMscRequirements.lean#L97) | Every listed authenticated pair and every installed tunnel pair joins Inner devices at equal levels. VG-15 explicitly describes Inner VPN gateways. The model checks every listed Inner pair. | Two recorded Inner peers authenticate across different dissemination controls. |
-| [1](#rg-008-source-1), [2](#rg-008-source-2), [5](#rg-008-source-5), [6](#rg-008-source-6), [8](#rg-008-source-8), [14](#rg-008-source-14) | [`scoped_security_level_connectivity`](../TDN/Requirements/ScopedMscRequirements.lean#L101) | For every permitted execution, a packet delivered after injection comes from and ends at recorded Red networks with the same full level. | A packet from Secret/US-only reaches Secret/Coalition. |
-| [2](#rg-008-source-2), [8](#rg-008-source-8), [14](#rg-008-source-14) | [`scoped_security_level_connectivity`](../TDN/Requirements/ScopedMscRequirements.lean#L105) | For every intended pair supplied by the deployment, an actual forwarding trace injects and delivers a plaintext payload. The caller must identify the intended pairs. | A required same-level pair can authenticate but has no delivery trace. |
-| [12](#rg-008-source-12), [13](#rg-008-source-13) | [`security_level_connectivity`](../TDN/Requirements/MscRequirements.lean#L14) | The model adds a closed list as evidence when relying on another MSC solution. Every declared reference must resolve to a context satisfying the applicable duties of that solution. | A declared referenced solution has no possible context that satisfies its applicable duties. |
-| [12](#rg-008-source-12), [13](#rg-008-source-13) | [`security_level_connectivity`](../TDN/Requirements/MscRequirements.lean#L15) | Each included unclassified network is in the Red inventory and satisfies the duties that apply to it. The full target therefore also covers matters outside forwarding. | An included network’s Inner and Outer components share a physical host in violation of PS-11. |
+| [1](#rg-008-source-1), [2](#rg-008-source-2), [3](#rg-008-source-3), [4](#rg-008-source-4), [5](#rg-008-source-5), [7](#rg-008-source-7), [9](#rg-008-source-9), [10](#rg-008-source-10), [11](#rg-008-source-11), [12](#rg-008-source-12), [13](#rg-008-source-13), [15](#rg-008-source-15) | [`red_network_connectivity`](../TDN/Requirements/MscNetworkRequirements.lean#L97) | Every Red network has dedicated Inner assignments at its own level. The network list can include several levels, shared Outer infrastructure and unclassified networks. The importer must supply a complete inventory. | Two Red networks share the same dedicated Inner component. |
+| [2](#rg-008-source-2), [6](#rg-008-source-6), [8](#rg-008-source-8), [14](#rg-008-source-14), [16](#rg-008-source-16) | [`red_network_connectivity`](../TDN/Requirements/MscNetworkRequirements.lean#L101) | Every listed authenticated pair and every installed tunnel pair joins Inner devices at equal levels. VG-15 explicitly describes Inner VPN gateways. The model checks every listed Inner pair. | Two recorded Inner peers authenticate across different dissemination controls. |
+| [1](#rg-008-source-1), [2](#rg-008-source-2), [5](#rg-008-source-5), [6](#rg-008-source-6), [8](#rg-008-source-8), [14](#rg-008-source-14) | [`red_network_connectivity`](../TDN/Requirements/MscNetworkRequirements.lean#L105) | For every permitted execution, a packet delivered after injection comes from and ends at recorded Red networks with the same full level. | A packet from Secret/US-only reaches Secret/Coalition. |
+| [2](#rg-008-source-2), [8](#rg-008-source-8), [14](#rg-008-source-14) | [`red_network_connectivity`](../TDN/Requirements/MscNetworkRequirements.lean#L109) | For every intended pair supplied by the deployment, an actual forwarding trace injects and delivers a plaintext payload. The caller must identify the intended pairs. | A required same-level pair can authenticate but has no delivery trace. |
+| [12](#rg-008-source-12), [13](#rg-008-source-13) | [`security_level_connectivity`](../TDN/Requirements/MscRequirements.lean#L10) | The model adds a closed list as evidence when relying on another MSC solution. Every declared reference must resolve to a context satisfying the applicable duties of that solution. | A declared referenced solution has no possible context that satisfies its applicable duties. |
+| [12](#rg-008-source-12), [13](#rg-008-source-13) | [`security_level_connectivity`](../TDN/Requirements/MscRequirements.lean#L11) | Each included unclassified network is in the Red inventory and satisfies the duties that apply to it. The full target therefore also covers matters outside forwarding. | An included network’s Inner and Outer components share a physical host in violation of PS-11. |
 
-Additional conditions and definitions. [`DedicatedInnerAssignments`](../TDN/Requirements/TwoLayerOverlayArchitecture.lean#L20) [`ForwardingModel.CoversDeployment`](../TDN/Requirements/MscComplianceSchema.lean#L1609) [`ComplianceContext.Applicable`](../TDN/Requirements/CsfcRoleObligations.lean#L383) [`ComplianceContext.ScopedDeployment`](../TDN/Requirements/CsfcRoleObligations.lean#L120) [`VerificationScope.Contains`](../TDN/Requirements/CsfcRoleObligations.lean#L89) [`ReferencesClosed`](../TDN/Requirements/CsfcRoleObligations.lean#L425) [`ComplianceContext.AllApplicableDuties`](../TDN/Requirements/CsfcRoleObligations.lean#L419)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`DedicatedInnerAssignments`](../TDN/Requirements/TwoLayerOverlayArchitecture.lean#L20) [`ForwardingModel.AlignWith`](../TDN/Requirements/MscComplianceSchema.lean#L888) [`ComplianceContext.Applicable`](../TDN/Requirements/CsfcRoleObligations.lean#L381) [`VerificationScope.deviceScope`](../TDN/Requirements/CsfcRoleObligations.lean#L115) [`VerificationScope.Contains`](../TDN/Requirements/CsfcRoleObligations.lean#L84) [`ReferencesClosed`](../TDN/Requirements/CsfcRoleObligations.lean#L424) [`ComplianceContext.AllApplicableDuties`](../TDN/Requirements/CsfcRoleObligations.lean#L418)
 
 ### Evidence and assumptions
 
@@ -174,20 +176,20 @@ Additional conditions and definitions. [`DedicatedInnerAssignments`](../TDN/Requ
 
 ## RG-013 Gray Firewalls on all paths needing level separation
 
-Whole-deployment specification [`gray_firewall_path_coverage`](../TDN/Requirements/MscRequirements.lean#L17).
+Whole-deployment specification [`gray_firewall_path_coverage`](../TDN/Requirements/MscNetworkRequirements.lean#L137).
 
-The graph represents physical connectivity. Its edges, the highest security level and the ordering of levels enter as inputs. Bidirectional physical links must be represented in both directions. Lean compares graph roles with the inventory. Local CA identification is supplied in one direction. Policy checks identify peers by address and by their device identities. The authority supplies the physical-protection fact. Packet filtering uses the processing inventory. Without a processing inventory there can be no admitted traffic, even on a connected graph. The examples check positive and rejected traffic separately. Management filtering covers all traffic between identified AW/local CA and non-highest Inner endpoints.
+The graph represents physical connectivity. Its edges, the highest security level and the ordering of levels enter as inputs. Bidirectional physical links must be represented in both directions. Device and interface records determine the graph roles and device levels. Unknown transit nodes have no recorded level. Each declared local CA must be a recorded CA with a Gray interface. Policy checks identify peers by address and by their device identities. The authority supplies the physical-protection fact. Packet filtering uses the processing inventory. Without a processing inventory there can be no admitted traffic, even on a connected graph. The examples check positive and rejected traffic separately. Management filtering covers all traffic between identified AW/local CA and non-highest Inner endpoints.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
 | [1](#rg-013-source-1), [2](#rg-013-source-2), [3](#rg-013-source-3), [4](#rg-013-source-4), [5](#rg-013-source-5), [6](#rg-013-source-6), [7](#rg-013-source-7), [8](#rg-013-source-8), [11](#rg-013-source-11), [12](#rg-013-source-12), [13](#rg-013-source-13), [14](#rg-013-source-14), [15](#rg-013-source-15), [19](#rg-013-source-19), [20](#rg-013-source-20), [21](#rg-013-source-21), [22](#rg-013-source-22), [23](#rg-013-source-23), [26](#rg-013-source-26), [28](#rg-013-source-28) | [`graph_gray_firewall_waypointing`](../TDN/Requirements/MscFirewallWaypointingTheorems.lean#L94) | Every path between different-level Inners crosses a Gray Firewall. At least one firewall exists when the solution has two such levels. The interrupted section reference on page 17 introduces the reason for filtering. | Two different-level Inners have a direct Gray link. |
-| [9](#rg-013-source-9), [10](#rg-013-source-10), [24](#rg-013-source-24), [29](#rg-013-source-29) | [`scoped_gray_firewall_path_coverage`](../TDN/Requirements/ScopedMscRequirements.lean#L156) | Gray workstations and local CAs share the highest level. Paths to a different-level Inner from a workstation, Gray CA or revocation service cross a firewall. Firewall rules block any admitted traffic between an identified AW or local CA and a non-highest Inner in either direction. | A Gray revocation server directly reaches an Inner at another level. |
-| [8](#rg-013-source-8), [16](#rg-013-source-16), [17](#rg-013-source-17), [23](#rg-013-source-23), [27](#rg-013-source-27) | [`FiltersIntendedPeers`](../TDN/Requirements/ScopedMscRequirements.lean#L136) | Gray Firewalls and Outer devices filter identified Inner peers by intended communication and full security level. The implication starts when both endpoints are identified as Inner devices. | A firewall permits a packet between identified same-level Inners that are not intended peers. |
+| [9](#rg-013-source-9), [10](#rg-013-source-10), [24](#rg-013-source-24), [29](#rg-013-source-29) | [`gray_firewall_path_coverage`](../TDN/Requirements/MscNetworkRequirements.lean#L148) | Gray workstations and local CAs share the highest level. Paths to a different-level Inner from a workstation, Gray CA or revocation service cross a firewall. Firewall rules block any admitted traffic between an identified AW or local CA and a non-highest Inner in either direction. | A Gray revocation server directly reaches an Inner at another level. |
+| [8](#rg-013-source-8), [16](#rg-013-source-16), [17](#rg-013-source-17), [23](#rg-013-source-23), [27](#rg-013-source-27) | [`FiltersIntendedPeers`](../TDN/Requirements/MscNetworkRequirements.lean#L135) | Gray Firewalls and Outer devices filter identified Inner peers by intended communication and full security level. The implication starts when both endpoints are identified as Inner devices. | A firewall permits a packet between identified same-level Inners that are not intended peers. |
 | [11](#rg-013-source-11), [12](#rg-013-source-12), [15](#rg-013-source-15), [18](#rg-013-source-18), [22](#rg-013-source-22), [25](#rg-013-source-25) | [`graph_gray_firewall_waypointing`](../TDN/Requirements/MscFirewallWaypointingTheorems.lean#L102) | Each Gray Firewall has filtering and physical protection appropriate for classified equipment. The formal placement also asks for paths from an Inner to each firewall and from that firewall to an Outer. | A listed firewall has valid rules but lacks the required physical protection. |
 
-Additional conditions and definitions. [`Deployment.AddressInventoryCoherent`](../TDN/Requirements/MscComplianceSchema.lean#L989) [`GrayManagement`](../TDN/Requirements/ScopedMscRequirements.lean#L124) [`FiltersIntendedPeers`](../TDN/Requirements/ScopedMscRequirements.lean#L132) [`Deployment.SameLevelInner`](../TDN/Requirements/MscComplianceSchema.lean#L1123) [`graph_gray_firewall_waypointing`](../TDN/Requirements/MscFirewallWaypointingTheorems.lean#L90)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`MscNetwork.AddressInventoryWellFormed`](../TDN/Requirements/MscComplianceSchema.lean#L382) [`GrayManagement`](../TDN/Requirements/MscNetworkRequirements.lean#L123) [`MscNetwork.grayWorkstation`](../TDN/Requirements/MscComplianceSchema.lean#L63) [`MscNetwork.GrayService`](../TDN/Requirements/MscComplianceSchema.lean#L67) [`MscNetwork.deviceLevel?`](../TDN/Requirements/MscComplianceSchema.lean#L70) [`FiltersIntendedPeers`](../TDN/Requirements/MscNetworkRequirements.lean#L131) [`MscNetwork.SameLevelInner`](../TDN/Requirements/MscComplianceSchema.lean#L498) [`graph_gray_firewall_waypointing`](../TDN/Requirements/MscFirewallWaypointingTheorems.lean#L90)
 
 ### Evidence and assumptions
 
@@ -196,9 +198,9 @@ Additional conditions and definitions. [`Deployment.AddressInventoryCoherent`](.
 - Recorded inputs. The fixture is defined directly in Lean.
 - Declared inputs. The Lean example defines its own graph, levels, roles and eligible filter traffic. The management-free variant supplies a separate role inventory.
 - Conditions on the result. Classified physical protection is an authority-supplied premise. The complete example is a model witness. The positive packet and bypass regressions use the first graph.
-- Checked example. [`same_level_inner_traffic_is_admitted`](../TDN/Deployments/SnapshotProof_GrayFirewall.lean#L168).
-- Rejection or counterexample. [`direct_cross_level_bypass_fails_local_edge_check`](../TDN/Deployments/SnapshotProof_GrayFirewall.lean#L219).
-- Related proofs. [`management_free_chain_model_rg013`](../TDN/Deployments/SnapshotProof_GrayFirewallReuse.lean#L64)
+- Checked example. [`same_level_inner_traffic_is_admitted`](../TDN/Deployments/SnapshotProof_GrayFirewall.lean#L145).
+- Rejection or counterexample. [`direct_cross_level_bypass_fails_local_edge_check`](../TDN/Deployments/SnapshotProof_GrayFirewall.lean#L202).
+- Related proofs. [`management_free_chain_model_rg013`](../TDN/Deployments/SnapshotProof_GrayFirewallReuse.lean#L59)
 
 <details>
 <summary>Original passages and page links</summary>
@@ -265,20 +267,20 @@ Additional conditions and definitions. [`Deployment.AddressInventoryCoherent`](.
 
 ## RG-029 Inner encryption and decryption cannot be bypassed
 
-Whole-deployment specification [`inner_tunnel_no_bypass`](../TDN/Requirements/MscRequirements.lean#L20).
+Whole-deployment specification [`inner_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L207).
 
 The no-bypass predicate pairs receive and transmit events on the same device and follows a payload identifier. It also checks external transmissions. The shared predicate excludes genuine control in both directions. The IR rows do not state that blanket exception. For split tunneling it checks a listed tunnel at the correct layer and device. Identifying the particular tunnel selected for the payload is a stronger claim. The native application interprets the associated IP tunnel through correlated ESP tunnel-mode evidence. The directional mandatory-access settings are checked separately from packet behavior. The proof does not attribute each individual decision to that setting.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [2](#rg-029-source-2) | [`scoped_inner_tunnel_no_bypass`](../TDN/Requirements/ScopedMscRequirements.lean#L220) | Every listed Inner IPsec gateway uses ESP tunnel mode with an associated IP tunnel. Every in-scope Inner has a matching protocol record. | An Inner gateway uses transport mode. |
-| [1](#rg-029-source-1), [3](#rg-029-source-3), [7](#rg-029-source-7), [8](#rg-029-source-8), [9](#rg-029-source-9) | [`TraceNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L190) | A protected Red payload leaving the Inner’s internal zone must be encrypted by a local Inner tunnel before transmission. Every non-control external transmission must show earlier encryption. | An Inner receives a protected packet on Red and sends it to Gray unchanged. |
-| [1](#rg-029-source-1), [5](#rg-029-source-5), [7](#rg-029-source-7), [8](#rg-029-source-8), [9](#rg-029-source-9) | [`TraceNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L193) | A packet crossing from Gray into Red must arrive with a local receiving Inner tunnel and be decrypted before it leaves on Red. The check covers paired crossings and external egress. | A packet crosses into Red with no Inner decryption event. |
-| [4](#rg-029-source-4), [6](#rg-029-source-6) | [`scoped_inner_tunnel_no_bypass`](../TDN/Requirements/ScopedMscRequirements.lean#L221) | When selected, each directional Mandatory Access Control objective requires the corresponding policy setting. The two objective flags are independent. | The inbound objective is selected and the device has no inbound policy. |
+| [2](#rg-029-source-2) | [`inner_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L214) | Every listed Inner IPsec gateway uses ESP tunnel mode with an associated IP tunnel. Every in-scope Inner has a matching protocol record. | An Inner gateway uses transport mode. |
+| [1](#rg-029-source-1), [3](#rg-029-source-3), [7](#rg-029-source-7), [8](#rg-029-source-8), [9](#rg-029-source-9) | [`TraceNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L182) | A protected Red payload leaving the Inner’s internal zone must be encrypted by a local Inner tunnel before transmission. Every non-control external transmission must show earlier encryption. | An Inner receives a protected packet on Red and sends it to Gray unchanged. |
+| [1](#rg-029-source-1), [5](#rg-029-source-5), [7](#rg-029-source-7), [8](#rg-029-source-8), [9](#rg-029-source-9) | [`TraceNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L185) | A packet crossing from Gray into Red must arrive with a local receiving Inner tunnel and be decrypted before it leaves on Red. The check covers paired crossings and external egress. | A packet crosses into Red with no Inner decryption event. |
+| [4](#rg-029-source-4), [6](#rg-029-source-6) | [`inner_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L215) | When selected, each directional Mandatory Access Control objective requires the corresponding policy setting. The two objective flags are independent. | The inbound objective is selected and the device has no inbound policy. |
 
-Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN/Requirements/ScopedMscRequirements.lean#L208) [`LayerNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L204) [`ForwardingModel.CoversDeployment`](../TDN/Requirements/MscComplianceSchema.lean#L1609) [`TraceNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L181)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`ComponentConfigurationCoverage`](../TDN/Requirements/MscNetworkRequirements.lean#L200) [`LayerNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L196) [`ForwardingModel.AlignWith`](../TDN/Requirements/MscComplianceSchema.lean#L888) [`TraceNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L173)
 
 ### Evidence and assumptions
 
@@ -288,7 +290,7 @@ Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN
 - Declared inputs. The deployment identifies the Inner boundary and its selected mandatory-access objectives.
 - Conditions on the result. The GCM primitive is supplied. The associated IP tunnel is interpreted from the recorded endpoint, policy, SA and tunnel mode.
 - Checked example. [`snapshot_rg029_ipsec_nonempty_payload_delivered`](../TDN/Deployments/InnerTunnelNoBypass_IpsecSampleTrace.lean#L27).
-- Rejection or counterexample. [`snapshot_rg029_ipsec_uninstalled_spi_blocked`](../TDN/Deployments/InnerTunnelNoBypass_BlockedTrafficTests.lean#L44).
+- Rejection or counterexample. [`snapshot_rg029_ipsec_uninstalled_spi_blocked`](../TDN/Deployments/InnerTunnelNoBypass_BlockedTrafficTests.lean#L45).
 
 **Inner MACsec**
 
@@ -296,7 +298,7 @@ Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN
 - Declared inputs. The direct MACsec profile specifies its controlled and physical interfaces. Both optional mandatory-access objectives are off.
 - Conditions on the result. The MACsec application uses its own link and receiver model.
 - Checked example. [`snapshot_rg029_macsec_nonempty_payload_delivered`](../TDN/Deployments/InnerTunnelNoBypass_Macsec.lean#L138).
-- Configuration regression for the selected objective. [`snapshot_rg029_inbound_mac_objective_rejects_missing_policy`](../TDN/Deployments/InnerTunnelNoBypass_BlockedTrafficTests.lean#L121).
+- Configuration regression for the selected objective. [`snapshot_rg029_inbound_mac_objective_rejects_missing_policy`](../TDN/Deployments/InnerTunnelNoBypass_BlockedTrafficTests.lean#L124).
 
 <details>
 <summary>Original passages and page links</summary>
@@ -323,21 +325,21 @@ Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN
 
 ## RG-030 Outer encryption and decryption cannot be bypassed
 
-Whole-deployment specification [`outer_tunnel_no_bypass`](../TDN/Requirements/MscRequirements.lean#L26).
+Whole-deployment specification [`outer_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L218).
 
 OR-4 explicitly exempts control traffic at Gray ingress. The general no-bypass predicate also exempts genuine control on the other crossings, where the table does not repeat the exception. Inbound protection checks packets that traverse Black to Gray on the same device. Local termination and other egress paths are outside that implication. OR-7 uses a same-layer local tunnel, as in the Inner case. The directional mandatory-access settings are checked separately from packet behavior. The proof does not attribute each individual decision to that setting.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [2](#rg-030-source-2) | [`scoped_outer_tunnel_no_bypass`](../TDN/Requirements/ScopedMscRequirements.lean#L229) | Every Outer has a protocol-matched record and each Outer VPN uses ESP tunnel mode. | An Outer VPN is configured in transport mode. |
-| [1](#rg-030-source-1), [3](#rg-030-source-3), [8](#rg-030-source-8) | [`TraceNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L190) | For a non-control packet crossing out of Gray, the Outer must encrypt before forwarding. External transmissions also require an earlier Outer encryption event. | An Outer forwards an Inner-only protected packet onto Black. |
-| [1](#rg-030-source-1), [6](#rg-030-source-6), [8](#rg-030-source-8) | [`TraceNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L193) | A packet crossing from Black into Gray must arrive with the receiving Outer tunnel and undergo Outer decryption on that device. | An Outer forwards an arriving Black packet to Gray before decrypting it. |
-| [4](#rg-030-source-4), [7](#rg-030-source-7) | [`scoped_outer_tunnel_no_bypass`](../TDN/Requirements/ScopedMscRequirements.lean#L230) | A selected mandatory-access-control objective requires the corresponding directional policy on each Outer component. | The outbound policy is absent while its objective is selected. |
-| [5](#rg-030-source-5) | [`scoped_outer_tunnel_no_bypass`](../TDN/Requirements/ScopedMscRequirements.lean#L236) | Every modeled non-control reception on an Outer Gray interface already has exactly one identified Inner encryption layer. | A plaintext data packet arrives at an Outer Gray interface. |
+| [2](#rg-030-source-2) | [`outer_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L225) | Every Outer has a protocol-matched record and each Outer VPN uses ESP tunnel mode. | An Outer VPN is configured in transport mode. |
+| [1](#rg-030-source-1), [3](#rg-030-source-3), [8](#rg-030-source-8) | [`TraceNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L182) | For a non-control packet crossing out of Gray, the Outer must encrypt before forwarding. External transmissions also require an earlier Outer encryption event. | An Outer forwards an Inner-only protected packet onto Black. |
+| [1](#rg-030-source-1), [6](#rg-030-source-6), [8](#rg-030-source-8) | [`TraceNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L185) | A packet crossing from Black into Gray must arrive with the receiving Outer tunnel and undergo Outer decryption on that device. | An Outer forwards an arriving Black packet to Gray before decrypting it. |
+| [4](#rg-030-source-4), [7](#rg-030-source-7) | [`outer_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L226) | A selected mandatory-access-control objective requires the corresponding directional policy on each Outer component. | The outbound policy is absent while its objective is selected. |
+| [5](#rg-030-source-5) | [`outer_tunnel_no_bypass`](../TDN/Requirements/MscNetworkRequirements.lean#L232) | Every modeled non-control reception on an Outer Gray interface already has exactly one identified Inner encryption layer. | A plaintext data packet arrives at an Outer Gray interface. |
 
-Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN/Requirements/ScopedMscRequirements.lean#L208) [`LayerNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L204) [`ForwardingModel.CoversDeployment`](../TDN/Requirements/MscComplianceSchema.lean#L1609) [`TraceNoBypass`](../TDN/Requirements/ScopedMscRequirements.lean#L181)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`ComponentConfigurationCoverage`](../TDN/Requirements/MscNetworkRequirements.lean#L200) [`LayerNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L196) [`ForwardingModel.AlignWith`](../TDN/Requirements/MscComplianceSchema.lean#L888) [`TraceNoBypass`](../TDN/Requirements/MscNetworkRequirements.lean#L173)
 
 ### Evidence and assumptions
 
@@ -347,7 +349,7 @@ Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN
 - Declared inputs. Role and zone assignments select the Outer boundary. Directional objectives select the corresponding configuration clauses.
 - Conditions on the result. The GCM interface is supplied. The observed policies and SAs are fixed for the execution.
 - Checked example. [`snapshot_rg030_baseline_nonempty_payload_delivered`](../TDN/Deployments/OuterTunnelNoBypass_BaselineSampleTrace.lean#L27).
-- Rejection or counterexample. [`snapshot_rg030_baseline_missing_outer_policy_blocked`](../TDN/Deployments/OuterTunnelNoBypass_BlockedTrafficTests.lean#L38).
+- Rejection or counterexample. [`snapshot_rg030_baseline_missing_outer_policy_blocked`](../TDN/Deployments/OuterTunnelNoBypass_BlockedTrafficTests.lean#L39).
 
 **Shared**
 
@@ -355,7 +357,7 @@ Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN
 - Declared inputs. Role and zone assignments select the Outer boundary. Directional objectives select the corresponding configuration clauses.
 - Conditions on the result. The GCM interface is supplied. The observed policies and SAs are fixed for the execution.
 - Checked example. [`snapshot_rg030_shared_nonempty_payload_delivered`](../TDN/Deployments/OuterTunnelNoBypass_SharedSampleTrace.lean#L27).
-- Rejection or counterexample. [`snapshot_rg030_shared_missing_outer_policy_blocked`](../TDN/Deployments/OuterTunnelNoBypass_BlockedTrafficTests.lean#L125).
+- Rejection or counterexample. [`snapshot_rg030_shared_missing_outer_policy_blocked`](../TDN/Deployments/OuterTunnelNoBypass_BlockedTrafficTests.lean#L131).
 
 <details>
 <summary>Original passages and page links</summary>
@@ -380,7 +382,7 @@ Additional conditions and definitions. [`ComponentConfigurationCoverage`](../TDN
 
 ## RG-034 Outer Firewall placement for untrusted Black transport
 
-Whole-deployment specification [`outer_firewall_placement`](../TDN/Requirements/MscRequirements.lean#L32).
+Whole-deployment specification [`outer_firewall_placement`](../TDN/Requirements/MscRequirements.lean#L13).
 
 The source requires a firewall for untrusted transport and explicitly names the Public Internet for the interface-to-interface arrangement. Attachments imply graph reachability, which can include intermediate nodes. Internal Gray connectivity is supplied separately from the physical edge relation. The deployment must identify the participating devices and provide actual attachments.
 
@@ -440,20 +442,20 @@ Additional conditions and definitions. [`graph_outer_firewall_placement`](../TDN
 
 ## RG-035 Permitted protocols and peers at encryption and firewall boundaries
 
-Whole-deployment specification [`boundary_interface_filtering`](../TDN/Requirements/MscRequirements.lean#L34).
+Whole-deployment specification [`boundary_interface_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L245).
 
 Scope follows the role and side of each interface. Permitted control services and intended peers are policy inputs. Outer Firewall address restrictions are tested on inbound admission outside the approved-control exception on each face. Approval for Inner Gray control applies in both directions in Lean. The page 25 narrative explicitly names approval for egress.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [3](#rg-035-source-3), [4](#rg-035-source-4), [5](#rg-035-source-5), [6](#rg-035-source-6), [7](#rg-035-source-7), [8](#rg-035-source-8), [9](#rg-035-source-9), [10](#rg-035-source-10), [13](#rg-035-source-13), [14](#rg-035-source-14), [15](#rg-035-source-15) | [`scoped_boundary_interface_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L263) | Check every Outer Black interface in both directions. A VPN admits IPsec traffic or approved control. A MACsec device admits MACsec or approved control. Egress also requires an intended peer. | An Outer VPN allows an outbound connection to an unrelated destination. |
-| [11](#rg-035-source-11), [16](#rg-035-source-16) | [`scoped_boundary_interface_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L265) | Inner Gray interfaces admit the allowed tunnel protocols or control approved by both policy and the authorizing official. | An Inner Gray interface admits control approved only by a local rule. |
-| [12](#rg-035-source-12) | [`scoped_boundary_interface_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L267) | Inner Red traffic must match a declared Red service address and transport port at either endpoint. | A packet with an arbitrary address and port at each end is admitted. |
-| [1](#rg-035-source-1), [2](#rg-035-source-2), [17](#rg-035-source-17) | [`scoped_boundary_interface_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L272) | A required Outer Firewall admits tunnel traffic or approved control. Inbound packets outside the approved-control exception name the local Outer as source on the inside or destination on the outside. | A packet arriving on the firewall’s outside names another Outer as its destination. |
+| [3](#rg-035-source-3), [4](#rg-035-source-4), [5](#rg-035-source-5), [6](#rg-035-source-6), [7](#rg-035-source-7), [8](#rg-035-source-8), [9](#rg-035-source-9), [10](#rg-035-source-10), [13](#rg-035-source-13), [14](#rg-035-source-14), [15](#rg-035-source-15) | [`boundary_interface_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L262) | Check every Outer Black interface in both directions. A VPN admits IPsec traffic or approved control. A MACsec device admits MACsec or approved control. Egress also requires an intended peer. | An Outer VPN allows an outbound connection to an unrelated destination. |
+| [11](#rg-035-source-11), [16](#rg-035-source-16) | [`boundary_interface_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L264) | Inner Gray interfaces admit the allowed tunnel protocols or control approved by both policy and the authorizing official. | An Inner Gray interface admits control approved only by a local rule. |
+| [12](#rg-035-source-12) | [`boundary_interface_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L266) | Inner Red traffic must match a declared Red service address and transport port at either endpoint. | A packet with an arbitrary address and port at each end is admitted. |
+| [1](#rg-035-source-1), [2](#rg-035-source-2), [17](#rg-035-source-17) | [`boundary_interface_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L271) | A required Outer Firewall admits tunnel traffic or approved control. Inbound packets outside the approved-control exception name the local Outer as source on the inside or destination on the outside. | A packet arriving on the firewall’s outside names another Outer as its destination. |
 
-Additional conditions and definitions. [`Deployment.AddressInventoryCoherent`](../TDN/Requirements/MscComplianceSchema.lean#L989) [`Deployment.ProcessingCoherent`](../TDN/Requirements/MscComplianceSchema.lean#L1280) [`Deployment.UDPBindingsCoherent`](../TDN/Requirements/MscComplianceSchema.lean#L1474) [`Deployment.BoundaryAdmission`](../TDN/Requirements/PerimeterInterfaceSlice.lean#L63) [`AOApprovedControl`](../TDN/Requirements/ScopedMscRequirements.lean#L241) [`LocalOuterAddress`](../TDN/Requirements/ScopedMscRequirements.lean#L244)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`MscNetwork.AddressInventoryWellFormed`](../TDN/Requirements/MscComplianceSchema.lean#L382) [`MscNetwork.ProcessingWellFormed`](../TDN/Requirements/MscComplianceSchema.lean#L648) [`MscNetwork.UDPBindingsWellFormed`](../TDN/Requirements/MscComplianceSchema.lean#L784) [`MscNetwork.BoundaryAdmission`](../TDN/Requirements/PerimeterInterfaceSlice.lean#L63) [`AOApprovedControl`](../TDN/Requirements/MscNetworkRequirements.lean#L237) [`LocalOuterAddress`](../TDN/Requirements/MscNetworkRequirements.lean#L240)
 
 ### Evidence and assumptions
 
@@ -514,20 +516,20 @@ Additional conditions and definitions. [`Deployment.AddressInventoryCoherent`](.
 
 ## RG-038 IP header and multicast filtering
 
-Whole-deployment specification [`ip_header_and_multicast_filtering`](../TDN/Requirements/MscRequirements.lean#L39).
+Whole-deployment specification [`ip_header_and_multicast_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L292).
 
 The IP protocol checks cover inbound admissions for each VPN. The IPv6 test reads the immediate Next Header. For PF-9, the model interprets the general necessary Layer 2 control allowance as a narrow exception for approved, peer-bound MKA. The literal multicast row states a drop. PF-10 has an Objective designation and a blank alternative cell. The deployment selects the objective per Outer VPN.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [1](#rg-038-source-1), [2](#rg-038-source-2) | [`NecessaryApprovedL2Control`](../TDN/Requirements/ScopedMscRequirements.lean#L285) | An Outer Black interface drops multicast unless the model establishes approved MKA control with the expected group address, framing, peer and Outer MACsec tunnel. | A matching Ethernet group address alone lets an unrelated sender through. |
-| [3](#rg-038-source-3) | [`scoped_ip_header_and_multicast_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L307) | An Outer VPN that selects PF-10 admits only a five-word IPv4 header. | A packet with a six-word IPv4 header is admitted on that gateway. |
-| [4](#rg-038-source-4) | [`scoped_ip_header_and_multicast_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L303) | A VPN admits IPv4 only with TCP, UDP, ESP or ICMP in its protocol field. | A VPN accepts IPv4 protocol 47. |
-| [5](#rg-038-source-5) | [`scoped_ip_header_and_multicast_filtering`](../TDN/Requirements/ScopedMscRequirements.lean#L305) | A VPN admits IPv6 only with ESP, TCP, UDP or ICMPv6 in its immediate Next Header field. | An IPv6 packet presents an extension header first and is admitted because its later payload is TCP. |
+| [1](#rg-038-source-1), [2](#rg-038-source-2) | [`NecessaryApprovedL2Control`](../TDN/Requirements/MscNetworkRequirements.lean#L284) | An Outer Black interface drops multicast unless the model establishes approved MKA control with the expected group address, framing, peer and Outer MACsec tunnel. | A matching Ethernet group address alone lets an unrelated sender through. |
+| [3](#rg-038-source-3) | [`ip_header_and_multicast_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L308) | An Outer VPN that selects PF-10 admits only a five-word IPv4 header. | A packet with a six-word IPv4 header is admitted on that gateway. |
+| [4](#rg-038-source-4) | [`ip_header_and_multicast_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L304) | A VPN admits IPv4 only with TCP, UDP, ESP or ICMP in its protocol field. | A VPN accepts IPv4 protocol 47. |
+| [5](#rg-038-source-5) | [`ip_header_and_multicast_filtering`](../TDN/Requirements/MscNetworkRequirements.lean#L306) | A VPN admits IPv6 only with ESP, TCP, UDP or ICMPv6 in its immediate Next Header field. | An IPv6 packet presents an extension header first and is admitted because its later payload is TCP. |
 
-Additional conditions and definitions. [`HeaderFilterApplies`](../TDN/Requirements/ScopedMscRequirements.lean#L276) [`NecessaryApprovedL2Control`](../TDN/Requirements/ScopedMscRequirements.lean#L279) [`Deployment.PolicyCoverage`](../TDN/Requirements/MscComplianceSchema.lean#L1235) [`Deployment.LinkPoliciesComplete`](../TDN/Requirements/MscComplianceSchema.lean#L1334)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`HeaderFilterApplies`](../TDN/Requirements/MscNetworkRequirements.lean#L275) [`NecessaryApprovedL2Control`](../TDN/Requirements/MscNetworkRequirements.lean#L278) [`MscNetwork.PolicyCoverage`](../TDN/Requirements/MscComplianceSchema.lean#L603) [`MscNetwork.LinkPoliciesComplete`](../TDN/Requirements/MscComplianceSchema.lean#L651)
 
 ### Evidence and assumptions
 
@@ -537,17 +539,17 @@ Additional conditions and definitions. [`HeaderFilterApplies`](../TDN/Requiremen
 - Declared inputs. The routed IPv4 example turns PF-10 off and constructs the rules in Lean. A separate regression turns the objective on to check the required guard.
 - Conditions on the result. The base deployment and processing inventory parameterize the model.
 - Checked example. [`permitted_esp_is_accepted`](../TDN/Deployments/SnapshotProof_HeaderFiltering.lean#L42).
-- Rejection or counterexample. [`gre_is_rejected`](../TDN/Deployments/SnapshotProof_HeaderFiltering.lean#L62).
-- Related proofs. [`selected_options_need_actual_atom`](../TDN/Deployments/SnapshotProof_HeaderFiltering.lean#L95)
+- Rejection or counterexample. [`gre_is_rejected`](../TDN/Deployments/SnapshotProof_HeaderFiltering.lean#L64).
+- Related proofs. [`selected_options_need_actual_atom`](../TDN/Deployments/SnapshotProof_HeaderFiltering.lean#L99)
 
 **Captured link-layer programs**
 
 - Recorded inputs. [CapturedProgramsAndFrames.json](../data/evidence/proof010-link-header/CapturedProgramsAndFrames.json) `programs`, [InstalledAssociations-v2.json](../data/evidence/proof010-link-header/InstalledAssociations-v2.json) `ATx`
 - Declared inputs. The control exception is explicitly limited to the approved MKA group and binding.
 - Conditions on the result. The program and installed-association results apply to the captured interfaces.
-- Checked example. [`captured_bootstrap_mka_is_fully_admitted`](../TDN/Deployments/SnapshotProof_LinkHeaderFiltering.lean#L130).
-- Rejection or counterexample. [`captured_negative_group_actor_length_and_vlan`](../TDN/Deployments/SnapshotProof_LinkHeaderFiltering.lean#L121).
-- Related proofs. [`captured_installed_data_is_fully_admitted`](../TDN/Deployments/SnapshotProof_LinkHeaderFiltering.lean#L230)
+- Checked example. [`captured_bootstrap_mka_is_fully_admitted`](../TDN/Deployments/SnapshotProof_LinkHeaderFiltering.lean#L134).
+- Rejection or counterexample. [`captured_negative_group_actor_length_and_vlan`](../TDN/Deployments/SnapshotProof_LinkHeaderFiltering.lean#L125).
+- Related proofs. [`captured_installed_data_is_fully_admitted`](../TDN/Deployments/SnapshotProof_LinkHeaderFiltering.lean#L234)
 
 <details>
 <summary>Original passages and page links</summary>
@@ -570,23 +572,23 @@ Additional context
 
 ## RG-039 Outer Gray-interface allowlist and default denial
 
-Whole-deployment specification [`outer_gray_interface_policy`](../TDN/Requirements/MscRequirements.lean#L43).
+Whole-deployment specification [`outer_gray_interface_policy`](../TDN/Requirements/MscNetworkRequirements.lean#L341).
 
 The check applies on Outer Gray interfaces. A source address must be reachable on ingress. Eligible traffic must be admitted at the applicable local processing hook. HTTP revocation is identified by the transport service and an Inner revocation endpoint. That classifier alone cannot identify the other endpoint as an Inner VPN or establish the request’s contents. The management initiation clause has this same interface scope. A carrier may identify a pair through adjacent encapsulators. The closure and case rules treat approved control as a separate allowance.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [1](#rg-039-source-1) | [`OuterManagementInitiation`](../TDN/Requirements/ScopedMscRequirements.lean#L311) | Management starts at a Gray workstation. An Outer may initiate logging or authentication. | An Outer initiates an unrelated management service. |
-| [2](#rg-039-source-2), [4](#rg-039-source-4) | [`OuterTunnelAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L316) | Allow an appropriate tunnel exchange between intended same-level Inner peers, or one used for Gray management. Inspect the embedded Inner pair for a recognized carrier. | Protected user traffic goes to an Inner at a different release level. |
-| [2](#rg-039-source-2), [4](#rg-039-source-4) | [`OuterGrayRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L334) | An admitted protected payload other than revocation HTTP must match the intended same-level Inner pair. An appropriate Gray management tunnel also qualifies. | A cross-level protected packet is admitted through a catch-all ACL. |
-| [3](#rg-039-source-3) | [`OuterGrayRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L338) | With a Gray data-plane revocation service, allow necessary Inner revocation HTTP on an Outer VPN. The implementation recognizes the service by its address and port. | Ordinary HTTP to an unrelated server is admitted as revocation traffic. |
-| [5](#rg-039-source-5) | [`OuterGrayRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L333) | Inbound packets must have a source reachable on the receiving interface. | An admitted packet claims an address reachable only through another interface. |
-| [6](#rg-039-source-6) | [`OuterPolicyAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L327) | The separate management and control allowance requires approval for the Outer. A tunnel exchange may independently qualify under the tunnel allowance. | The Outer Gray interface admits unapproved standalone NTP that qualifies under no other allowance. |
-| [7](#rg-039-source-7) | [`scoped_outer_gray_interface_policy`](../TDN/Requirements/ScopedMscRequirements.lean#L350) | Every admitted packet must meet both the restrictions and an allowance. Every eligible packet satisfying both must pass its local hook. | A deny-all ruleset blocks an eligible, intended same-level tunnel exchange. |
+| [1](#rg-039-source-1) | [`OuterManagementInitiation`](../TDN/Requirements/MscNetworkRequirements.lean#L312) | Management starts at a Gray workstation. An Outer may initiate logging or authentication. | An Outer initiates an unrelated management service. |
+| [2](#rg-039-source-2), [4](#rg-039-source-4) | [`OuterTunnelAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L317) | Allow an appropriate tunnel exchange between intended same-level Inner peers, or one used for Gray management. Inspect the embedded Inner pair for a recognized carrier. | Protected user traffic goes to an Inner at a different release level. |
+| [2](#rg-039-source-2), [4](#rg-039-source-4) | [`OuterGrayRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L335) | An admitted protected payload other than revocation HTTP must match the intended same-level Inner pair. An appropriate Gray management tunnel also qualifies. | A cross-level protected packet is admitted through a catch-all ACL. |
+| [3](#rg-039-source-3) | [`OuterGrayRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L339) | With a Gray data-plane revocation service, allow necessary Inner revocation HTTP on an Outer VPN. The implementation recognizes the service by its address and port. | Ordinary HTTP to an unrelated server is admitted as revocation traffic. |
+| [5](#rg-039-source-5) | [`OuterGrayRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L334) | Inbound packets must have a source reachable on the receiving interface. | An admitted packet claims an address reachable only through another interface. |
+| [6](#rg-039-source-6) | [`OuterPolicyAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L328) | The separate management and control allowance requires approval for the Outer. A tunnel exchange may independently qualify under the tunnel allowance. | The Outer Gray interface admits unapproved standalone NTP that qualifies under no other allowance. |
+| [7](#rg-039-source-7) | [`outer_gray_interface_policy`](../TDN/Requirements/MscNetworkRequirements.lean#L354) | Every admitted packet must meet both the restrictions and an allowance. Every eligible packet satisfying both must pass its local hook. | A deny-all ruleset blocks an eligible, intended same-level tunnel exchange. |
 
-Additional conditions and definitions. [`Deployment.PacketEligibleAt`](../TDN/Requirements/MscComplianceSchema.lean#L1459) [`Deployment.RevocationEndpoint`](../TDN/Requirements/MscComplianceSchema.lean#L967) [`Deployment.SameLevelInner`](../TDN/Requirements/MscComplianceSchema.lean#L1123) [`OuterGrayRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L329) [`OuterPolicyAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L322)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`MscNetwork.PacketEligibleAt`](../TDN/Requirements/MscComplianceSchema.lean#L769) [`MscNetwork.RevocationEndpoint`](../TDN/Requirements/MscComplianceSchema.lean#L360) [`MscNetwork.SameLevelInner`](../TDN/Requirements/MscComplianceSchema.lean#L498) [`OuterGrayRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L330) [`OuterPolicyAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L323)
 
 ### Evidence and assumptions
 
@@ -627,24 +629,24 @@ Additional conditions and definitions. [`Deployment.PacketEligibleAt`](../TDN/Re
 
 ## RG-040 Gray Firewall allowlist and cross-level denial
 
-Whole-deployment specification [`gray_firewall_allowlist`](../TDN/Requirements/MscRequirements.lean#L46).
+Whole-deployment specification [`gray_firewall_allowlist`](../TDN/Requirements/MscNetworkRequirements.lean#L383).
 
 The allowlist applies when a Gray Firewall is required. The separate prohibition on identified Inner VPN pairs of different classifications applies to every listed Gray Firewall. Requirements about a full security level also account for release controls. The HTTP classifier uses endpoints and transport service. Positive forwarding additionally needs the modeled forwarding permission. The management-port test covers both directions. Endpoint interpretation can use a bound carrier between devices adjacent to the intended Inner peers.
 
-An independent agent reviewed these passages, interpretations and evidence examples against the Lean definitions.
+The passages, mapped definitions or interpretation have changed since the independent source review.
 
 | Source | Lean condition | What the condition means | Example failure |
 | --- | --- | --- | --- |
-| [1](#rg-040-source-1), [4](#rg-040-source-4) | [`GrayPolicyAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L359) | Allow appropriate tunnel traffic between identified intended Inner peers at the same full security level. | Two Secret peers with incompatible release controls exchange protected traffic. |
-| [1](#rg-040-source-1), [4](#rg-040-source-4) | [`GrayFirewallRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L374) | An admitted protected payload other than revocation HTTP must match the intended same-level Inner pair. | A cross-level protected packet is admitted through a catch-all ACL. |
-| [2](#rg-040-source-2) | [`GrayFirewallRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L376) | Allow necessary Inner revocation HTTP and reject other HTTP under the model’s service classifier. | The firewall admits ordinary web traffic to an unrelated server. |
-| [3](#rg-040-source-3) | [`GrayManagementAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L353) | Management admission needs a physical Gray management port, a recognized service and approval. | The same management flow is admitted on a data-only port. |
-| [5](#rg-040-source-5) | [`GrayFirewallRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L375) | On ingress, reject a source outside the reachable addresses or prefixes for that interface. | An admitted source prefix belongs on the opposite side of the firewall. |
-| [6](#rg-040-source-6) | [`GrayPolicyAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L361) | The separate control allowance requires policy approval. A control packet may also qualify as an appropriate tunnel exchange. | Unapproved standalone NTP passes despite qualifying under no other allowance. |
-| [7](#rg-040-source-7) | [`scoped_gray_firewall_allowlist`](../TDN/Requirements/ScopedMscRequirements.lean#L388) | Reject traffic outside the allowed classes. Eligible allowed traffic with forwarding permission must pass the local hook. | A catch-all rule admits an unlisted application or drops an eligible and explicitly allowed exchange. |
-| [8](#rg-040-source-8) | [`scoped_gray_firewall_allowlist`](../TDN/Requirements/ScopedMscRequirements.lean#L394) | Block traffic between identified Inner VPN gateways at different classifications on any listed Gray Firewall. | A routed packet from a Secret Inner VPN to a Top Secret Inner VPN is admitted. |
+| [1](#rg-040-source-1), [4](#rg-040-source-4) | [`GrayPolicyAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L363) | Allow appropriate tunnel traffic between identified intended Inner peers at the same full security level. | Two Secret peers with incompatible release controls exchange protected traffic. |
+| [1](#rg-040-source-1), [4](#rg-040-source-4) | [`GrayFirewallRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L378) | An admitted protected payload other than revocation HTTP must match the intended same-level Inner pair. | A cross-level protected packet is admitted through a catch-all ACL. |
+| [2](#rg-040-source-2) | [`GrayFirewallRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L380) | Allow necessary Inner revocation HTTP and reject other HTTP under the model’s service classifier. | The firewall admits ordinary web traffic to an unrelated server. |
+| [3](#rg-040-source-3) | [`GrayManagementAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L357) | Management admission needs a physical Gray management port, a recognized service and approval. | The same management flow is admitted on a data-only port. |
+| [5](#rg-040-source-5) | [`GrayFirewallRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L379) | On ingress, reject a source outside the reachable addresses or prefixes for that interface. | An admitted source prefix belongs on the opposite side of the firewall. |
+| [6](#rg-040-source-6) | [`GrayPolicyAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L365) | The separate control allowance requires policy approval. A control packet may also qualify as an appropriate tunnel exchange. | Unapproved standalone NTP passes despite qualifying under no other allowance. |
+| [7](#rg-040-source-7) | [`gray_firewall_allowlist`](../TDN/Requirements/MscNetworkRequirements.lean#L395) | Reject traffic outside the allowed classes. Eligible allowed traffic with forwarding permission must pass the local hook. | A catch-all rule admits an unlisted application or drops an eligible and explicitly allowed exchange. |
+| [8](#rg-040-source-8) | [`gray_firewall_allowlist`](../TDN/Requirements/MscNetworkRequirements.lean#L401) | Block traffic between identified Inner VPN gateways at different classifications on any listed Gray Firewall. | A routed packet from a Secret Inner VPN to a Top Secret Inner VPN is admitted. |
 
-Additional conditions and definitions. [`Deployment.PacketEligibleAt`](../TDN/Requirements/MscComplianceSchema.lean#L1459) [`Deployment.GrayForwardPermission`](../TDN/Requirements/PermittedGrayForwardingFlows.lean#L23) [`Deployment.RevocationEndpoint`](../TDN/Requirements/MscComplianceSchema.lean#L967) [`DifferentClassificationVPNs`](../TDN/Requirements/ScopedMscRequirements.lean#L363) [`GrayFirewallRestrictions`](../TDN/Requirements/ScopedMscRequirements.lean#L370) [`GrayPolicyAllowance`](../TDN/Requirements/ScopedMscRequirements.lean#L357)
+Additional conditions and definitions. [`MscNetwork.WellFormed`](../TDN/Requirements/SecurityArchitecture.lean#L202) [`MscNetwork.PacketEligibleAt`](../TDN/Requirements/MscComplianceSchema.lean#L769) [`MscNetwork.GrayForwardPermission`](../TDN/Requirements/PermittedGrayForwardingFlows.lean#L21) [`MscNetwork.RevocationEndpoint`](../TDN/Requirements/MscComplianceSchema.lean#L360) [`DifferentClassificationVPNs`](../TDN/Requirements/MscNetworkRequirements.lean#L367) [`GrayFirewallRestrictions`](../TDN/Requirements/MscNetworkRequirements.lean#L374) [`GrayPolicyAllowance`](../TDN/Requirements/MscNetworkRequirements.lean#L361)
 
 ### Evidence and assumptions
 

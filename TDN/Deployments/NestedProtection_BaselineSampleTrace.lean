@@ -8,7 +8,7 @@ set_option maxRecDepth 1000000
 
 theorem snapshot_rg007_ipsec_nonempty_payload_delivered (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     ∃ start actions finish, (authenticationForwarding primitive).initial start ∧
-      (authenticationForwarding primitive).system.MTr start actions finish ∧
+      (authenticationForwarding primitive).lts.MTr start actions finish ∧
       finish.deviceState.datapathStage = .delivered ∧ finish.deviceState.iface = 142 ∧
       finish.deviceState.frame.originDomain = 1 ∧ finish.deviceState.frame.payload ≠ 0 ∧
       finish.deviceState.frame.body.protectionLayers = [] := by
@@ -19,11 +19,12 @@ lemma recorded_layer_key_contexts_are_nonempty : ∀ selected ∈ contexts,
     (flowKeyContexts selected).1 ≠ "" ∧ (flowKeyContexts selected).2 ≠ "" := by native_decide
 
 theorem snapshot_rg007_missing_key_independence_rejected (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    ¬ nested_layer_protection (authenticationDeployment primitive) (authenticationForwarding primitive) flows
+    ¬ nested_layer_protection (authenticationDeployment primitive).architecture (authenticationForwarding primitive) flows
       (fun start _ _ payload => flowAt start payload) (fun _ _ => False) := by
   intro claimed
   have member : (contexts.head (by native_decide)).flow ∈ flows := by native_decide
-  have valid := claimed.2.2.1 _ member
+  obtain ⟨_, _, _, validFlows, _⟩ := claimed
+  have valid := validFlows _ member
   obtain ⟨inner, innerMember, outer, outerMember, innerName, outerName, innerLayer, outerLayer,
     independent, remaining⟩ := valid
   exact independent

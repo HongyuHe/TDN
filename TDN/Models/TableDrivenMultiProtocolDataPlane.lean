@@ -6,75 +6,85 @@ open LayeredFrame
 
 def dataPlaneModelFromRecords (devices : List DataPlaneForwarding.DeviceData) (ifaces : List DataPlaneForwarding.IfaceData)
     (routes : List DataPlaneForwarding.FibRoute) (links bridges : List (Nat × Nat))
-    (macIfaces : List MACIface) (carriers : List CarrierIface) : TunnelForwardingModel :=
-  { ip := DataPlaneForwarding.dataPlaneModelFromRecords devices ifaces routes links [],
-    macIfaces := macIfaces, carriers := carriers,
-    bridge := fun a b => (a, b) ∈ bridges, physicalLink := fun a b => (a, b) ∈ links }
+    (macsecPorts : List MacsecSecY) (l2Tunnels : List L2TunnelIface) : TunnelForwardingModel :=
+  { ip := DataPlaneForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges,
+    macsecPorts := macsecPorts, l2Tunnels := l2Tunnels }
 
-def MACTransmitCheck (ifaces : List DataPlaneForwarding.IfaceData) (iface : MACIface) : Prop :=
+def MACTransmitCheck (ifaces : List DataPlaneForwarding.IfaceData) (iface : MacsecSecY) : Prop :=
   match iface.transmitAssociation with
   | none => True
   | some association =>
-      association.tag :: (DataPlaneForwarding.ifaceAt ifaces iface.logicalIface).stack =
-        (DataPlaneForwarding.ifaceAt ifaces iface.physicalIface).stack
+      association.tag :: (DataPlaneForwarding.ifaceAt ifaces iface.controlledPort).stack =
+        (DataPlaneForwarding.ifaceAt ifaces iface.commonPort).stack
 
-def CarrierRouteChecks (devices : List DataPlaneForwarding.DeviceData) (ifaces : List DataPlaneForwarding.IfaceData)
-    (routes : List DataPlaneForwarding.FibRoute) (carriers : List CarrierIface) : Prop :=
-  ∀ carrier ∈ carriers, ∀ route ∈ routes, route.ingress = carrier.routingIface →
-    route.destPrefixLow ≤ (carrierHeader carrier).destination →
-    (carrierHeader carrier).destination ≤ route.destPrefixHigh →
+def L2TunnelRouteChecks (devices : List DataPlaneForwarding.DeviceData) (ifaces : List DataPlaneForwarding.IfaceData)
+    (routes : List DataPlaneForwarding.FibRoute) (l2Tunnels : List L2TunnelIface) : Prop :=
+  ∀ l2Tunnel ∈ l2Tunnels, ∀ route ∈ routes, route.ingress = l2Tunnel.routingIface →
+    route.destPrefixLow ≤ (l2TunnelHeader l2Tunnel).destination →
+    (l2TunnelHeader l2Tunnel).destination ≤ route.destPrefixHigh →
     let selected := DataPlaneForwarding.lookupSpdPolicies
       (DataPlaneForwarding.deviceAt devices (DataPlaneForwarding.ifaceAt ifaces route.egress).owner).egressPolicies
-        (carrierHeader carrier)
-    (selected = [] → (DataPlaneForwarding.ifaceAt ifaces carrier.routingIface).stack =
+        (l2TunnelHeader l2Tunnel)
+    (selected = [] → (DataPlaneForwarding.ifaceAt ifaces l2Tunnel.routingIface).stack =
       (DataPlaneForwarding.ifaceAt ifaces route.egress).stack) ∧
-    (∀ policy ∈ selected, policy.tag :: (DataPlaneForwarding.ifaceAt ifaces carrier.routingIface).stack =
+    (∀ policy ∈ selected, policy.tag :: (DataPlaneForwarding.ifaceAt ifaces l2Tunnel.routingIface).stack =
       (DataPlaneForwarding.ifaceAt ifaces route.egress).stack)
 
-instance (ifaces : List DataPlaneForwarding.IfaceData) (iface : MACIface) :
+instance (ifaces : List DataPlaneForwarding.IfaceData) (iface : MacsecSecY) :
     Decidable (MACTransmitCheck ifaces iface) := by
   unfold MACTransmitCheck
   split <;> infer_instance
 
 instance (devices : List DataPlaneForwarding.DeviceData) (ifaces : List DataPlaneForwarding.IfaceData)
-    (routes : List DataPlaneForwarding.FibRoute) (carriers : List CarrierIface) :
-    Decidable (CarrierRouteChecks devices ifaces routes carriers) := by
-  unfold CarrierRouteChecks
+    (routes : List DataPlaneForwarding.FibRoute) (l2Tunnels : List L2TunnelIface) :
+    Decidable (L2TunnelRouteChecks devices ifaces routes l2Tunnels) := by
+  unfold L2TunnelRouteChecks
   infer_instance
 
-instance (sender receiver : CarrierIface) : Decidable (CarrierPeers sender receiver) := by
-  unfold CarrierPeers
+instance (sender receiver : L2TunnelIface) : Decidable (L2TunnelPeers sender receiver) := by
+  unfold L2TunnelPeers
   infer_instance
+
+theorem ip_conditions_from_routed_checks (devices : List DataPlaneForwarding.DeviceData)
+    (ifaces : List DataPlaneForwarding.IfaceData) (routes : List DataPlaneForwarding.FibRoute)
+    (links bridges : List (Nat × Nat))
+    (checked : DataPlaneForwarding.PerHopEncapConditions
+      (DataPlaneForwarding.dataPlaneModelFromRecords devices ifaces routes links [])
+      (DataPlaneForwarding.expectedEncapStackFromRecords ifaces)) :
+    DataPlaneForwarding.IpEncapConditions
+      (DataPlaneForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges)
+      (DataPlaneForwarding.expectedEncapStackFromRecords ifaces) :=
+  ⟨checked.routeOwner, checked.forward, checked.output, checked.routeOuterPacket⟩
 
 theorem local_conditions_from_finite_checks (devices : List DataPlaneForwarding.DeviceData)
     (ifaces : List DataPlaneForwarding.IfaceData) (routes : List DataPlaneForwarding.FibRoute)
-    (links bridges : List (Nat × Nat)) (macIfaces : List MACIface) (carriers : List CarrierIface)
-    (ipChecks : DataPlaneForwarding.PerHopEncapConditions
-      (DataPlaneForwarding.dataPlaneModelFromRecords devices ifaces routes links []) (DataPlaneForwarding.expectedEncapStackFromRecords ifaces))
+    (links bridges : List (Nat × Nat)) (macsecPorts : List MacsecSecY) (l2Tunnels : List L2TunnelIface)
+    (ipChecks : DataPlaneForwarding.IpEncapConditions
+      (DataPlaneForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges) (DataPlaneForwarding.expectedEncapStackFromRecords ifaces))
     (linkChecks : ∀ edge ∈ links,
       (DataPlaneForwarding.ifaceAt ifaces edge.1).stack = (DataPlaneForwarding.ifaceAt ifaces edge.2).stack)
     (bridgeChecks : ∀ edge ∈ bridges,
       (DataPlaneForwarding.ifaceAt ifaces edge.1).stack = (DataPlaneForwarding.ifaceAt ifaces edge.2).stack)
-    (macTransmitChecks : ∀ iface ∈ macIfaces, MACTransmitCheck ifaces iface)
-    (macReceiveChecks : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-      association.tag :: (DataPlaneForwarding.ifaceAt ifaces iface.logicalIface).stack =
-        (DataPlaneForwarding.ifaceAt ifaces iface.physicalIface).stack)
-    (macRoleChecks : ∀ sender ∈ macIfaces, ∀ transmitted,
-      sender.transmitAssociation = some transmitted → ∀ receiver ∈ macIfaces,
+    (macTransmitChecks : ∀ iface ∈ macsecPorts, MACTransmitCheck ifaces iface)
+    (macReceiveChecks : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+      association.tag :: (DataPlaneForwarding.ifaceAt ifaces iface.controlledPort).stack =
+        (DataPlaneForwarding.ifaceAt ifaces iface.commonPort).stack)
+    (macRoleChecks : ∀ sender ∈ macsecPorts, ∀ transmitted,
+      sender.transmitAssociation = some transmitted → ∀ receiver ∈ macsecPorts,
       ∀ association ∈ receiver.receiveAssociations, SameMACWireIdentity transmitted association →
       transmitted.tag = association.tag)
-    (macSecureChecks : ∀ iface ∈ macIfaces,
+    (macSecureChecks : ∀ iface ∈ macsecPorts,
       iface.settings.protectFrames = true ∧ iface.settings.encryptFrames = true ∧
-      iface.settings.confidentialityOffset = 0 ∧ iface.validateStrict = true)
-    (carrierOutputChecks : ∀ carrier ∈ carriers,
-      (DataPlaneForwarding.ifaceAt ifaces carrier.virtualIface).stack =
-        (DataPlaneForwarding.ifaceAt ifaces carrier.routingIface).stack)
-    (carrierRoutes : CarrierRouteChecks devices ifaces routes carriers)
-    (carrierPeerChecks : ∀ sender ∈ carriers, ∀ receiver ∈ carriers,
-      CarrierPeers sender receiver →
+      iface.settings.confidentialityOffset = 0 ∧ iface.isStrictValidation = true)
+    (l2TunnelOutputChecks : ∀ l2Tunnel ∈ l2Tunnels,
+      (DataPlaneForwarding.ifaceAt ifaces l2Tunnel.virtualIface).stack =
+        (DataPlaneForwarding.ifaceAt ifaces l2Tunnel.routingIface).stack)
+    (l2TunnelRoutes : L2TunnelRouteChecks devices ifaces routes l2Tunnels)
+    (l2TunnelPeerChecks : ∀ sender ∈ l2Tunnels, ∀ receiver ∈ l2Tunnels,
+      L2TunnelPeers sender receiver →
         (DataPlaneForwarding.ifaceAt ifaces sender.virtualIface).stack =
           (DataPlaneForwarding.ifaceAt ifaces receiver.virtualIface).stack) :
-    LocalConditions (dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers)
+    LocalConditions (dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels)
       (DataPlaneForwarding.expectedEncapStackFromRecords ifaces) := by
   refine ⟨rfl, ipChecks, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact fun a b member => linkChecks (a,b) member
@@ -85,9 +95,9 @@ theorem local_conditions_from_finite_checks (devices : List DataPlaneForwarding.
   · exact macReceiveChecks
   · exact macRoleChecks
   · exact macSecureChecks
-  · exact carrierOutputChecks
-  · intro carrier member route chosen ingress
-    exact carrierRoutes carrier member route chosen.1 ingress chosen.2.1.1 chosen.2.1.2
-  · exact carrierPeerChecks
+  · exact l2TunnelOutputChecks
+  · intro l2Tunnel member route chosen ingress
+    exact l2TunnelRoutes l2Tunnel member route chosen.1 ingress chosen.2.1.1 chosen.2.1.2
+  · exact l2TunnelPeerChecks
 
 end TDN.MultiProtocolForwarding

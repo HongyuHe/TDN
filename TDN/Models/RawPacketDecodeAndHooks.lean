@@ -20,7 +20,7 @@ def RawPacket.Decoded (raw : RawPacket) (packet : PacketPolicy.Packet) : Prop :=
   match raw with
   | .ip network transport payload =>
       (packet.payloadBytes = some payload ∨ packet.protocol = "esp" ∧ packet.payloadBytes = none) ∧
-      packet.networkBytes = some (network.length + transport.length + payload.length) ∧
+      packet.l3PacketBytes = some (network.length + transport.length + payload.length) ∧
       PacketSource.NetworkHeaderMatches packet network (transport.length + payload.length) ∧
       (packet.source < 2^32 → packet.IPv4FragmentOffsetDecoded network ∨
         packet.protocol = "esp" ∧ packet.ipv4FragmentOffset = none) ∧
@@ -30,7 +30,7 @@ def RawPacket.Decoded (raw : RawPacket) (packet : PacketPolicy.Packet) : Prop :=
       packet.protocol = "ethernet" ∧ packet.source = header.source ∧
       packet.destination = header.destination ∧ packet.etherType = some header.etherType ∧
       packet.payloadBytes = some payload ∧
-      packet.networkBytes = some (rawHeader.length + payload.length) ∧
+      packet.l3PacketBytes = some (rawHeader.length + payload.length) ∧
       PacketSource.EthernetHeaderMatches header rawHeader
 
 def RawPacket.Complete (raw : RawPacket) (packet : PacketPolicy.Packet) : Prop :=
@@ -46,7 +46,7 @@ def RawPacket.Fragment (raw : RawPacket) (packet : PacketPolicy.Packet) : Prop :
   match raw with
   | .ip network [] payload =>
       packet.source < 2^32 ∧
-      packet.networkBytes = some (network.length + payload.length) ∧
+      packet.l3PacketBytes = some (network.length + payload.length) ∧
       PacketSource.NetworkHeaderMatches packet network payload.length ∧
       packet.IPv4FragmentOffsetDecoded network ∧
       (PacketSource.field network 6 2 % 8192 ≠ 0 ∨
@@ -66,8 +66,8 @@ def DecodeOutcome.Valid (outcome : DecodeOutcome) (raw : RawPacket)
 
 def Ingress (configuration : MultiProtocolForwarding.TunnelForwardingModel)
     (before after : MultiProtocolForwarding.TunnelForwardingState) : Prop :=
-  MultiProtocolForwarding.TunnelForwardingStep configuration before .receive after ∨
-  MultiProtocolForwarding.TunnelForwardingStep configuration before .decryptIPsec after
+  DeviceDatapath.Step configuration before .receive after ∨
+  DeviceDatapath.Step configuration before .decryptIPsec after
 
 def inputPacket (configuration : MultiProtocolForwarding.TunnelForwardingModel)
     (state : MultiProtocolForwarding.TunnelForwardingState) (header : PacketPolicy.Packet) : PacketPolicy.Packet :=
@@ -78,7 +78,7 @@ def InputAdmitted (configuration : MultiProtocolForwarding.TunnelForwardingModel
     (state : MultiProtocolForwarding.TunnelForwardingState) : Prop :=
   ∃ header, state.frame.visibleHeader = some header ∧
     PacketPolicy.AclAllows (configuration.ip.inputRules state.iface)
-      (configuration.ip.inputFallback state.iface) (inputPacket configuration state header)
+      (configuration.ip.inputDefaultPolicy state.iface) (inputPacket configuration state header)
 
 structure Context where
   entry : MultiProtocolForwarding.TunnelForwardingState
@@ -104,14 +104,14 @@ def Context.AtHook (context : Context) (configuration : MultiProtocolForwarding.
   | .forward =>
       ∃ entered route, Ingress configuration context.entry entered ∧
         (∀ incoming, configuration.visibleHeader entered.frame = some incoming →
-          configuration.ForwardableHeader incoming) ∧
-        MultiProtocolForwarding.TunnelForwardingStep configuration entered .route context.state ∧
+          MultiProtocolForwarding.ForwardableHeader incoming) ∧
+        DeviceDatapath.Step configuration entered .route context.state ∧
         entered.datapathStage = .ingress ∧ context.state.datapathStage = .routed ∧
         DataPlaneForwarding.SelectedFibRoute configuration.ip.routes route context.header ∧
         route.ingress = entered.iface ∧ route.egress = context.state.iface
   | .output =>
       context.entry.datapathStage = .localOutput ∧
-      MultiProtocolForwarding.TunnelForwardingStep configuration context.entry .route context.state ∧
+      DeviceDatapath.Step configuration context.entry .route context.state ∧
       context.state.datapathStage = .outputRouted
   | .link => False
 
@@ -121,36 +121,36 @@ structure LinkContext where
   packet : PacketPolicy.Packet
   raw : RawPacket
 
-structure CarrierEncoding where
+structure L2TunnelEncoding where
   protocol : String
   networkProtocol : String
   headers : List (Nat × List UInt8)
   deriving DecidableEq
 
-def CarrierEncoding.header (codec : CarrierEncoding) (session : Nat) : List UInt8 :=
+def L2TunnelEncoding.header (codec : L2TunnelEncoding) (session : Nat) : List UInt8 :=
   ((codec.headers.find? (fun entry => entry.1 == session)).map Prod.snd).getD []
 
-def CarrierEncoding.session (codec : CarrierEncoding) (bytes : List UInt8) : Option Nat :=
+def L2TunnelEncoding.session (codec : L2TunnelEncoding) (bytes : List UInt8) : Option Nat :=
   (codec.headers.find? (fun entry => bytes.take entry.2.length == entry.2)).map Prod.fst
 
-def carrierNetworkOrder (width value : Nat) : List UInt8 :=
+def l2TunnelNetworkOrder (width value : Nat) : List UInt8 :=
   (List.range width).map (fun index => UInt8.ofNat (value / 256^(width - 1 - index) % 256))
 
-def CarrierEncoding.Valid (codec : CarrierEncoding) : Prop :=
+def L2TunnelEncoding.Valid (codec : L2TunnelEncoding) : Prop :=
   codec.headers ≠ [] ∧
   ∀ entry ∈ codec.headers, entry.2 ≠ [] ∧ entry.1 < 2^32 ∧
     (∀ other ∈ codec.headers, entry.2.length = other.2.length ∧
       (entry.1 = other.1 ↔ entry.2 = other.2)) ∧
     (codec.protocol = "l2tpv3" → codec.networkProtocol = "udp" ∧
-      entry.2 = [0, 3, 0, 0] ++ carrierNetworkOrder 4 entry.1 ++ [0, 0, 0, 0])
+      entry.2 = [0, 3, 0, 0] ++ l2TunnelNetworkOrder 4 entry.1 ++ [0, 0, 0, 0])
 
-instance (codec : CarrierEncoding) : Decidable codec.Valid := by
-  unfold CarrierEncoding.Valid
+instance (codec : L2TunnelEncoding) : Decidable codec.Valid := by
+  unfold L2TunnelEncoding.Valid
   infer_instance
 
-structure CarrierBinding where
+structure L2TunnelBinding where
   endpoint : LayeredFrame.EthernetTunnelHeader
-  encoding : CarrierEncoding
+  encoding : L2TunnelEncoding
   sourceEncapsulator : String
   destinationEncapsulator : String
   association : LayeredFrame.MacsecAssociation

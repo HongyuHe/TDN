@@ -17,7 +17,7 @@ lemma source_request_context (request : PacketSource.Request)
     (contextFor request.originDomain).flow.sourceNetwork = records.redNetwork request.originDomain ∧
     (contextFor request.originDomain).SourceSide (configuration.ip.owner request.iface) := by
   have entry := allowed.2.2
-  change sourceEntry records.entries request.iface = some (records.redNetwork request.originDomain) ∧ _ at entry
+  change ingressEnclave records.entries request.iface = some (records.redNetwork request.originDomain) ∧ _ at entry
   obtain ⟨record, member, same, network⟩ := source_entry_is_recorded records.entries request.iface _ entry.1
   have unique : ∀ first ∈ records.entries, ∀ second ∈ records.entries,
       first.network = second.network → first.originDomain = second.originDomain := by native_decide
@@ -49,7 +49,7 @@ def RemoteDestination (state : StandardDataPlaneBridge.State ifaces) (_ : Payloa
 def ForwardingInvariant     (state : StandardDataPlaneBridge.State ifaces) : Prop :=
   let selected := contextFor state.deviceState.frame.originDomain
   selected ∈ contexts ∧ selected.originDomain = state.deviceState.frame.originDomain ∧
-  HybridIpsecMacsecFlowInvariant deviceBinding selected.flow selected.RemoteHeader (· = selected.innerStamp) (· = selected.outerAssociation)
+  HybridIpsecMacsecFlowInvariant deviceBinding selected.flow selected.RemoteHeader (· = selected.innerSaTuple) (· = selected.outerAssociation)
     (selected.PlainAllowed configuration.ip.owner) expectedEncapStack selected.destinationLogicalIface state.deviceState ∧
   LocalInputDestinationChecked configuration state.deviceState ∧ LinkPathMACsecFramed configuration state.deviceState
 
@@ -58,7 +58,7 @@ lemma initial_selected_flow     (state : StandardDataPlaneBridge.State ifaces) (
   obtain ⟨request, datagrams, datagram, source, allowed, emitted, member, same⟩ := initial.2
   have selected := source_request_context request allowed
   have origin : (deviceBinding).origin state.deviceState.frame.originDomain =
-      .red (records.redNetwork state.deviceState.frame.originDomain) := rfl
+      .protectedNetwork (records.redNetwork state.deviceState.frame.originDomain) := rfl
   have stack := (binding (deviceBinding) ifaces).source_initial_red_stack
     (deployment) expectedEncapStack source_encap_stacks state.deviceState initial.1 _ origin
   have selectedMember : contextFor state.deviceState.frame.originDomain ∈ contexts := by simpa only [same, DeviceExecutionBinding.SourceState] using selected.1
@@ -85,7 +85,7 @@ lemma initial_selected_flow     (state : StandardDataPlaneBridge.State ifaces) (
 
 lemma step_preserves_forwarding_invariant     {before after : StandardDataPlaneBridge.State ifaces} {action : StandardDataPlaneBridge.Action ifaces}
     (safe : ForwardingInvariant before)
-    (step : (forwarding).system.Tr before action after) :
+    (step : (forwarding).lts.Tr before action after) :
     ForwardingInvariant after := by
   have nativeStep := step.2.2.2.1
   have origin := (MultiProtocolForwarding.step_preserves_payload nativeStep).2
@@ -103,7 +103,7 @@ lemma recorded_context_origins : ∀ selected ∈ contexts,
 
 lemma flow_events_checked     {before after : StandardDataPlaneBridge.State ifaces} {action : StandardDataPlaneBridge.Action ifaces}
     (safe : ForwardingInvariant before)
-    (step : (forwarding).system.Tr before action after) :
+    (step : (forwarding).lts.Tr before action after) :
     ∀ event ∈ (forwarding).events action,
       NestedFlowEventChecks (deployment) (forwarding)
         flows (flowAt before) (RemoteDestination before) event := by
@@ -119,14 +119,14 @@ lemma flow_events_checked     {before after : StandardDataPlaneBridge.State ifac
   let selected := contextFor action.before.deviceState.frame.originDomain
   have selectedMember : selected ∈ contexts := safe.1
   have flowMember : selected.flow ∈ flows := List.mem_map.mpr ⟨selected, selectedMember, rfl⟩
-  have origin : (deviceBinding).origin action.before.deviceState.frame.originDomain = .red selected.flow.sourceNetwork := by
-    change PayloadOrigin.red (records.redNetwork action.before.deviceState.frame.originDomain) = _
+  have origin : (deviceBinding).origin action.before.deviceState.frame.originDomain = .protectedNetwork selected.flow.sourceNetwork := by
+    change PayloadOrigin.protectedNetwork (records.redNetwork action.before.deviceState.frame.originDomain) = _
     rw [← safe.2.1, recorded_context_origins selected selectedMember]
   rcases List.mem_append.mp stored with sourceEvent | forwardingEvent
   · have classified : (forwarding).ProtectedPayload (deployment)
         ⟨action.before.deviceState.frame.originDomain, action.before.deviceState.frame.payload⟩ := by
       obtain ⟨network, member, name⟩ := recorded_context_networks selected selectedMember
-      exact ⟨network, member, origin.trans (congrArg PayloadOrigin.red name)⟩
+      exact ⟨network, member, origin.trans (congrArg PayloadOrigin.protectedNetwork name)⟩
     exact hybrid_ipsec_macsec_flow_source_events_checked (deviceBinding) (deployment)
       (forwarding) flows selected expectedEncapStack (flow_iface_checks selected selectedMember)
       action.before.deviceState flowMember origin classified event sourceEvent

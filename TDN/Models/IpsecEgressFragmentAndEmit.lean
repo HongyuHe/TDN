@@ -6,9 +6,9 @@ open PacketSource LayeredFrame ESPWire
 
 
 def protectedData {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
-    (association : DataPlaneForwarding.TunnelSaStamp) (contents : Body) (hidden : List (Option PacketPolicy.Packet)) : List UInt8 :=
+    (association : DataPlaneForwarding.EspSaTuple) (contents : EncapStack) (hidden : List (Option PacketPolicy.Packet)) : List UInt8 :=
   let parameters := codec.parameters association
-  encodeESP codec.primitive (codec.key association) association.association parameters.sequence parameters.iv
+  encodeESP codec.primitive (codec.key association) association.spi parameters.sequence parameters.iv
     (encodeBody codec source source.application contents (hidden.head?.getD none) (hidden.drop 1))
     (nextHeader contents)
 
@@ -16,21 +16,21 @@ def protectedData {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
 def bareEmission {Key : Type} (codec : Codec Key) (source : EncodedDatagram) (frame : TunnelFrame) : EncodedDatagram :=
   match frame.body with
   | .datagram nominal =>
-      let actual := frame.activeHeader.getD nominal
+      let actual := frame.outerHeader.getD nominal
       let network := leafNetwork source nominal actual
-      { body := .datagram { actual with networkBytes := some (network.length + source.transportHeader.length + source.application.length) },
+      { body := .datagram { actual with l3PacketBytes := some (network.length + source.transportHeader.length + source.application.length) },
         networkHeader := network, transportHeader := source.transportHeader,
         application := source.application, fragments := [] }
   | .ipsec association contents =>
-      let actual := frame.activeHeader.getD (outerHeader association.sender association.receiver "esp" 0 0)
-      let protectedBytes := protectedData codec source association contents frame.hiddenHeaders
+      let actual := frame.outerHeader.getD (mkOuterHeader association.sender association.receiver "esp" 0 0)
+      let protectedBytes := protectedData codec source association contents frame.innerHeaders
       let network := encodeNetworkHeader actual protectedBytes.length 0 0
-      { body := .datagram { actual with networkBytes := some (network.length + protectedBytes.length) },
+      { body := .datagram { actual with l3PacketBytes := some (network.length + protectedBytes.length) },
         networkHeader := network, transportHeader := [], application := protectedBytes, fragments := [] }
   | .ethernet header =>
       { body := .ethernet header, networkHeader := source.networkHeader, transportHeader := [],
         application := source.application, fragments := [] }
-  | .macsec _ _ | .macsecPdu _ _ _ _ | .carrier _ _ => source
+  | .macsecEncrypted _ _ | .macsecWithOptions _ _ _ _ | .l2Tunnel _ _ => source
 
 
 def wireEmission {Key : Type} (codec : Codec Key) (source : EncodedDatagram) (frame : TunnelFrame) (mtu : Nat) : EncodedDatagram :=
@@ -40,11 +40,11 @@ def wireEmission {Key : Type} (codec : Codec Key) (source : EncodedDatagram) (fr
   | _ => bare.asWhole
 
 lemma bare_emission_raw {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
-    (frame : TunnelFrame) (shape : frame.body.IPsecOnly KnownIPv4Seal) :
+    (frame : TunnelFrame) (shape : frame.body.IPsecOnly KnownIPv4SaTuple) :
     (bareEmission codec source frame).Raw = encodeFrame codec source source.application frame := by
   cases body : frame.body <;>
     simp_all only [bareEmission, EncodedDatagram.Raw, EncodedDatagram.Data, encodeFrame, encodeBody,
-      protectedData, List.append_assoc, List.nil_append, Body.IPsecOnly]
+      protectedData, List.append_assoc, List.nil_append, EncapStack.IPsecOnly]
 
 lemma wire_emission_raw {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
     (frame : TunnelFrame) (mtu : Nat) :
@@ -76,13 +76,13 @@ lemma wire_emission_network {Key : Type} (codec : Codec Key) (source : EncodedDa
 
 lemma wire_ethernet_size {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
     (frame : TunnelFrame) (header : EthernetHeader) (body : frame.body = .ethernet header) (mtu : Nat) :
-    (wireEmission codec source frame mtu).MtuBytes = source.application.length := by
-  simp only [wireEmission, bareEmission, body, EncodedDatagram.MtuBytes, EncodedDatagram.asWhole, EncodedDatagram.Data,
+    (wireEmission codec source frame mtu).mtuPayloadBytes = source.application.length := by
+  simp only [wireEmission, bareEmission, body, EncodedDatagram.mtuPayloadBytes, EncodedDatagram.asWhole, EncodedDatagram.Data,
     List.nil_append]
 
 lemma wire_fitting_fragment_count {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
     (frame : TunnelFrame) (mtu : Nat)
-    (fits : (wireEmission codec source frame mtu).MtuBytes ≤ mtu) :
+    (fits : (wireEmission codec source frame mtu).mtuPayloadBytes ≤ mtu) :
     (wireEmission codec source frame mtu).fragments.length = 1 := by
   dsimp only [wireEmission] at fits ⊢
   split
@@ -94,8 +94,8 @@ lemma wire_fitting_fragment_count {Key : Type} (codec : Codec Key) (source : Enc
     next missed =>
       simp only [if_neg missed] at fits
       have sameSize : ((bareEmission codec source frame).withPlannedFragments
-          (encodeIPFragmentHeader header 0) (fragmentCapacity header mtu)).MtuBytes =
-          (bareEmission codec source frame).MtuBytes := rfl
+          (encodeIPFragmentHeader header 0) (fragmentCapacity header mtu)).mtuPayloadBytes =
+          (bareEmission codec source frame).mtuPayloadBytes := rfl
       rw [sameSize] at fits
       contradiction
   next => rfl
@@ -118,78 +118,78 @@ lemma forwarded_header_unfragmented (source : EncodedDatagram) (nominal actual :
 
 lemma bare_emission_ip_properties {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
     (decoded : source.Decoded) (frame : TunnelFrame)
-    (shape : frame.body.IPsecOnly KnownIPv4Seal)
+    (shape : frame.body.IPsecOnly KnownIPv4SaTuple)
     (originalIP : frame.body.originalHeader = source.body.originalHeader)
     (originalEthernet : frame.body.originalEthernet = source.body.originalEthernet)
-    (coherent : frame.HeadersCoherent) (limit : Nat → Nat)
+    (coherent : frame.HeadersWellFormed) (limit : Nat → Nat)
     (budget : MultiProtocolForwarding.BodySizeBudget limit frame.body)
     (actual : PacketPolicy.Packet) (visible : frame.visibleHeader = some actual) :
     (bareEmission codec source frame).body =
-      .datagram { actual with networkBytes := some (bareEmission codec source frame).Raw.length } ∧
+      .datagram { actual with l3PacketBytes := some (bareEmission codec source frame).Raw.length } ∧
     NetworkHeaderMatches actual (bareEmission codec source frame).networkHeader
       (bareEmission codec source frame).Data.length ∧
     (bareEmission codec source frame).UnfragmentedHeader := by
-  obtain ⟨nominal, nominalVisible, identity⟩ := frame.coherent_visible coherent actual visible
+  obtain ⟨nominal, nominalVisible, identity⟩ := frame.well_formed_visible coherent actual visible
   cases body : frame.body with
   | datagram header =>
     have same : nominal = header := by
-      simpa only [body, Body.visibleHeader, Option.some.injEq] using nominalVisible.symm
+      simpa only [body, EncapStack.visibleHeader, Option.some.injEq] using nominalVisible.symm
     subst nominal
-    have sourceBody := source_ip_body_from_original source decoded header (by simpa only [body, Body.originalHeader] using originalIP)
-    have actualSame : frame.activeHeader.getD header = actual := by
-      simpa only [TunnelFrame.visibleHeader, body, Body.visibleHeader, Option.some.injEq] using visible
+    have sourceBody := source_ip_body_from_original source decoded header (by simpa only [body, EncapStack.originalHeader] using originalIP)
+    have actualSame : frame.outerHeader.getD header = actual := by
+      simpa only [TunnelFrame.visibleHeader, body, EncapStack.visibleHeader, Option.some.injEq] using visible
     have fields := forwarded_network_header_matches source header actual sourceBody decoded identity
     simp only [bareEmission, body, actualSame, EncodedDatagram.Raw, EncodedDatagram.Data, List.length_append]
     refine ⟨by simp only [Nat.add_assoc], ?_, ?_⟩
     · simpa only [leafNetwork, EncodedDatagram.Data, List.length_append] using fields.2
     · exact fun ipv4 => forwarded_header_unfragmented source header actual sourceBody decoded identity ipv4
-  | ethernet header => simp [Body.visibleHeader, body] at nominalVisible
+  | ethernet header => simp [EncapStack.visibleHeader, body] at nominalVisible
   | ipsec association contents =>
-    have shapeAt : KnownIPv4Seal association ∧ contents.IPsecOnly KnownIPv4Seal ∧
-        contents.visibleHeader.isSome = true := by simpa only [body, Body.IPsecOnly] using shape
+    have shapeAt : KnownIPv4SaTuple association ∧ contents.IPsecOnly KnownIPv4SaTuple ∧
+        contents.visibleHeader.isSome = true := by simpa only [body, EncapStack.IPsecOnly] using shape
     obtain ⟨known, contentsShape, isIP⟩ := shapeAt
-    have same : nominal = outerHeader association.sender association.receiver "esp" 0 0 :=
-      by simpa only [body, Body.visibleHeader, Option.some.injEq] using nominalVisible.symm
+    have same : nominal = mkOuterHeader association.sender association.receiver "esp" 0 0 :=
+      by simpa only [body, EncapStack.visibleHeader, Option.some.injEq] using nominalVisible.symm
     subst nominal
-    have actualSame : frame.activeHeader.getD (outerHeader association.sender association.receiver "esp" 0 0) = actual := by
-      simpa only [TunnelFrame.visibleHeader, body, Body.visibleHeader, Option.some.injEq] using visible
+    have actualSame : frame.outerHeader.getD (mkOuterHeader association.sender association.receiver "esp" 0 0) = actual := by
+      simpa only [TunnelFrame.visibleHeader, body, EncapStack.visibleHeader, Option.some.injEq] using visible
     have senderBound : association.sender < 2^32 := known.1
     have actualIPv4 : actual.source < 2^32 := by rw [identity.source]; exact known.1
     have template : NetworkTemplate actual := by
       rw [identity.actual_is_nominal_with_hop]
       exact Or.inl ⟨known.1, known.2.1, by
-          simp only [outerHeader, InternetAddresses.headerWords]
+          simp only [mkOuterHeader, InternetAddresses.headerWords]
           split <;> omega,
         by
-          simp only [outerHeader, InternetAddresses.headerWords]
+          simp only [mkOuterHeader, InternetAddresses.headerWords]
           split <;> omega⟩
     have representable : HeaderRepresentable actual := by
       rw [identity.actual_is_nominal_with_hop]
-      exact ⟨identity.2, by simp [outerHeader]; omega, by simp [outerHeader]⟩
+      exact ⟨identity.2, by simp [mkOuterHeader]; omega, by simp [mkOuterHeader]⟩
     have protocol : ∃ number, protocolNumber actual.protocol = some number ∧ number < 256 := by
       rw [identity.actual_is_nominal_with_hop]
       exact ⟨50, rfl, by decide⟩
     have length := encoded_body_network_length codec source decoded frame.body shape originalIP
-      originalEthernet frame.activeHeader frame.hiddenHeaders coherent
+      originalEthernet frame.outerHeader frame.innerHeaders coherent
     have outerBudget := budget
     rw [body] at outerBudget
     obtain ⟨_, _, innerBytes, innerLength, innerBound, maximum⟩ := outerBudget
     have serializedLength : (encodeFrame codec source source.application frame).length =
         PacketLength.alignedWireLength 4 2 52 innerBytes := by
       simpa only [encodeFrame, body, networkLength, innerLength, Option.map_some,
-        Body.visibleHeader, Option.some.injEq] using length.1.symm
+        EncapStack.visibleHeader, Option.some.injEq] using length.1.symm
     have serializedBound : (encodeFrame codec source source.application frame).length ≤ 65535 := by
       rw [serializedLength]
       exact (PacketLength.aligned_wire_length_monotone 4 2 52 innerBound).trans maximum
-    let protectedBytes := protectedData codec source association contents frame.hiddenHeaders
-    have width := known_outer_header_size association known frame.activeHeader
+    let protectedBytes := protectedData codec source association contents frame.innerHeaders
+    have width := known_outer_header_size association known frame.outerHeader
       (by rw [actualSame]; exact identity) protectedBytes.length
     have totalLength : (encodeFrame codec source source.application frame).length =
         20 + protectedBytes.length := by
       rw [← bare_emission_raw codec source frame shape]
       simp only [bareEmission, body, EncodedDatagram.Raw, EncodedDatagram.Data, List.nil_append, List.length_append]
       change (encodeNetworkHeader
-        (frame.activeHeader.getD (outerHeader association.sender association.receiver "esp" 0 0))
+        (frame.outerHeader.getD (mkOuterHeader association.sender association.receiver "esp" 0 0))
         protectedBytes.length 0 0).length + protectedBytes.length = _
       rw [width.2]
     have headerWidth : networkHeaderSize actual = 20 := by rw [← actualSame]; exact width.1
@@ -203,50 +203,50 @@ lemma bare_emission_ip_properties {Key : Type} (codec : Codec Key) (source : Enc
     intro ipv4
     simp only [encodeNetworkHeader, ipv4, ↓reduceIte, encoded_ipv4_flags _ _ _ _ (by decide : 0 < 65536)]
     decide
-  | macsec association contents => simp only [body, Body.IPsecOnly] at shape
-  | macsecPdu association encryptFrames confidentialityOffset contents => simp only [body, Body.IPsecOnly] at shape
-  | carrier endpoint contents => simp only [body, Body.IPsecOnly] at shape
+  | macsecEncrypted association contents => simp only [body, EncapStack.IPsecOnly] at shape
+  | macsecWithOptions association encryptFrames confidentialityOffset contents => simp only [body, EncapStack.IPsecOnly] at shape
+  | l2Tunnel endpoint contents => simp only [body, EncapStack.IPsecOnly] at shape
 
 lemma reachable_visible_representable (source : EncodedDatagram) (decoded : source.Decoded)
-    (frame : TunnelFrame) (shape : frame.body.IPsecOnly KnownIPv4Seal)
+    (frame : TunnelFrame) (shape : frame.body.IPsecOnly KnownIPv4SaTuple)
     (original : frame.body.originalHeader = source.body.originalHeader)
-    (coherent : frame.HeadersCoherent) (actual : PacketPolicy.Packet)
+    (coherent : frame.HeadersWellFormed) (actual : PacketPolicy.Packet)
     (visible : frame.visibleHeader = some actual) : HeaderRepresentable actual := by
-  obtain ⟨nominal, nominalVisible, identity⟩ := frame.coherent_visible coherent actual visible
+  obtain ⟨nominal, nominalVisible, identity⟩ := frame.well_formed_visible coherent actual visible
   cases body : frame.body with
   | datagram header =>
-    have same : nominal = header := by simpa only [body, Body.visibleHeader, Option.some.injEq] using nominalVisible.symm
+    have same : nominal = header := by simpa only [body, EncapStack.visibleHeader, Option.some.injEq] using nominalVisible.symm
     subst nominal
     have sourceBody := source_ip_body_from_original source decoded header
-      (by simpa only [body, Body.originalHeader] using original)
+      (by simpa only [body, EncapStack.originalHeader] using original)
     have representable := (decoded_ip_header_properties source header sourceBody decoded).2.2.1
     rw [identity.actual_is_nominal_with_hop]
     exact ⟨identity.2, representable.2⟩
   | ipsec association contents =>
-    have same : nominal = outerHeader association.sender association.receiver "esp" 0 0 := by
-      simpa only [body, Body.visibleHeader, Option.some.injEq] using nominalVisible.symm
+    have same : nominal = mkOuterHeader association.sender association.receiver "esp" 0 0 := by
+      simpa only [body, EncapStack.visibleHeader, Option.some.injEq] using nominalVisible.symm
     subst nominal
-    have allShape : KnownIPv4Seal association ∧ contents.IPsecOnly KnownIPv4Seal ∧
-        contents.visibleHeader.isSome = true := by simpa only [body, Body.IPsecOnly] using shape
+    have allShape : KnownIPv4SaTuple association ∧ contents.IPsecOnly KnownIPv4SaTuple ∧
+        contents.visibleHeader.isSome = true := by simpa only [body, EncapStack.IPsecOnly] using shape
     have known := allShape.1
     rw [identity.actual_is_nominal_with_hop]
-    refine ⟨identity.2, ?_, by simp [outerHeader]⟩
-    simp only [outerHeader]
+    refine ⟨identity.2, ?_, by simp [mkOuterHeader]⟩
+    simp only [mkOuterHeader]
     intro outside
     have source := known.1
     omega
-  | ethernet header => simp only [body, Body.visibleHeader] at nominalVisible; cases nominalVisible
-  | macsec association contents => simp only [body, Body.IPsecOnly] at shape
-  | macsecPdu association encryptFrames confidentialityOffset contents => simp only [body, Body.IPsecOnly] at shape
-  | carrier endpoint contents => simp only [body, Body.IPsecOnly] at shape
+  | ethernet header => simp only [body, EncapStack.visibleHeader] at nominalVisible; cases nominalVisible
+  | macsecEncrypted association contents => simp only [body, EncapStack.IPsecOnly] at shape
+  | macsecWithOptions association encryptFrames confidentialityOffset contents => simp only [body, EncapStack.IPsecOnly] at shape
+  | l2Tunnel endpoint contents => simp only [body, EncapStack.IPsecOnly] at shape
 
 
 theorem wire_ip_reassembles {Key : Type} (codec : Codec Key) (source : EncodedDatagram)
     (decoded : source.Decoded) (frame : TunnelFrame)
-    (shape : frame.body.IPsecOnly KnownIPv4Seal)
+    (shape : frame.body.IPsecOnly KnownIPv4SaTuple)
     (originalIP : frame.body.originalHeader = source.body.originalHeader)
     (originalEthernet : frame.body.originalEthernet = source.body.originalEthernet)
-    (coherent : frame.HeadersCoherent) (limit : Nat → Nat)
+    (coherent : frame.HeadersWellFormed) (limit : Nat → Nat)
     (budget : MultiProtocolForwarding.BodySizeBudget limit frame.body)
     (actual : PacketPolicy.Packet) (visible : frame.visibleHeader = some actual)
     (mtu : Nat) (minimum : 1280 ≤ mtu) : (wireEmission codec source frame mtu).Reassembles mtu := by

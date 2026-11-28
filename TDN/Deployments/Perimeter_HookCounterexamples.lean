@@ -22,8 +22,6 @@ load_network_records outerPolicy : InterfacePolicy from "../../data/evidence/con
 
 load_network_records wrongPortPacket : PacketPolicy.Packet from "../../data/evidence/continuation/Perimeter_HookCounterexamples.json" ["wrongPortPacket"]
 
-deriving instance DecidableEq for Device
-
 def records := OuterToGray_Baseline.records
 
 lemma inner_plaintext_is_raw_forward_admitted :
@@ -31,29 +29,29 @@ lemma inner_plaintext_is_raw_forward_admitted :
       innerPolicy.defaultVerdict innerPacket = .allow := by
   native_decide
 
-lemma inner_plaintext_is_supported (base : Deployment) :
+lemma inner_plaintext_is_supported (base : MscNetwork) :
     (records.deployment base).Supported ((records.deployment base).Observe innerPacket) := by
   refine ⟨rfl, ?_⟩
   intro _ established
   exact False.elim ((by native_decide : ("new" : String) ≠ "established") established)
 
-lemma inner_plaintext_has_actual_gray_outbound_context (base : Deployment) :
+lemma inner_plaintext_has_actual_gray_outbound_context (base : MscNetwork) :
     (records.deployment base).HookContext innerInterface.id .outbound .forward innerPacket := by
   refine ⟨records.inventory, rfl, innerIface, ?_, rfl, innerInterface, ?_, rfl, rfl, ?_⟩
   · native_decide
   · close_check_with emptyDeploymentForChecks; native_decide
   · exact ⟨Or.inr (Or.inr (Or.inl rfl)), rfl⟩
 
-lemma inner_plaintext_is_accepted_at_gray_forward_hook (base : Deployment) :
+lemma inner_plaintext_is_accepted_at_gray_forward_hook (base : MscNetwork) :
     (records.deployment base).PermitsAtHook innerInterface.id .outbound .forward
       ((records.deployment base).Observe innerPacket) := by
   refine ⟨inner_plaintext_is_supported base,
     inner_plaintext_has_actual_gray_outbound_context base, ?_⟩
   refine ⟨innerPolicy, ?_, rfl, rfl, rfl, ?_, inner_plaintext_is_raw_forward_admitted⟩
   · close_check_with emptyDeploymentForChecks; native_decide
-  · unfold_check_parameters; native_decide
+  · close_check_with emptyDeploymentForChecks; native_decide
 
-lemma inner_plaintext_is_not_permitted_boundary_tunnel (base : Deployment) :
+lemma inner_plaintext_is_not_permitted_boundary_tunnel (base : MscNetwork) :
     ¬ (records.deployment base).PermittedTunnelTraffic
       ((records.deployment base).Observe innerPacket) := by
   have protocol : ¬ IPsecProtocol ((records.deployment base).Observe innerPacket) := by
@@ -74,33 +72,33 @@ lemma outer_pre_encryption_is_raw_forward_admitted :
       outerPolicy.defaultVerdict outerPacket = .allow := by
   native_decide
 
-lemma outer_pre_encryption_is_supported (base : Deployment) :
+lemma outer_pre_encryption_is_supported (base : MscNetwork) :
     (records.deployment base).Supported ((records.deployment base).Observe outerPacket) := by
   refine ⟨rfl, ?_⟩
   intro _ established
   exact False.elim ((by native_decide : ("new" : String) ≠ "established") established)
 
-lemma outer_pre_encryption_has_actual_black_outbound_context (base : Deployment) :
+lemma outer_pre_encryption_has_actual_black_outbound_context (base : MscNetwork) :
     (records.deployment base).HookContext outerInterface.id .outbound .forward outerPacket := by
   refine ⟨records.inventory, rfl, outerIface, ?_, rfl, outerInterface, ?_, rfl, rfl, ?_⟩
   · native_decide
   · close_check_with emptyDeploymentForChecks; native_decide
   · exact ⟨Or.inr (Or.inr (Or.inl rfl)), rfl⟩
 
-lemma outer_pre_encryption_is_accepted_at_black_forward_hook (base : Deployment) :
+lemma outer_pre_encryption_is_accepted_at_black_forward_hook (base : MscNetwork) :
     (records.deployment base).PermitsAtHook outerInterface.id .outbound .forward
       ((records.deployment base).Observe outerPacket) := by
   refine ⟨outer_pre_encryption_is_supported base,
     outer_pre_encryption_has_actual_black_outbound_context base, ?_⟩
   refine ⟨outerPolicy, ?_, rfl, rfl, rfl, ?_, outer_pre_encryption_is_raw_forward_admitted⟩
   · close_check_with emptyDeploymentForChecks; native_decide
-  · unfold_check_parameters; native_decide
+  · close_check_with emptyDeploymentForChecks; native_decide
 
-lemma outer_pre_encryption_destination_is_inner (base : Deployment) :
+lemma outer_pre_encryption_destination_is_inner (base : MscNetwork) :
     ((records.deployment base).Observe outerPacket).destinationDevice = some "V31B_I_B1" := by
   rfl
 
-lemma outer_pre_encryption_destination_is_not_intended_outer_peer (base : Deployment) :
+lemma outer_pre_encryption_destination_is_not_intended_outer_peer (base : MscNetwork) :
     ¬ (records.deployment base).IntendedPacketPeerAt outerInterface.id outerDevice.id
       ((records.deployment base).Observe outerPacket) := by
   rintro (peer | mka)
@@ -109,47 +107,47 @@ lemma outer_pre_encryption_destination_is_not_intended_outer_peer (base : Deploy
         Option.some.inj (assigned.symm.trans (outer_pre_encryption_destination_is_inner base))
       subst destination
       exact (show ¬ (records.deployment base).intendedPeer outerDevice.id "V31B_I_B1" from
-        by unfold_check_parameters; native_decide) intended
+        by close_check_with emptyDeploymentForChecks; native_decide) intended
     · cases member
   · obtain ⟨endpoint, member, _⟩ := mka
     cases member
 
-def prior_msc_boundary_interface_filtering (d : Deployment) (outerFirewallRequired : Bool)
+def prior_msc_boundary_interface_filtering (net : MscNetwork) (outerFirewallRequired : Bool)
     (firewallInternal : String → Bool) (localOuter : String → String) : Prop :=
-  d.AddressInventoryCoherent ∧ d.ProcessingCoherent ∧ d.UDPBindingsCoherent ∧
-  ∀ interface ∈ d.interfaces, d.InScope interface.device → ∀ device ∈ d.devices, d.InScope device.id → interface.device = device.id →
+  net.AddressInventoryWellFormed ∧ net.ProcessingWellFormed ∧ net.UDPBindingsWellFormed ∧
+  ∀ interface ∈ net.interfaces, ∀ device ∈ net.devices, interface.device = device.id →
     ((device.layer = some .outer ∧ interface.zone = .black) ∨
       (device.layer = some .inner ∧ interface.zone = .gray) ∨
       (device.layer = some .inner ∧ interface.zone = .red) ∨
       (device.kind = .outerFirewall ∧ outerFirewallRequired = true)) →
-    d.PolicyCoverage interface ∧ ∀ direction traffic, d.PermitsOnInterface interface.id direction traffic →
+    net.PolicyCoverage interface ∧ ∀ direction traffic, net.PermitsOnInterface interface.id direction traffic →
       (device.layer = some .outer → interface.zone = .black →
-        ((device.kind = .vpn → d.IPsecTraffic traffic ∨
-          ApprovedControl d device.id traffic) ∧
+        ((device.kind = .vpn → net.IPsecTraffic traffic ∨
+          ApprovedControl net device.id traffic) ∧
         (device.kind = .macsec → PacketMACsec traffic.packet ∨
-          ApprovedControl d device.id traffic) ∧
-        (direction = .outbound → d.IntendedPacketPeerAt interface.id device.id traffic))) ∧
+          ApprovedControl net device.id traffic) ∧
+        (direction = .outbound → net.IntendedPacketPeerAt interface.id device.id traffic))) ∧
       (device.layer = some .inner → interface.zone = .gray →
-        d.PermittedTunnelTraffic traffic ∨ AOApprovedControl d device.id traffic) ∧
+        net.PermittedTunnelTraffic traffic ∨ AOApprovedControl net device.id traffic) ∧
       (device.layer = some .inner → interface.zone = .red →
-        d.redService device.id traffic.packet.source traffic.packet.sourcePort ∨
-        d.redService device.id traffic.packet.destination traffic.packet.destinationPort) ∧
+        net.redService device.id traffic.packet.source traffic.packet.sourcePort ∨
+        net.redService device.id traffic.packet.destination traffic.packet.destinationPort) ∧
       (device.kind = .outerFirewall → outerFirewallRequired = true →
-        (d.PermittedTunnelTraffic traffic ∨ ApprovedControl d device.id traffic) ∧
-        (direction = .inbound → ¬ ApprovedControl d device.id traffic →
+        (net.PermittedTunnelTraffic traffic ∨ ApprovedControl net device.id traffic) ∧
+        (direction = .inbound → ¬ ApprovedControl net device.id traffic →
           if firewallInternal interface.id then
-            LocalOuterAddress d device.id (localOuter device.id) traffic.packet.source
-          else LocalOuterAddress d device.id (localOuter device.id) traffic.packet.destination))
+            LocalOuterAddress net device.id (localOuter device.id) traffic.packet.source
+          else LocalOuterAddress net device.id (localOuter device.id) traffic.packet.destination))
 
 
 theorem prior_boundary_spec_rejects_the_valid_pre_encryption_hook
-    (base : Deployment) (required : Bool) (internal : String → Bool)
+    (base : MscNetwork) (required : Bool) (internal : String → Bool)
     (localOuter : String → String) :
     ¬ prior_msc_boundary_interface_filtering (records.deployment base) required internal localOuter := by
   intro complete
   have statement := complete.2.2.2 innerInterface
-    (by close_check_with emptyDeploymentForChecks; native_decide) (Or.inl rfl) innerDevice
-    (by close_check_with emptyDeploymentForChecks; native_decide) (Or.inl rfl) rfl
+    (by close_check_with emptyDeploymentForChecks; native_decide) innerDevice
+    (by close_check_with emptyDeploymentForChecks; native_decide) rfl
     (Or.inr (Or.inl ⟨rfl, rfl⟩))
   have allowed := (statement.2 .outbound ((records.deployment base).Observe innerPacket)
     ⟨.forward, inner_plaintext_is_accepted_at_gray_forward_hook base⟩).2.1 rfl rfl
@@ -168,26 +166,26 @@ lemma wrong_service_port_has_actual_selected_reqid :
         wrongPortPacket).map DataPlaneForwarding.IpsecPolicy.id := by
   native_decide
 
-lemma wrong_service_port_is_supported (base : Deployment) :
+lemma wrong_service_port_is_supported (base : MscNetwork) :
     (records.deployment base).Supported ((records.deployment base).Observe wrongPortPacket) := by
   refine ⟨rfl, ?_⟩
   intro _ established
   exact False.elim ((by native_decide : ("new" : String) ≠ "established") established)
 
-lemma wrong_service_port_has_actual_gray_outbound_context (base : Deployment) :
+lemma wrong_service_port_has_actual_gray_outbound_context (base : MscNetwork) :
     (records.deployment base).HookContext innerInterface.id .outbound .forward wrongPortPacket := by
   refine ⟨records.inventory, rfl, innerIface, ?_, rfl, innerInterface, ?_, rfl, rfl, ?_⟩
   · native_decide
   · close_check_with emptyDeploymentForChecks; native_decide
   · exact ⟨Or.inr (Or.inr (Or.inl rfl)), rfl⟩
 
-lemma wrong_service_port_is_accepted_at_gray_forward_hook (base : Deployment) :
+lemma wrong_service_port_is_accepted_at_gray_forward_hook (base : MscNetwork) :
     (records.deployment base).PermitsAtHook innerInterface.id .outbound .forward
       ((records.deployment base).Observe wrongPortPacket) := by
   refine ⟨wrong_service_port_is_supported base,
     wrong_service_port_has_actual_gray_outbound_context base, ?_⟩
   refine ⟨innerPolicy, ?_, rfl, rfl, rfl, ?_, wrong_service_port_is_raw_forward_admitted⟩
   · close_check_with emptyDeploymentForChecks; native_decide
-  · unfold_check_parameters; native_decide
+  · close_check_with emptyDeploymentForChecks; native_decide
 
 end TDN.Deployments.Perimeter_HookCounterexamples

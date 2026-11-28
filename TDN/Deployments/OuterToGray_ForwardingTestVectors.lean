@@ -17,20 +17,20 @@ structure ForwardCase where
   bytes : Nat
 
 def ForwardCase.entry (sample : ForwardCase) : MultiProtocolForwarding.TunnelForwardingState :=
-  { iface := sample.entryIface, datapathStage := .received, enteredIface := sample.entryIface
-    frame := { payload := 1, originDomain := 1, body := .datagram sample.header }, authenticated := [], tracking := "new" }
+  { iface := sample.entryIface, datapathStage := .received, ingressIface := sample.entryIface
+    frame := { payload := 1, originDomain := 1, body := .datagram sample.header }, authenticatedInboundPolicies := [], conntrackState := "new" }
 
 def ForwardCase.entered (sample : ForwardCase) : MultiProtocolForwarding.TunnelForwardingState :=
   { sample.entry with
-    initialEntry := false
+    isInitialEntry := false
     datapathStage := .ingress
-    enteredIface := sample.entryIface
-    authenticated := []
-    tracking := "new" }
+    ingressIface := sample.entryIface
+    authenticatedInboundPolicies := []
+    conntrackState := "new" }
 
 def ForwardCase.routed (sample : ForwardCase) (records : Records) : MultiProtocolForwarding.TunnelForwardingState :=
   { sample.entered with
-    initialEntry := false
+    isInitialEntry := false
     iface := sample.route.egress
     datapathStage := .routed
     frame := records.configuration.forwardedFrame sample.entered.frame }
@@ -43,7 +43,7 @@ def ForwardCase.context (sample : ForwardCase) (records : Records) : PacketProce
 def ForwardCase.packet (sample : ForwardCase) (records : Records) : PacketPolicy.Packet :=
   (sample.context records).Packet records.configuration
 
-def ForwardCase.Checks (sample : ForwardCase) (records : Records) (base : Deployment) : Prop :=
+def ForwardCase.Checks (sample : ForwardCase) (records : Records) (base : MscNetwork) : Prop :=
   sample.interface ∈ records.interfaces ∧ sample.interface.HookApplies .forward .inbound ∧
   sample.route.ingress = sample.entryIface ∧
   DataPlaneForwarding.SelectedFibRoute records.routes sample.route sample.header ∧
@@ -52,7 +52,7 @@ def ForwardCase.Checks (sample : ForwardCase) (records : Records) (base : Deploy
   (sample.context records).raw.PreHookValid (sample.packet records) .forward ∧
   DeviceIngressAttachment records.inventory sample.entryIface ∧
   ¬ (records.deployment base).InboundIPsecRequired records.inventory sample.entryIface (sample.context records).header ∧
-  (sample.packet records).networkBytes = some sample.bytes ∧
+  (sample.packet records).l3PacketBytes = some sample.bytes ∧
   (∃ interface ∈ records.interfaces, interface.id = records.ifaceName sample.entryIface ∧ interface.mtu = some sample.entryMtu) ∧
   sample.bytes ≤ sample.entryMtu ∧
   (∃ interface ∈ records.interfaces, interface.id = records.ifaceName sample.route.egress ∧ interface.mtu = some sample.exitMtu) ∧
@@ -66,13 +66,13 @@ def ForwardCase.Checks (sample : ForwardCase) (records : Records) (base : Deploy
       policy.PermitsTraffic ((records.deployment base).Observe (sample.packet records)))
 
 set_option synthInstance.maxSize 2048 in
-instance (sample : ForwardCase) (records : Records) (base : Deployment) :
+instance (sample : ForwardCase) (records : Records) (base : MscNetwork) :
     Decidable (sample.Checks records base) := by
-  unfold ForwardCase.Checks Deployment.ContextLocation Interface.HookApplies HookDirection InterfacePolicy.PermitsTraffic
+  unfold ForwardCase.Checks MscNetwork.ContextLocation Interface.HookApplies HookDirection InterfacePolicy.PermitsTraffic
   dsimp only [ForwardCase.context]
   infer_instance
 
-lemma observed_packet_is_supported (records : Records) (base : Deployment) (packet : PacketPolicy.Packet)
+lemma observed_packet_is_supported (records : Records) (base : MscNetwork) (packet : PacketPolicy.Packet)
     (fresh : packet.connectionState = "new") :
     (records.deployment base).Supported ((records.deployment base).Observe packet) := by
   refine ⟨rfl, ?_⟩
@@ -82,7 +82,7 @@ lemma observed_packet_is_supported (records : Records) (base : Deployment) (pack
   exact False.elim ((by native_decide : ("new" : String) ≠ "established") established)
 
 lemma checked_forward_case_is_eligible_and_accepted (sample : ForwardCase) (records : Records)
-    (base : Deployment) (unique : InterfaceIDsUnique records.interfaces)
+    (base : MscNetwork) (unique : InterfaceIDsUnique records.interfaces)
     (checks : sample.Checks records base) :
     (records.deployment base).PacketEligibleAt sample.interface .inbound .forward
         ((records.deployment base).Observe (sample.packet records)) ∧
@@ -90,10 +90,10 @@ lemma checked_forward_case_is_eligible_and_accepted (sample : ForwardCase) (reco
         ((records.deployment base).Observe (sample.packet records)) := by
   obtain ⟨member, applies, entry, selected, ttl, bounded, location, raw, attachment, noRequired,
     bytes, receiveMtu, receiveBound, sendMtu, sendBound, sizes, permits⟩ := checks
-  have received : MultiProtocolForwarding.TunnelForwardingStep records.configuration sample.entry .receive sample.entered :=
-    .receive rfl rfl "new"
-  have routed : MultiProtocolForwarding.TunnelForwardingStep records.configuration sample.entered .route (sample.routed records) :=
-    .route sample.route rfl rfl selected entry
+  have received : DeviceDatapath.Step records.configuration sample.entry .receive sample.entered :=
+    .receive (DeviceDatapath.mem_receive rfl rfl "new" (List.Mem.head _))
+  have routed : DeviceDatapath.Step records.configuration sample.entered .route (sample.routed records) :=
+    .routing (IpRouting.mem_transit sample.route rfl rfl ⟨selected, entry⟩ ttl)
   have supported : (records.deployment base).SupportedAt sample.interface .inbound (sample.context records)
       ((records.deployment base).Observe (sample.packet records)) := by
     refine ⟨records.inventory, rfl, member, applies, ?_, location, raw, rfl,
@@ -102,7 +102,6 @@ lemma checked_forward_case_is_eligible_and_accepted (sample : ForwardCase) (reco
     · intro incoming visible
       have same : incoming = sample.header := Option.some.inj visible.symm
       subst incoming
-      intro _
       exact ttl
     · exact (selected_route_depends_on_destination records.routes sample.route sample.header
         (sample.context records).header rfl).mp selected
@@ -123,7 +122,9 @@ lemma checked_forward_case_is_eligible_and_accepted (sample : ForwardCase) (reco
     eligible_routed_packet_has_hook_context _ _ _ _ _ supported, ?_⟩
   obtain ⟨policy, policyMember, name, direction, hook, only⟩ :=
     device_policies_cover_hooks records.inventory records.interfaces records.ifaceIndex unique
-      sample.interface member .inbound .forward applies
+      sample.interface member
+      (hook_context_registers_interface _ (eligible_routed_packet_has_hook_context _ _ _ _ _ supported))
+      .inbound .forward applies
   exact ⟨policy, policyMember, name, direction, hook, only, permits policy policyMember name direction hook⟩
 
 end TDN.Deployments.OuterToGray_DeviceModel

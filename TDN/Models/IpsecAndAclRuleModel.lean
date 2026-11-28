@@ -10,7 +10,7 @@ structure Packet where
   egress : String
   sourcePort : Nat
   destinationPort : Nat
-  ipv4HeaderWords : Nat
+  ipv4Ihl : Nat
   matchedInboundPolicyIds : List Nat
   matchedOutboundPolicyIds : List Nat
   connectionState : String
@@ -21,7 +21,7 @@ structure Packet where
   etherType : Option Nat := none
   payloadBytes : Option (List UInt8) := none
   connectionId : Option String := none
-  networkBytes : Option Nat := none
+  l3PacketBytes : Option Nat := none
   ipv4FragmentOffset : Option Nat := none
   deriving DecidableEq
 
@@ -42,10 +42,10 @@ def Packet.IPv4FragmentOffsetDecoded (packet : Packet) (header : List UInt8) : P
 
 def Packet.IPsecUDPFraming (packet : Packet) : Prop :=
   packet.source < 2^32 ∧ packet.destination < 2^32 ∧
-  packet.ipv4HeaderWords = 5 ∧ packet.ipv4FragmentOffset = some 0 ∧
+  packet.ipv4Ihl = 5 ∧ packet.ipv4FragmentOffset = some 0 ∧
   packet.protocol = "udp" ∧
   ∃ bytes, packet.payloadBytes = some bytes ∧
-    packet.networkBytes = some (28 + bytes.length) ∧
+    packet.l3PacketBytes = some (28 + bytes.length) ∧
     ((packet.destinationPort = 500 ∧ IKEHeader bytes) ∨
       (packet.destinationPort = 4500 ∧ 8 ≤ bytes.length ∧
         (bytes.take 4 ≠ [0, 0, 0, 0] ∨
@@ -57,10 +57,10 @@ instance (packet : Packet) : Decidable packet.IPsecUDPFraming := by
 
 def Packet.IPsecUDPFramingWithOptions (packet : Packet) : Prop :=
   packet.source < 2^32 ∧ packet.destination < 2^32 ∧
-  5 ≤ packet.ipv4HeaderWords ∧ packet.ipv4HeaderWords ≤ 15 ∧
+  5 ≤ packet.ipv4Ihl ∧ packet.ipv4Ihl ≤ 15 ∧
   packet.ipv4FragmentOffset = some 0 ∧ packet.protocol = "udp" ∧
   ∃ bytes, packet.payloadBytes = some bytes ∧
-    packet.networkBytes = some (4 * packet.ipv4HeaderWords + 8 + bytes.length) ∧
+    packet.l3PacketBytes = some (4 * packet.ipv4Ihl + 8 + bytes.length) ∧
     ((packet.destinationPort = 500 ∧ IKEHeader bytes) ∨
       (packet.destinationPort = 4500 ∧ 8 ≤ bytes.length ∧
         (bytes.take 4 ≠ [0, 0, 0, 0] ∨
@@ -103,14 +103,14 @@ inductive MatchCondition where
   | egress (name : String)
   | sourcePorts (ports : List Nat)
   | destinationPorts (ports : List Nat)
-  | ipv4HeaderWords (words : Nat)
+  | ipv4Ihl (words : Nat)
   | ipv6NextHeaders (values : List Nat)
   | icmpType (value : Nat)
   | icmpCode (value : Nat)
   | hopLimit (value : Nat)
   | etherTypes (values : List Nat)
   | connectionId (value : String)
-  | networkBytesRange (low high : Nat)
+  | l3PacketBytesRange (low high : Nat)
   | ipsecUDPFraming
   | ipsecUDPFramingWithOptions
   | ipsecUDPReplyFramingWithOptions
@@ -131,20 +131,20 @@ def MatchCondition.matchesPacket : MatchCondition → Packet → Prop
   | .egress name, p => p.egress = name
   | .sourcePorts ports, p => p.sourcePort ∈ ports
   | .destinationPorts ports, p => p.destinationPort ∈ ports
-  | .ipv4HeaderWords words, p => p.ipv4HeaderWords = words
+  | .ipv4Ihl words, p => p.ipv4Ihl = words
   | .ipv6NextHeaders values, p => p.ipv6NextHeader ∈ values
   | .icmpType value, p => p.icmpType = value
   | .icmpCode value, p => p.icmpCode = value
   | .hopLimit value, p => p.hopLimit = value
   | .etherTypes values, p => ∃ value, p.etherType = some value ∧ value ∈ values
   | .connectionId value, p => p.connectionId = some value
-  | .networkBytesRange low high, p => ∃ bytes, p.networkBytes = some bytes ∧ low ≤ bytes ∧ bytes ≤ high
+  | .l3PacketBytesRange low high, p => ∃ bytes, p.l3PacketBytes = some bytes ∧ low ≤ bytes ∧ bytes ≤ high
   | .ipsecUDPFraming, p => p.IPsecUDPFraming
   | .ipsecUDPFramingWithOptions, p => p.IPsecUDPFramingWithOptions
   | .ipsecUDPReplyFramingWithOptions, p => p.IPsecUDPReplyFramingWithOptions
   | .mkaFraming actorSCI, p => p.MKAFraming actorSCI
   | .ethernetHeaderBytes bytes, p => p.protocol = "ethernet" ∧
-      ∃ payload, p.payloadBytes = some payload ∧ p.networkBytes = some (bytes + payload.length)
+      ∃ payload, p.payloadBytes = some payload ∧ p.l3PacketBytes = some (bytes + payload.length)
   | .payloadBytesRange low high, p =>
       ∃ bytes, p.payloadBytes = some bytes ∧ low ≤ bytes.length ∧ bytes.length ≤ high
   | .payloadByteEquals offset value, p =>
@@ -157,29 +157,29 @@ instance (a : MatchCondition) (p : Packet) : Decidable (a.matchesPacket p) := by
   cases a <;> unfold MatchCondition.matchesPacket <;> infer_instance
 
 structure PacketAclRule where
-  atoms : List MatchCondition
+  matchConditions : List MatchCondition
   verdict : Filter.Verdict
   deriving DecidableEq, Repr
 
 def PacketAclRule.toFilter (r : PacketAclRule) : Filter.FirstMatchRule Packet :=
-  ⟨fun p => r.atoms.all (fun a => decide (a.matchesPacket p)), r.verdict⟩
+  ⟨fun p => r.matchConditions.all (fun a => decide (a.matchesPacket p)), r.verdict⟩
 
 abbrev AclAllows (rules : List PacketAclRule) (fallback : Filter.Verdict) (packet : Packet) : Prop :=
   Filter.evaluate (rules.map PacketAclRule.toFilter) fallback packet = .allow
 
-lemma matching_atom {r : PacketAclRule} {p : Packet}
-    (matched : r.toFilter.accepts p = true) {a : MatchCondition} (member : a ∈ r.atoms) :
+lemma matching_condition {r : PacketAclRule} {p : Packet}
+    (matched : r.toFilter.accepts p = true) {a : MatchCondition} (member : a ∈ r.matchConditions) :
     a.matchesPacket p := by
   have all := List.all_eq_true.mp matched
   exact of_decide_eq_true (all a member)
 
 def OutboundGuard (r : PacketAclRule) (inside outside : String) : Prop :=
-  .ingress inside ∈ r.atoms ∧ .egress outside ∈ r.atoms ∧
-  ∃ a ∈ r.atoms, match a with | .outboundPolicy _ => True | _ => False
+  .ingress inside ∈ r.matchConditions ∧ .egress outside ∈ r.matchConditions ∧
+  ∃ a ∈ r.matchConditions, match a with | .outboundPolicy _ => True | _ => False
 
 def InboundGuard (r : PacketAclRule) (inside outside : String) : Prop :=
-  .ingress outside ∈ r.atoms ∧ .egress inside ∈ r.atoms ∧
-  ∃ a ∈ r.atoms, match a with | .inboundPolicy _ => True | _ => False
+  .ingress outside ∈ r.matchConditions ∧ .egress inside ∈ r.matchConditions ∧
+  ∃ a ∈ r.matchConditions, match a with | .inboundPolicy _ => True | _ => False
 
 def RequiresIpsecPolicyMatch (r : PacketAclRule) (inside outside : String) : Prop :=
   OutboundGuard r inside outside ∨ InboundGuard r inside outside
@@ -200,14 +200,14 @@ lemma guarded_rule_protects {r : PacketAclRule} {inside outside : String} {p : P
     (guard : RequiresIpsecPolicyMatch r inside outside) (matched : r.toFilter.accepts p = true) :
     ProtectedForward inside outside p := by
   rcases guard with ⟨hin, hout, a, ha, hkind⟩ | ⟨hin, hout, a, ha, hkind⟩
-  · have pi : p.ingress = inside := matching_atom matched hin
-    have po : p.egress = outside := matching_atom matched hout
-    have policyEvidence := matching_atom matched ha
+  · have pi : p.ingress = inside := matching_condition matched hin
+    have po : p.egress = outside := matching_condition matched hout
+    have policyEvidence := matching_condition matched ha
     cases a <;> simp only at hkind <;> try contradiction
     exact Or.inl ⟨pi, po, _, policyEvidence⟩
-  · have pi : p.ingress = outside := matching_atom matched hin
-    have po : p.egress = inside := matching_atom matched hout
-    have policyEvidence := matching_atom matched ha
+  · have pi : p.ingress = outside := matching_condition matched hin
+    have po : p.egress = inside := matching_condition matched hout
+    have policyEvidence := matching_condition matched ha
     cases a <;> simp only at hkind <;> try contradiction
     exact Or.inr ⟨pi, po, _, policyEvidence⟩
 

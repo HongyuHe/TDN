@@ -1,39 +1,35 @@
-import TDN.Models.EncapStackPreservation
+import TDN.Models.IpEnclaveForwarding
 
-namespace TDN.DataPlaneForwarding
+namespace TDN.MultiProtocolForwarding
+open DataPlaneForwarding (DataPlaneModel)
 
-def AuthenticationMatches (c : DataPlaneModel) (s : ForwardingState) : Prop :=
-  ∀ id ∈ s.authenticated, ∃ association ∈ c.ingressPolicies s.frame.enteredIface,
-    association.id = id ∧ association.matches s.frame.packet = true
+def AuthenticationMatches (tables : DataPlaneModel) (s : TunnelForwardingState) : Prop :=
+  ∀ header, s.frame.body.visibleHeader = some header →
+    ∀ id ∈ s.authenticatedInboundPolicies, ∃ policy ∈ tables.ingressPolicies s.ingressIface,
+      policy.id = id ∧ policy.matches header = true
 
-def ProcessingAuthenticationMatches (c : DataPlaneModel) (s : ForwardingState) : Prop :=
+def ProcessingAuthenticationMatches (tables : DataPlaneModel) (s : TunnelForwardingState) : Prop :=
   match s.datapathStage with
-  | .ingress | .routed | .filtered | .localInput | .delivered => AuthenticationMatches c s
+  | .ingress | .routed | .filtered | .localInput | .delivered => AuthenticationMatches tables s
+  | .localOutput | .outputRouted => s.authenticatedInboundPolicies = []
   | _ => True
 
-lemma step_preserves_authentication_selectors (c : DataPlaneModel) :
-    (lts c).TrInv (ProcessingAuthenticationMatches c) := by
-  intro before action after step initial
-  cases step <;> simp only [ProcessingAuthenticationMatches] at initial ⊢
-  case receive =>
-    simp [AuthenticationMatches]
-  case route => exact initial
-  case filter => exact initial
-  case outputFilter => simp [AuthenticationMatches]
-  case decrypt a sa header rest tracking configured installed bound received src dst esp selected =>
-    intro id member
-    have same : id = a.id := by simpa using member
-    subst id
-    exact ⟨a, configured, rfl, selected⟩
-  case deliverToLocalHost => exact initial
-  case deliver => exact initial
+lemma step_preserves_authentication_selectors (tables : DataPlaneModel) :
+    (DeviceDatapath.lts (ipsecOnly tables)).TrInv (ProcessingAuthenticationMatches tables) := by
+  intro s action t edge valid
+  cases_datapath edge <;>
+    simp_all [ProcessingAuthenticationMatches, AuthenticationMatches, ipsecOnly,
+      TunnelForwardingModel.restoredFrame, TunnelForwardingModel.forwardedFrame,
+      TunnelForwardingModel.visibleHeader, LayeredFrame.EncapStack.visibleHeader]
+  case decryptIPsecDecision =>
+    obtain ⟨configured, _, _, matched⟩ := ‹_ ∧ _ ∧ _ ∧ _›
+    exact ⟨_, configured, rfl, matched⟩
 
-theorem forwarding_preserves_authentication_selectors (c : DataPlaneModel)
-    {before after : ForwardingState} {actions : List ForwardingAction}
-    (run : (lts c).MTr before actions after)
-    (initial : ProcessingAuthenticationMatches c before) :
-    ProcessingAuthenticationMatches c after :=
-  Cslib.LTS.mtrInv_of_trInv (step_preserves_authentication_selectors c)
-    before actions after run initial
+theorem forwarding_preserves_authentication_selectors (tables : DataPlaneModel)
+    {before after : TunnelForwardingState} {actions : List TunnelForwardingAction}
+    (run : (DeviceDatapath.lts (ipsecOnly tables)).MTr before actions after)
+    (initial : ProcessingAuthenticationMatches tables before) :
+    ProcessingAuthenticationMatches tables after :=
+  Cslib.LTS.mtrInv_of_trInv (step_preserves_authentication_selectors tables) _ _ _ run initial
 
-end TDN.DataPlaneForwarding
+end TDN.MultiProtocolForwarding

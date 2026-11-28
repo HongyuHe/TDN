@@ -11,7 +11,7 @@ set_option maxRecDepth 1000000
 
 load_network_records outerGrayInterfaces : List Interface from "../../data/evidence/continuation/OuterToGray_SharedCases.json" ["outerGrayInterfaces"]
 
-lemma all_applicable_gray_interfaces_are_listed (base : Deployment) :
+lemma all_applicable_gray_interfaces_are_listed (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         interface ∈ outerGrayInterfaces := by

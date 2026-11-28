@@ -11,6 +11,7 @@ def main():
     (ROOT / '.lavish/theorem-hierarchy').mkdir(parents=True, exist_ok=True)
     commands = [
         ['lake', 'build', 'TDN'],
+        [sys.executable, 'scripts/publication/update_application_records.py'],
         [sys.executable, 'scripts/publication/update_model_catalog.py'],
         [sys.executable, 'scripts/publication/update_requirement_map.py'],
         ['lake', 'env', 'lean', 'scripts/publication/hierarchy/ExportDependencies.lean'],

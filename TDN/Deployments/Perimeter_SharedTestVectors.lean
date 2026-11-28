@@ -1,4 +1,4 @@
-import TDN.Import.CompiledDecide
+import TDN.Deployments.DeviceCheckDefaults
 import TDN.Deployments.Perimeter_SharedData
 import TDN.Deployments.Perimeter_ForwardingTestVectors
 
@@ -16,55 +16,55 @@ load_network_records firewallOutsideOutput : ForwardCase from "../../data/eviden
 load_network_records firewallOutsideInput : ForwardCase from "../../data/evidence/continuation/BoundaryApplicationShared.json" ["firewallOutsideInput"]
 load_network_records firewallWrongSource : ForwardCase from "../../data/evidence/continuation/BoundaryApplicationShared.json" ["firewallWrongSource"]
 
-lemma local_hook_checks (base : Deployment) :
+lemma local_hook_checks (base : MscNetwork) :
     ForwardHookChecks redHTTP records (deployment base) .inbound ∧
       ForwardHookChecks redWrongPort records (deployment base) .inbound ∧
       ForwardHookChecks firewallInside records (deployment base) .inbound ∧
       ForwardHookChecks firewallOutsideOutput records (deployment base) .outbound ∧
       ForwardHookChecks firewallOutsideInput records (deployment base) .inbound ∧
       ForwardHookChecks firewallWrongSource records (deployment base) .inbound := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma red_http_ordered_allowance (base : Deployment) :
+lemma red_http_ordered_allowance (base : MscNetwork) :
     ∀ policy ∈ (deployment base).policies, policy.interface = redHTTP.interface.id →
       policy.direction = .inbound → policy.hook = .forward →
         Filter.evaluate (policy.rules.map PacketPolicy.PacketAclRule.toFilter)
           policy.defaultVerdict (redHTTP.packet records) = .allow := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma firewall_inside_ordered_allowance (base : Deployment) :
+lemma firewall_inside_ordered_allowance (base : MscNetwork) :
     ∀ policy ∈ (deployment base).policies, policy.interface = firewallInside.interface.id →
       policy.direction = .inbound → policy.hook = .forward →
         Filter.evaluate (policy.rules.map PacketPolicy.PacketAclRule.toFilter)
           policy.defaultVerdict (firewallInside.packet records) = .allow := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma firewall_outside_output_ordered_allowance (base : Deployment) :
+lemma firewall_outside_output_ordered_allowance (base : MscNetwork) :
     ∀ policy ∈ (deployment base).policies, policy.interface = firewallOutsideOutput.interface.id →
       policy.direction = .outbound → policy.hook = .forward →
         Filter.evaluate (policy.rules.map PacketPolicy.PacketAclRule.toFilter)
           policy.defaultVerdict (firewallOutsideOutput.packet records) = .allow := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma firewall_outside_input_ordered_allowance (base : Deployment) :
+lemma firewall_outside_input_ordered_allowance (base : MscNetwork) :
     ∀ policy ∈ (deployment base).policies, policy.interface = firewallOutsideInput.interface.id →
       policy.direction = .inbound → policy.hook = .forward →
         Filter.evaluate (policy.rules.map PacketPolicy.PacketAclRule.toFilter)
           policy.defaultVerdict (firewallOutsideInput.packet records) = .allow := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma red_wrong_port_ordered_denial (base : Deployment) :
+lemma red_wrong_port_ordered_denial (base : MscNetwork) :
     ∀ policy ∈ (deployment base).policies, policy.interface = redWrongPort.interface.id →
       policy.direction = .inbound → policy.hook = .forward →
         Filter.evaluate (policy.rules.map PacketPolicy.PacketAclRule.toFilter)
           policy.defaultVerdict (redWrongPort.packet records) = .deny := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma firewall_wrong_source_ordered_denial (base : Deployment) :
+lemma firewall_wrong_source_ordered_denial (base : MscNetwork) :
     ∀ policy ∈ (deployment base).policies, policy.interface = firewallWrongSource.interface.id →
       policy.direction = .inbound → policy.hook = .forward →
         Filter.evaluate (policy.rules.map PacketPolicy.PacketAclRule.toFilter)
           policy.defaultVerdict (firewallWrongSource.packet records) = .deny := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
 end TDN.Deployments.Perimeter_Shared

@@ -11,9 +11,9 @@ lemma ip_peer_tag_checks : DataPlaneForwarding.TableDrivenPeerTagAgreement devic
 lemma ip_peer_wire_tag_agreement : DataPlaneForwarding.PeerTagAgreement config.ip :=
   DataPlaneForwarding.table_driven_peer_tag_agreement_sound devices ifaces routes links [] ip_peer_tag_checks
 
-theorem reachable_ipsec_seals_have_actual_transmit_provenance
+theorem reachable_ipsec_sa_tuples_have_actual_transmit_provenance
     {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (source : Requirements.MultiProtocolRedOrigin redSources start) (run : (lts config).MTr start actions finish) :
+    (source : Requirements.MultiProtocolRedOrigin redSources start) (run : (DeviceDatapath.lts config).MTr start actions finish) :
     ProducedIPBodies config finish.frame.body := by
   apply all_traces_preserve_ip_provenance config run
   rcases source.2.2.2 with ⟨_, header, plain⟩ | ⟨_, header, plain⟩ <;>
@@ -40,48 +40,49 @@ lemma output_checks : DataPlaneForwarding.TableDrivenOutputChecks devices ifaces
 lemma outer_route_checks : DataPlaneForwarding.TableDrivenOuterRoutes devices ifaces routes := by
   unfold DataPlaneForwarding.TableDrivenOuterRoutes devices ifaces routes; native_decide
 
-lemma ip_local_conditions : DataPlaneForwarding.PerHopEncapConditions config.ip expectedEncapStack := by
+lemma ip_local_conditions : DataPlaneForwarding.IpEncapConditions config.ip expectedEncapStack := by
+  apply ip_conditions_from_routed_checks devices ifaces routes links bridges
   exact DataPlaneForwarding.local_stack_conditions_of_routed_finite_checks devices ifaces routes links []
     route_owner_checks link_stack_checks (by simp)
     (by unfold devices; native_decide) forward_checks output_checks outer_route_checks
 
-lemma mac_transmit_checks : ∀ iface ∈ macIfaces, MACTransmitCheck ifaces iface := by
-  unfold macIfaces ifaces; native_decide
+lemma mac_transmit_checks : ∀ iface ∈ macsecPorts, MACTransmitCheck ifaces iface := by
+  unfold macsecPorts ifaces; native_decide
 
-lemma mac_receive_checks : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,
-    association.tag :: (DataPlaneForwarding.ifaceAt ifaces iface.logicalIface).stack =
-      (DataPlaneForwarding.ifaceAt ifaces iface.physicalIface).stack := by
-  unfold macIfaces ifaces; native_decide
+lemma mac_receive_checks : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,
+    association.tag :: (DataPlaneForwarding.ifaceAt ifaces iface.controlledPort).stack =
+      (DataPlaneForwarding.ifaceAt ifaces iface.commonPort).stack := by
+  unfold macsecPorts ifaces; native_decide
 
-lemma mac_role_checks : ∀ sender ∈ macIfaces, ∀ transmitted,
-    sender.transmitAssociation = some transmitted → ∀ receiver ∈ macIfaces,
+lemma mac_role_checks : ∀ sender ∈ macsecPorts, ∀ transmitted,
+    sender.transmitAssociation = some transmitted → ∀ receiver ∈ macsecPorts,
     ∀ association ∈ receiver.receiveAssociations, SameMACWireIdentity transmitted association →
     transmitted.tag = association.tag := by
-  simp [macIfaces, SameMACWireIdentity]
+  simp [macsecPorts, SameMACWireIdentity]
 
-lemma mac_secure_checks : ∀ iface ∈ macIfaces,
+lemma mac_secure_checks : ∀ iface ∈ macsecPorts,
     iface.settings.protectFrames = true ∧ iface.settings.encryptFrames = true ∧
-    iface.settings.confidentialityOffset = 0 ∧ iface.validateStrict = true := by
-  unfold macIfaces; native_decide
+    iface.settings.confidentialityOffset = 0 ∧ iface.isStrictValidation = true := by
+  unfold macsecPorts; native_decide
 
-lemma carrier_output_checks : ∀ carrier ∈ carriers,
-    (DataPlaneForwarding.ifaceAt ifaces carrier.virtualIface).stack =
-      (DataPlaneForwarding.ifaceAt ifaces carrier.routingIface).stack := by
-  unfold carriers ifaces; native_decide
+lemma l2_tunnel_output_checks : ∀ l2Tunnel ∈ l2Tunnels,
+    (DataPlaneForwarding.ifaceAt ifaces l2Tunnel.virtualIface).stack =
+      (DataPlaneForwarding.ifaceAt ifaces l2Tunnel.routingIface).stack := by
+  unfold l2Tunnels ifaces; native_decide
 
-lemma carrier_route_checks : CarrierRouteChecks devices ifaces routes carriers := by
-  unfold CarrierRouteChecks devices ifaces routes carriers; native_decide
+lemma l2_tunnel_route_checks : L2TunnelRouteChecks devices ifaces routes l2Tunnels := by
+  unfold L2TunnelRouteChecks devices ifaces routes l2Tunnels; native_decide
 
-lemma carrier_peer_checks : ∀ sender ∈ carriers, ∀ receiver ∈ carriers,
-    CarrierPeers sender receiver →
+lemma l2_tunnel_peer_checks : ∀ sender ∈ l2Tunnels, ∀ receiver ∈ l2Tunnels,
+    L2TunnelPeers sender receiver →
       (DataPlaneForwarding.ifaceAt ifaces sender.virtualIface).stack =
         (DataPlaneForwarding.ifaceAt ifaces receiver.virtualIface).stack := by
-  unfold carriers ifaces CarrierPeers; native_decide
+  unfold l2Tunnels ifaces L2TunnelPeers; native_decide
 
 lemma mixed_local_conditions : LocalConditions config expectedEncapStack :=
-  local_conditions_from_finite_checks devices ifaces routes links bridges macIfaces carriers
+  local_conditions_from_finite_checks devices ifaces routes links bridges macsecPorts l2Tunnels
     ip_local_conditions link_stack_checks bridge_stack_checks mac_transmit_checks mac_receive_checks
-    mac_role_checks mac_secure_checks carrier_output_checks carrier_route_checks carrier_peer_checks
+    mac_role_checks mac_secure_checks l2_tunnel_output_checks l2_tunnel_route_checks l2_tunnel_peer_checks
 
 lemma red_sources_checked : ∀ iface ∈ redSources, expectedEncapStack iface = [] ∧ config.ip.canOriginateTraffic iface := by
   unfold redSources expectedEncapStack config MultiProtocolForwarding.dataPlaneModelFromRecords DataPlaneForwarding.dataPlaneModelFromRecords
@@ -95,7 +96,7 @@ lemma black_ifaces_checked : ∀ iface ∈ blackIfaces, expectedEncapStack iface
 
 theorem every_red_origin_transmission_has_gray_or_black_protection
     {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (source : Requirements.MultiProtocolRedOrigin redSources start) (run : (lts config).MTr start actions finish)
+    (source : Requirements.MultiProtocolRedOrigin redSources start) (run : (DeviceDatapath.lts config).MTr start actions finish)
     (ready : finish.datapathStage = .egressReady) :
     (finish.iface ∈ grayIfaces → finish.frame.body.protectionLayers = [1]) ∧
     (finish.iface ∈ blackIfaces → finish.frame.body.protectionLayers = [2, 1]) := by
@@ -112,7 +113,7 @@ lemma outer_iface_shapes : ∀ iface ∈ ({} : DataPlaneForwarding.IfaceData) ::
 
 theorem actual_inner_encryption_precedes_outer {start finish : MultiProtocolForwarding.TunnelForwardingState}
     {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (source : Requirements.MultiProtocolRedOrigin redSources start) (run : (lts config).MTr start actions finish)
+    (source : Requirements.MultiProtocolRedOrigin redSources start) (run : (DeviceDatapath.lts config).MTr start actions finish)
     (ready : finish.datapathStage = .egressReady) (black : finish.iface ∈ blackIfaces) :
     MultiProtocolForwarding.OrderedEncryptions config 1 2 start actions finish :=
   Requirements.multi_protocol_black_transmission_has_ordered_encryptions config expectedEncapStack redSources blackIfaces
@@ -121,7 +122,7 @@ theorem actual_inner_encryption_precedes_outer {start finish : MultiProtocolForw
     source run ready black
 
 theorem every_mixed_forwarding_keeps_actual_layers {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}
-    (run : (lts config).MTr start actions finish)
+    (run : (DeviceDatapath.lts config).MTr start actions finish)
     (initial : EncapStackConsistent config expectedEncapStack start) :
     EncapStackConsistent config expectedEncapStack finish :=
   all_traces_preserve_stack config expectedEncapStack mixed_local_conditions run initial

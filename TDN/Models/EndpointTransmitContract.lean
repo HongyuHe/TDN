@@ -25,7 +25,7 @@ structure EmissionConditions (processing : Processing) : Prop where
     ∀ dontFragment, request.mode = .datagram dontFragment → datagrams.length = 1
   dfSize : ∀ request datagrams, processing.process request = .emitted datagrams →
     ∀ datagram ∈ datagrams, request.mode = .datagram true →
-      datagram.MtuBytes ≤ processing.sourceMtu request.iface
+      datagram.mtuPayloadBytes ≤ processing.sourceMtu request.iface
   dfHeader : ∀ request datagrams, processing.process request = .emitted datagrams →
     ∀ datagram ∈ datagrams, ∀ dontFragment, request.mode = .datagram dontFragment →
       match datagram.body with
@@ -44,7 +44,7 @@ structure ErrorConditions (processing : Processing) : Prop where
   mtuExceeded : ∀ request, processing.process request = .error .mtuExceeded →
     request.TemplateValid ∧
       (request.mode = .datagram true ∨ ∃ header, request.body = .ethernet header) ∧
-      processing.sourceMtu request.iface < request.MtuBytes ∧
+      processing.sourceMtu request.iface < request.mtuPayloadBytes ∧
       request.PacketSize ≤ request.ProtocolLimit
 
 lemma emitted_datagram_valid {processing : Processing} (conditions : EmissionConditions processing)

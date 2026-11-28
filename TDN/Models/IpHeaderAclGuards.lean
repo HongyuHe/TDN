@@ -3,14 +3,14 @@ import TDN.Models.IpsecAndAclRuleModel
 namespace TDN.PacketPolicy
 
 def ProtocolGuard (allowed : List String) (r : PacketAclRule) : Prop :=
-  ∃ name ∈ allowed, .protocol name ∈ r.atoms
+  ∃ name ∈ allowed, .protocol name ∈ r.matchConditions
 
 instance (allowed : List String) (r : PacketAclRule) : Decidable (ProtocolGuard allowed r) := by
   unfold ProtocolGuard
   infer_instance
 
 def UnicastGuard (external : String) (low high : Nat) (r : PacketAclRule) : Prop :=
-  ∃ a ∈ r.atoms, match a with
+  ∃ a ∈ r.matchConditions, match a with
     | .ingress name => name ≠ external
     | .destinationRange first last => last < low ∨ high < first
     | _ => False
@@ -34,11 +34,11 @@ theorem accepted_protocol (rules : List PacketAclRule) (allowed : List String)
   intro target member allow packet matched
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp member
   obtain ⟨name, permitted, atom⟩ := checked r hr allow
-  have equality : packet.protocol = name := matching_atom matched atom
+  have equality : packet.protocol = name := matching_condition matched atom
   exact equality ▸ permitted
 
 def ImmediateHeaderGuard (allowed : List Nat) (rule : PacketAclRule) : Prop :=
-  .ipv6NextHeaders allowed ∈ rule.atoms
+  .ipv6NextHeaders allowed ∈ rule.matchConditions
 
 instance (allowed : List Nat) (rule : PacketAclRule) : Decidable (ImmediateHeaderGuard allowed rule) := by
   unfold ImmediateHeaderGuard
@@ -51,15 +51,15 @@ theorem accepted_immediate_header (rules : List PacketAclRule) (allowed : List N
     (fun p => p.ipv6NextHeader ∈ allowed) ?_ p accepted
   intro target member allow packet matched
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp member
-  exact matching_atom matched (checked r hr allow)
+  exact matching_condition matched (checked r hr allow)
 
 theorem accepted_header_words (rules : List PacketAclRule) (words : Nat)
-    (checked : ∀ r ∈ rules, r.verdict = .allow → .ipv4HeaderWords words ∈ r.atoms)
-    (p : Packet) (accepted : DefaultDenyAllows rules p) : p.ipv4HeaderWords = words := by
-  apply Filter.default_deny_sound (rules.map PacketAclRule.toFilter) (fun p => p.ipv4HeaderWords = words) ?_ p accepted
+    (checked : ∀ r ∈ rules, r.verdict = .allow → .ipv4Ihl words ∈ r.matchConditions)
+    (p : Packet) (accepted : DefaultDenyAllows rules p) : p.ipv4Ihl = words := by
+  apply Filter.default_deny_sound (rules.map PacketAclRule.toFilter) (fun p => p.ipv4Ihl = words) ?_ p accepted
   intro target member allow packet matched
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp member
-  exact matching_atom matched (checked r hr allow)
+  exact matching_condition matched (checked r hr allow)
 
 theorem accepted_external_unicast (rules : List PacketAclRule) (external : String) (low high : Nat)
     (checked : ∀ r ∈ rules, r.verdict = .allow → UnicastGuard external low high r)
@@ -71,7 +71,7 @@ theorem accepted_external_unicast (rules : List PacketAclRule) (external : Strin
     intro target member allow packet matched hIn hMulticast
     obtain ⟨r, hr, rfl⟩ := List.mem_map.mp member
     obtain ⟨a, ha, guard⟩ := checked r hr allow
-    have fact := matching_atom matched ha
+    have fact := matching_condition matched ha
     cases a <;> simp only at guard <;> try contradiction
     · simp only [MatchCondition.matchesPacket] at fact
       omega

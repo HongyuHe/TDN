@@ -8,29 +8,29 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel
 
 set_option maxRecDepth 1000000
 
-lemma inner_pair_bindings_checked (base : Deployment) :
+lemma inner_pair_bindings_checked (base : MscNetwork) :
     ∀ record ∈ records.pairs, record.Bound (records.deployment base) := by unfold_check_parameters; native_decide
 
-lemma inner_address_coverage_checked (base : Deployment) :
+lemma inner_address_coverage_checked (base : MscNetwork) :
     InnerIPsecAddressCoverage (records.deployment base) records.pairs := by unfold_check_parameters; native_decide
 
-lemma local_endpoints_separate (base : Deployment) :
+lemma local_endpoints_separate (base : MscNetwork) :
     OuterLocalSeparation (records.deployment base) records.pairs := by unfold_check_parameters; native_decide
 
 lemma inner_endpoints_ipv4 :
     ∀ record ∈ records.pairs, 0 < record.endpoints.sourceAddress ∧
       record.endpoints.sourceAddress < 2^32 ∧ record.endpoints.destinationAddress < 2^32 := by native_decide
 
-lemma outer_vpn_options_checked (base : Deployment) :
+lemma outer_vpn_options_checked (base : MscNetwork) :
     ∀ device ∈ (records.deployment base).devices, device.layer = some .outer →
       device.kind = .vpn ∧ (records.deployment base).dropIPv4Options device.id = true := by unfold_check_parameters; native_decide
 
-lemma outer_gray_mtu_checked (base : Deployment) :
+lemma outer_gray_mtu_checked (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         InterfaceMtuBound (records.deployment base) interface (interface.mtu.getD 0) := by unfold_check_parameters; native_decide
 
-lemma outer_gray_ifaces_routed (base : Deployment) :
+lemma outer_gray_ifaces_routed (base : MscNetwork) :
     ∀ interface ∈ (records.deployment base).interfaces,
       (records.deployment base).IsLayer interface.device .outer → interface.zone = .gray →
         ∀ iface ∈ records.inventory.ifaces, records.inventory.ifaceName iface = interface.id →

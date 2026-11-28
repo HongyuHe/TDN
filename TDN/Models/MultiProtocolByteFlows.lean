@@ -18,37 +18,37 @@ lemma plain_byte_assembly_preserves_stack (c : TunnelForwardingModel) (expectedE
     simpa only [beforePhase] using safe.2
   have afterStack : expectedEncapStack after.iface = [] := iface ▸ (beforeStack.symm.trans empty)
   rcases body with ⟨header, plain⟩ | ⟨header, plain⟩ <;>
-    simp [EncapStackConsistent, CarrierBodies, afterPhase, plain, Body.protectionLayers, afterStack]
+    simp [EncapStackConsistent, L2TunnelBodies, afterPhase, plain, EncapStack.protectionLayers, afterStack]
 
-def byteSystem {Byte : Type} (c : TunnelForwardingModel) (origin : TunnelForwardingState → Byte → Prop) :=
-  ByteFlows.lts (lts c) origin PlainByteAssembly
+def ByteFlow.lts {Byte : Type} (c : TunnelForwardingModel) (origin : TunnelForwardingState → Byte → Prop) :=
+  ByteFlows.lts (DeviceDatapath.lts c) origin PlainByteAssembly
 
 theorem mixed_byte_forwarding_preserves_stack {Byte : Type}
     (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat) (origin : TunnelForwardingState → Byte → Prop)
     (conditions : LocalConditions c expectedEncapStack)
     (source : ∀ state byte, origin state byte → EncapStackConsistent c expectedEncapStack state)
     {after : List (ByteFlows.PacketBytes TunnelForwardingState Byte)} {actions : List (ByteFlows.ByteFlowAction TunnelForwardingAction)}
-    (run : (byteSystem c origin).MTr [] actions after) :
+    (run : (ByteFlow.lts c origin).MTr [] actions after) :
     ByteFlows.Safe (fun _ => EncapStackConsistent c expectedEncapStack) after := by
-  exact ByteFlows.all_traces_preserve_byte_properties (lts c) origin PlainByteAssembly
+  exact ByteFlows.all_traces_preserve_byte_properties (DeviceDatapath.lts c) origin PlainByteAssembly
     (fun _ => EncapStackConsistent c expectedEncapStack) source
-    (fun _ _ _ _ step safe => step_preserves_stack conditions step safe)
+    (fun _ _ _ _ step safe => step_preserves_stack conditions (step) safe)
     (fun before after _ compatible safe =>
       plain_byte_assembly_preserves_stack c expectedEncapStack compatible safe)
     run (by simp [ByteFlows.Safe])
 
-def payloadByteOriginPath (c : TunnelForwardingModel) := PayloadByteOriginPath.lts (lts c) PlainByteAssembly
+def payloadByteOriginPath (c : TunnelForwardingModel) := PayloadByteOriginPath.lts (DeviceDatapath.lts c) PlainByteAssembly
 
 lemma byte_lineage_preserves_stack (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat)
     (conditions : LocalConditions c expectedEncapStack) :
     (payloadByteOriginPath c).TrInv (EncapStackConsistent c expectedEncapStack) :=
-  PayloadByteOriginPath.local_checks_preserve_lineage (lts c) PlainByteAssembly (EncapStackConsistent c expectedEncapStack)
-    (fun _ _ _ step safe => step_preserves_stack conditions step safe)
+  PayloadByteOriginPath.local_checks_preserve_lineage (DeviceDatapath.lts c) PlainByteAssembly (EncapStackConsistent c expectedEncapStack)
+    (fun _ _ _ step safe => step_preserves_stack conditions (step) safe)
     (fun _ _ compatible safe => plain_byte_assembly_preserves_stack c expectedEncapStack compatible safe)
 
 def ByteEncryptionEvent (c : TunnelForwardingModel) (tag : Nat)
     (before : TunnelForwardingState) (action : Option TunnelForwardingAction) (after : TunnelForwardingState) : Prop :=
-  ∃ label, action = some label ∧ TunnelForwardingStep c before label after ∧ IsEncryption label ∧
+  ∃ label, action = some label ∧ DeviceDatapath.Step c before label after ∧ IsEncryption label ∧
     after.frame.body.protectionLayers = tag :: before.frame.body.protectionLayers
 
 lemma byte_layer_added_only_by_encryption (c : TunnelForwardingModel)
@@ -59,11 +59,11 @@ lemma byte_layer_added_only_by_encryption (c : TunnelForwardingModel)
     ByteEncryptionEvent c tag before action after := by
   cases step with
   | network step =>
-    obtain ⟨encryption, added⟩ := missing_layer_requires_encryption step absent present
-    exact ⟨_, rfl, step, encryption, added⟩
+    obtain ⟨encryption, added⟩ := missing_layer_requires_encryption (step) absent present
+    exact ⟨_, rfl, (step), encryption, added⟩
   | assemble compatible =>
     rcases compatible.2.2.2.2 with ⟨header, plain⟩ | ⟨header, plain⟩ <;>
-      simp [plain, Body.protectionLayers] at present
+      simp [plain, EncapStack.protectionLayers] at present
 
 theorem byte_path_layer_addition_has_encryption (c : TunnelForwardingModel) (tag : Nat)
     {before after : TunnelForwardingState} {actions : List (Option TunnelForwardingAction)}

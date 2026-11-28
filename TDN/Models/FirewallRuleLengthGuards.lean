@@ -3,8 +3,8 @@ import TDN.Models.PerHopForwardingChecks
 namespace TDN.DataPlaneForwarding
 
 def EarlierSizeGuard (rule : PacketPolicy.PacketAclRule) (egress : String) (limit : Nat) : Prop :=
-  rule.verdict = .deny ∧ match rule.atoms with
-  | [.egress name, .networkBytesRange low high] => name = egress ∧ low ≤ limit + 1 ∧ high = 65535
+  rule.verdict = .deny ∧ match rule.matchConditions with
+  | [.egress name, .l3PacketBytesRange low high] => name = egress ∧ low ≤ limit + 1 ∧ high = 65535
   | _ => False
 
 instance (rule : PacketPolicy.PacketAclRule) (egress : String) (limit : Nat) :
@@ -14,7 +14,7 @@ instance (rule : PacketPolicy.PacketAclRule) (egress : String) (limit : Nat) :
 
 
 def SizeBoundAtom (authenticationLimit : Nat → Nat) (limit : Nat) : PacketPolicy.MatchCondition → Prop
-  | .networkBytesRange _ high => high ≤ limit
+  | .l3PacketBytesRange _ high => high ≤ limit
   | .inboundPolicy requestId => authenticationLimit requestId ≤ limit
   | _ => False
 
@@ -25,7 +25,7 @@ instance (authenticationLimit : Nat → Nat) (limit : Nat) (atom : PacketPolicy.
 
 def RuleSizeBound (earlier : List PacketPolicy.PacketAclRule) (rule : PacketPolicy.PacketAclRule)
     (egress : String) (authenticationLimit : Nat → Nat) (limit : Nat) : Prop :=
-  (∃ atom ∈ rule.atoms, SizeBoundAtom authenticationLimit limit atom) ∨
+  (∃ atom ∈ rule.matchConditions, SizeBoundAtom authenticationLimit limit atom) ∨
   ∃ guard ∈ earlier, EarlierSizeGuard guard egress limit
 
 instance (earlier : List PacketPolicy.PacketAclRule) (rule : PacketPolicy.PacketAclRule)
@@ -53,13 +53,13 @@ lemma checked_rule_size_bound (earlier : List PacketPolicy.PacketAclRule) (rule 
     (bound : RuleSizeBound earlier rule packet.egress authenticationLimit limit)
     (matched : rule.toFilter.accepts packet = true)
     (misses : ∀ prior ∈ earlier, prior.toFilter.accepts packet = false)
-    (length : packet.networkBytes = some bytes) (maximum : bytes ≤ 65535)
+    (length : packet.l3PacketBytes = some bytes) (maximum : bytes ≤ 65535)
     (authenticated : ∀ requestId ∈ packet.matchedInboundPolicyIds, bytes ≤ authenticationLimit requestId) :
     bytes ≤ limit := by
   rcases bound with ⟨atom, member, kind⟩ | ⟨guard, member, kind⟩
-  · have holds := PacketPolicy.matching_atom matched member
+  · have holds := PacketPolicy.matching_condition matched member
     cases atom <;> simp only [SizeBoundAtom] at kind <;> try contradiction
-    case networkBytesRange low high =>
+    case l3PacketBytesRange low high =>
       obtain ⟨actual, same, _, upper⟩ := holds
       have equal := Option.some.inj (length.symm.trans same)
       omega
@@ -67,18 +67,18 @@ lemma checked_rule_size_bound (earlier : List PacketPolicy.PacketAclRule) (rule 
   · by_contra oversized
     have guardMatches : guard.toFilter.accepts packet = true := by
       obtain ⟨deny, guardShape⟩ := kind
-      cases atoms : guard.atoms with
-      | nil => simp [atoms] at guardShape
+      cases matchConditions : guard.matchConditions with
+      | nil => simp [matchConditions] at guardShape
       | cons first rest =>
         cases rest with
-        | nil => simp [atoms] at guardShape
+        | nil => simp [matchConditions] at guardShape
         | cons second rest =>
           cases rest with
-          | cons third rest => simp [atoms] at guardShape
+          | cons third rest => simp [matchConditions] at guardShape
           | nil =>
-            cases first <;> cases second <;> simp only [atoms] at guardShape <;> try contradiction
+            cases first <;> cases second <;> simp only [matchConditions] at guardShape <;> try contradiction
             obtain ⟨name, lower, upper⟩ := guardShape
-            simp only [PacketPolicy.PacketAclRule.toFilter, atoms, List.all_cons, List.all_nil,
+            simp only [PacketPolicy.PacketAclRule.toFilter, matchConditions, List.all_cons, List.all_nil,
               Bool.and_true, Bool.and_eq_true, PacketPolicy.MatchCondition.matchesPacket, decide_eq_true_eq]
             exact ⟨decide_eq_true name.symm,
               decide_eq_true ⟨bytes, length, by omega, by simpa [upper] using maximum⟩⟩
@@ -131,7 +131,7 @@ theorem checked_program_size_bounds (earlier rules : List PacketPolicy.PacketAcl
       authenticationLimit plaintextLimit)
     (packet : PacketPolicy.Packet) (bytes : Nat)
     (entry : packet.ingress = ingress) (exit : packet.egress = egress)
-    (routed : route.matches packet) (length : packet.networkBytes = some bytes)
+    (routed : route.matches packet) (length : packet.l3PacketBytes = some bytes)
     (maximum : bytes ≤ 65535)
     (authenticated : ∀ requestId ∈ packet.matchedInboundPolicyIds, bytes ≤ authenticationLimit requestId)
     (misses : ∀ prior ∈ earlier, prior.toFilter.accepts packet = false)

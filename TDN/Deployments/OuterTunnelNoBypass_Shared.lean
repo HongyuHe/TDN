@@ -13,9 +13,9 @@ lemma ingress_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
   · intro payload first last connected
     exact bridge_receive_components (first,last) connected
   · intro state header component owned selected unauthenticated
-    obtain ⟨member, enteredOwner⟩ := receive_component_iface _ state.enteredIface component selected
-    have entered := external_iface_owner state.enteredIface member
-    have ownerSame := outer_owner_name_forces_index (capturedConfiguration.ip.owner state.enteredIface)
+    obtain ⟨member, enteredOwner⟩ := receive_component_iface _ state.ingressIface component selected
+    have entered := external_iface_owner state.ingressIface member
+    have ownerSame := outer_owner_name_forces_index (capturedConfiguration.ip.owner state.ingressIface)
       entered.1 (capturedConfiguration.ip.owner state.iface) (owned.trans enteredOwner.symm)
     have ownedOuter : OuterOwner ((configuration primitive).ip.owner state.iface) := by
       change OuterOwner (capturedConfiguration.ip.owner state.iface)
@@ -36,7 +36,7 @@ lemma encap_layer_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     ((DataPlaneForwarding.ifaceAt records.nativeIfaces iface).owner) policy true configured
   obtain ⟨record, stored, owner, direction, same⟩ :=
     (directional_state_member installations _ .outbound association).mp installed
-  change ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.seal association) ∧
+  change ∃ tunnel ∈ declaredTunnels, tunnel.id = ipsecTunnel records (policy.saTuple association) ∧
     protectionLayerTag tunnel.layer = policy.tag
   have recordBound := bound
   rw [← same] at recordBound
@@ -93,11 +93,11 @@ lemma component_coverage (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
   exact checked device member layer
 
 lemma component_parameters (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    ∀ component ∈ components, (interpretedDeployment primitive).InScope component.id →
-      (component.protocol = .ipsec → component.espTunnelMode = true) ∧
+    ∀ component ∈ components,
+      (component.protocol = .ipsec → component.isEspTunnelMode = true) ∧
       (false = true → component.outboundMACPolicy = true) ∧
       (false = true → component.inboundMACPolicy = true) := by
-  intro component member relevant
+  intro component member
   obtain ⟨record, selected, same⟩ := List.mem_map.mp member
   subst component
   have stored : record ∈ tunnelModeBindings := (List.mem_filter.mp selected).1
@@ -106,10 +106,10 @@ lemma component_parameters (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
     fun impossible => Bool.noConfusion impossible⟩
 
 theorem snapshot_rg030_shared_outer_tunnel_no_bypass (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
-    outer_tunnel_no_bypass (interpretedDeployment primitive) (interpretedForwarding primitive) components false false := by
+    outer_tunnel_no_bypass (interpretedDeployment primitive).architecture (interpretedForwarding primitive) components false false := by
   have covered := interpreted_deployment_covered primitive
   exact outer_tunnel_no_bypass_from_local_checks (interpretedDeployment primitive)
-    (interpretedForwarding primitive) components false false receiveComponent covered
+    (interpretedForwarding primitive) components false false receiveComponent (interpreted_network_well_formed primitive) covered
     (ipsecOuterOutboundChecks (interpretedForwarding primitive) (interpretedDeployment primitive) expectedEncapStack OuterOwner
       ⟨fun _ => 64, fun _ => 64⟩ covered (outbound_checks primitive))
     (ipsecIngressDeviceGuard (interpretedForwarding primitive).deviceDataPlane (interpretedDeployment primitive) .outer receiveComponent

@@ -33,7 +33,7 @@ theorem forwarding_event_has_step {S A : Type} (model : ForwardingModel S A)
     (split : actions.flatMap model.events = earlier ++ [event] ++ later) :
     ∃ before after action leading trailing localBefore localAfter,
       actions = leading ++ [action] ++ trailing ∧
-      model.ForwardsAlongTrace start leading before ∧ model.system.Tr before action after ∧
+      model.ForwardsAlongTrace start leading before ∧ model.lts.Tr before action after ∧
       model.ForwardsAlongTrace after trailing finish ∧
       model.events action = localBefore ++ [event] ++ localAfter ∧
       earlier = leading.flatMap model.events ++ localBefore ∧

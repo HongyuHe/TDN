@@ -5,16 +5,16 @@ namespace TDN.Requirements
 open DataPlaneForwarding
 
 def BytePathOrderedEncryptions (c : DataPlaneForwarding.DataPlaneModel) (strict uniformOwners : List Nat)
-    (innerTag outerTag : Nat) (before : KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
-    (actions : List (Option (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction)))
-    (after : KernelResponses.ReplyState DataPlaneForwarding.ForwardingState) : Prop :=
+    (innerTag outerTag : Nat) (before : KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
+    (actions : List (Option (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction)))
+    (after : KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState) : Prop :=
   ∃ earlier later left action right,
     actions = earlier ++ action :: later ∧
-    (ByteProtectionEvents.system c strict uniformOwners).MTr before earlier left ∧
-    (ByteProtectionEvents.system c strict uniformOwners).Tr left action right ∧
-    (ByteProtectionEvents.system c strict uniformOwners).MTr right later after ∧
+    (ByteProtectionEvents.lts c strict uniformOwners).MTr before earlier left ∧
+    (ByteProtectionEvents.lts c strict uniformOwners).Tr left action right ∧
+    (ByteProtectionEvents.lts c strict uniformOwners).MTr right later after ∧
     ByteProtectionEvents.EncryptionEvent c outerTag left action right ∧
-    TraceEvents.Contains (ByteProtectionEvents.system c strict uniformOwners) before earlier left
+    TraceEvents.Contains (ByteProtectionEvents.lts c strict uniformOwners) before earlier left
       (ByteProtectionEvents.EncryptionEvent c innerTag)
 
 theorem byte_path_nested_layers_require_ordered_encryptions
@@ -26,12 +26,12 @@ theorem byte_path_nested_layers_require_ordered_encryptions
     (innerTag outerTag : Nat)
     (placement : ∀ iface, (expectedEncapStack iface).head? = some outerTag →
       expectedEncapStack iface = [outerTag, innerTag])
-    {before after : KernelResponses.ReplyState DataPlaneForwarding.ForwardingState}
-    {actions : List (Option (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ByteProtectionEvents.system c strict uniformOwners).MTr before actions after)
+    {before after : KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState}
+    {actions : List (Option (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ByteProtectionEvents.lts c strict uniformOwners).MTr before actions after)
     (initial : KernelResponses.ProvenanceInvariant
       (UniformDomainResponses.responseConfig c strict uniformOwners)
-      (DomainInvariant c expectedEncapStack allowed) before)
+      (MultiProtocolForwarding.EnclaveInvariant c expectedEncapStack allowed) before)
     (empty : ByteProtectionEvents.encapLayerIds before = [])
     (present : outerTag ∈ ByteProtectionEvents.encapLayerIds after) :
     BytePathOrderedEncryptions c strict uniformOwners innerTag outerTag before actions after := by
@@ -42,14 +42,14 @@ theorem byte_path_nested_layers_require_ordered_encryptions
   have preservation := ByteProtectionEvents.domain_lineage_preservation
     c expectedEncapStack allowed strict uniformOwners conditions guards uniform
   have safe := Cslib.LTS.mtrInv_of_trInv preservation before _ (.network encAfter)
-    (first.stepR (ByteProtectionEvents.system c strict uniformOwners) step) initial
-  change DomainInvariant c expectedEncapStack allowed encAfter at safe
-  have datapathStage : encAfter.datapathStage = .encapsulated := by cases operation; rfl
-  simp only [DomainInvariant, datapathStage] at safe
+    (first.stepR (ByteProtectionEvents.lts c strict uniformOwners) step) initial
+  change MultiProtocolForwarding.EnclaveInvariant c expectedEncapStack allowed encAfter at safe
+  have datapathStage : encAfter.datapathStage = .encapsulated := by cases_datapath operation <;> rfl
+  simp only [MultiProtocolForwarding.EnclaveInvariant, datapathStage] at safe
   have head : (expectedEncapStack encAfter.iface).head? = some outerTag := by
     rw [← safe.1.1, added]
     rfl
-  have inner : encBefore.frame.encapLayerIds = [innerTag] :=
+  have inner : encBefore.frame.body.protectionLayers = [innerTag] :=
     (List.cons.inj (added.symm.trans (safe.1.1.trans (placement encAfter.iface head)))).2
   refine ⟨earlier, later, .network encBefore, action, .network encAfter,
     sequence, first, step, last, ⟨encBefore, encAfter, rfl, rfl, label, operation, added⟩, ?_⟩
@@ -70,13 +70,13 @@ theorem every_black_byte_has_ordered_encryption_path {Byte : Type}
     (blackChecks : ∀ d ∈ domains, ∀ iface ∈ blackIfaces, expectedEncapStack d iface = [outerTag, innerTag d])
     (placement : ∀ d ∈ domains, ∀ iface, (expectedEncapStack d iface).head? = some outerTag →
       expectedEncapStack d iface = [outerTag, innerTag d])
-    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState DataPlaneForwarding.ForwardingState)
+    {after : List (ByteFlows.PacketBytes (KernelResponses.ReplyState MultiProtocolForwarding.TunnelForwardingState)
       (ReassemblyOrigins.ByteOrigin Byte Nat Nat))}
-    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction DataPlaneForwarding.ForwardingAction))}
-    (run : (ResponseByteFlows.system (DataPlaneForwarding.lts c)
+    {actions : List (ByteFlows.ByteFlowAction (KernelResponses.ReplyAction MultiProtocolForwarding.TunnelForwardingAction))}
+    (run : (ResponseByteFlows.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly c))
       (UniformDomainResponses.responseConfig c strict uniformOwners)
-      (RedByteOrigin c sources) PlaintextAssembly).MTr [] actions after)
-    (finish : DataPlaneForwarding.ForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
+      (RedByteOrigin c sources) MultiProtocolForwarding.PlainByteAssembly).MTr [] actions after)
+    (finish : MultiProtocolForwarding.TunnelForwardingState) (bytes : List (ReassemblyOrigins.ByteOrigin Byte Nat Nat))
     (packetPresent : ⟨.network finish, bytes⟩ ∈ after)
     (ready : finish.datapathStage = .egressReady) (black : finish.iface ∈ blackIfaces)
     (byte : ReassemblyOrigins.ByteOrigin Byte Nat Nat) (bytePresent : byte ∈ bytes) :
@@ -88,12 +88,12 @@ theorem every_black_byte_has_ordered_encryption_path {Byte : Type}
     guards uniform run ⟨.network finish, bytes⟩ packetPresent byte bytePresent
   change ByteDomainInvariant c domains expectedEncapStack allowed byte finish at safe
   obtain ⟨supported, finalSafe⟩ := safe
-  simp only [DomainInvariant, ready] at finalSafe
+  simp only [MultiProtocolForwarding.EnclaveInvariant, ready] at finalSafe
   have path := PayloadByteOriginPath.every_byte_has_source_path
-    (KernelResponses.lts (DataPlaneForwarding.lts c)
+    (KernelResponses.lts (DeviceDatapath.lts (MultiProtocolForwarding.ipsecOnly c))
       (UniformDomainResponses.responseConfig c strict uniformOwners))
     (ResponseByteFlows.source (RedByteOrigin c sources))
-    (ResponseByteFlows.assembly PlaintextAssembly) run
+    (ResponseByteFlows.assembly MultiProtocolForwarding.PlainByteAssembly) run
       ⟨.network finish, bytes⟩ packetPresent byte bytePresent
   obtain ⟨start, labels, origin, history⟩ := path
   cases start <;> simp only [ResponseByteFlows.source] at origin <;> try contradiction
@@ -102,11 +102,11 @@ theorem every_black_byte_has_ordered_encryption_path {Byte : Type}
     c (expectedEncapStack byte.domain) (allowed byte.domain) strict uniformOwners
     (conditions byte.domain supported) guards (uniform byte.domain supported)
     (innerTag byte.domain) outerTag (placement byte.domain supported) history ?_ ?_ ?_⟩
-  · exact red_origin_has_domain_invariant c (expectedEncapStack byte.domain) (allowed byte.domain)
+  · exact red_origin_preserves_enclave c (expectedEncapStack byte.domain) (allowed byte.domain)
       sources byte.domain (sourceChecks byte.domain supported) origin.1 origin.2.1
-  · change start.frame.encapLayerIds = []
-    simp [IpsecFrame.encapLayerIds, origin.1.2.2.2.1]
-  · change outerTag ∈ finish.frame.encapLayerIds
+  · change start.frame.body.protectionLayers = []
+    exact multi_protocol_red_origin_has_no_layers sources origin.1
+  · change outerTag ∈ finish.frame.body.protectionLayers
     rw [finalSafe.1, blackChecks byte.domain supported finish.iface black]
     simp
 

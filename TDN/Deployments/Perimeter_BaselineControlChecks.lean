@@ -1,4 +1,4 @@
-import TDN.Import.CompiledDecide
+import TDN.Deployments.DeviceCheckDefaults
 import TDN.Deployments.Perimeter_BaselineData
 import TDN.Requirements.PerimeterDeviceAclChecks
 
@@ -9,17 +9,17 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_
 
 set_option maxRecDepth 1000000
 
-lemma control_observations_checked (base : Deployment) :
+lemma control_observations_checked (base : MscNetwork) :
     BoundaryControlObservationChecks (deployment base) controls := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
-lemma firewall_rules_checked (base : Deployment) :
+lemma firewall_rules_checked (base : MscNetwork) :
     ∀ interface ∈ (deployment base).interfaces,
       ∀ device ∈ (deployment base).devices, interface.device = device.id →
         device.kind = .outerFirewall →
           (deployment base).IsLayer (localOuter firewalls device.id) .outer ∧
             BoundaryFirewallChecks (deployment base) records.inventory controls interface
               (localOuter firewalls device.id) (firewallInternal.contains interface.id) := by
-  unfold_check_parameters; native_decide
+  close_check_with emptyDeploymentForChecks; native_decide
 
 end TDN.Deployments.Perimeter_Baseline

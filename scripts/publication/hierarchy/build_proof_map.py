@@ -33,6 +33,13 @@ selected = {key: row['specification'] for key, row in catalog.items() if row['de
 proof_map = {row['rg_id']: row for row in load(SUBMISSION / 'proof_map.json')}
 applications_register = {row['rg_id']: row for row in load(SUBMISSION / 'applications.json')}
 verdict = load(SUBMISSION / 'verdict.json')
+if verdict.get('refactor_validation'):
+    validation = load(verdict['refactor_validation'])
+    assert validation['version'] == VERSION and validation['status'] == 'PASS'
+    assert not validation['unexpected_axiom_roots']
+    assert validation['applications_sha256'] == hashlib.sha256((ROOT / SUBMISSION / 'applications.json').read_bytes()).hexdigest()
+    for path, expected in validation['source_hashes'].items():
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == expected, ('Stale refactor audit', path)
 RUN = Path(verdict.get('source_run', 'data/construction/v3.2-20261031T231942Z'))
 extracted = {row['group_id']: row for row in load('data/extraction/requirements/groups.json')['groups']}
 assert verdict['verdict'] == ('INCOMPLETE' if verdict['deferred_RGs'] else 'PASS')
@@ -82,7 +89,7 @@ def without_comments(text):
 
 
 #* Source spelling distinguishes lemma from theorem; Lean checks both as theorems.
-declaration = re.compile(r'^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)*(theorem|lemma|def|abbrev|structure|inductive|load_network_records)\s+([\w.\u0080-\uffff]+)')
+declaration = re.compile(r"^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)*(theorem|lemma|def|abbrev|structure|inductive|load_network_records)\s+([\w.?!'\u0080-\uffff]+)")
 for path in sorted((ROOT / 'TDN').rglob('*.lean')):
     module = '.'.join(path.relative_to(ROOT).with_suffix('').parts)
     if module not in active_modules:
@@ -96,7 +103,7 @@ for path in sorted((ROOT / 'TDN').rglob('*.lean')):
     if 'Import' in path.relative_to(ROOT / 'TDN').parts[:-1]:
         continue
     #* Deployments JSON contributes to the compiled declarations shown by the page.
-    for imported in re.findall(r'^(?:load_network_(?:records|snapshot)|replay_forwarding_trace)\b[^\n]*(?:\n[ \t]+[^\n]*)*?\bfrom\s+"([^"\n]+)"', original, re.M):
+    for imported in re.findall(r'^(?:load_network_(?:records|snapshot)|read_ip_trace)\b[^\n]*(?:\n[ \t]+[^\n]*)*?\bfrom\s+"([^"\n]+)"', original, re.M):
         evidence = (path.parent / imported).resolve()
         if not evidence.is_relative_to(ROOT) or not evidence.is_file():
             raise ValueError('Missing or external hierarchy evidence input: ' + imported)
@@ -109,21 +116,23 @@ for path in sorted((ROOT / 'TDN').rglob('*.lean')):
             scopes.append((scope[1], scope[2] or ''))
         if re.match(r'^end(?:\s|$)', line) and scopes:
             scopes.pop()
-        if line.startswith("replay_forwarding_trace "):
+        if line.startswith("read_ip_trace "):
             ns = ".".join(name for kind, name in scopes if kind == "namespace")
             capture = re.search(r'\bfrom "([^"]+)"', lines[i])
             if capture is None:
                 raise ValueError("Could not find forwarding trace in " + relative)
             records = json.loads((path.parent / capture[1]).read_text())
             count = len(records[ns + ".witnessActions"])
-            starts.append((i, ns + ".witnessActions", "replayed_def"))
-            starts.extend((i, ns + f".witnessState{j}", "replayed_def") for j in range(count + 1))
-            starts.extend((i, ns + f".witness_step{j}", "replayed_lemma") for j in range(count))
-            starts.append((i, ns + ".witness_delivery_endpoints", "replayed_lemma"))
-            starts.append((i, ns + ".positive_delivery_forwarding", "replayed_theorem"))
+            names = ["recordedActions", "recordedStates", "rejectedRecordedSteps"]
+            names.extend(f"recordedState{j}" for j in range(count + 1))
+            starts.extend((i, ns + "." + name, "replayed_def") for name in names)
         match = declaration.match(line)
         if match:
-            name = '.'.join([s[1] for s in scopes if s[0] == 'namespace'] + [match[2]])
+            declared = match[2]
+            if declared.startswith('_root_.'):
+                name = declared.removeprefix('_root_.')
+            else:
+                name = '.'.join([s[1] for s in scopes if s[0] == 'namespace'] + [declared])
             if 'private' in line[:match.start(1)].split():
                 name = private_declarations[module, name]
             starts.append((i, name, match[1]))
@@ -248,7 +257,7 @@ for row in register:
                 continue
             if node['path'].startswith('TDN/Deployments/'):
                 applications[name] = ('Applies the accepted specification to its stated model under the displayed assumptions.' if full else
-                                      'Establishes the older, narrower specification for its stated model. The complete specification remains separate.')
+                                      'Proves the named part of the requirement for the stated model.')
                 if full:
                     scopes[name] = applications[name]
             else:
@@ -282,7 +291,7 @@ for row in register:
             name = item['name']
             assert name in nodes and nodes[name]['compiledKind'] == 'theorem', (gid, name)
             applications.setdefault(name, 'Checked model application or supporting check recorded in the current review.')
-            if canonical(item['conclusion_head'] or '') == canonical(formal):
+            if canonical(nodes[name]['conclusionHead'] or '') == canonical(formal):
                 assert reaches(name, general), (gid, 'application does not use general proof', name)
                 complete_applications.append(name)
                 scopes[name] = applications_register[gid]['scope']

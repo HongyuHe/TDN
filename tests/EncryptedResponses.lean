@@ -19,11 +19,11 @@ example : TableDrivenDeny [{
   unfold TableDrivenDeny
   native_decide
 /-- A permissive fallback is detected even if no allow rule exists. -/
-example : ¬ TableDrivenDeny [{ egressPolicies := [association], outputFallback := .allow }] := by
+example : ¬ TableDrivenDeny [{ egressPolicies := [association], outputDefaultPolicy := .allow }] := by
   unfold TableDrivenDeny
   native_decide
 /-- The actual positive path reaches the new post-encryption generation class. -/
-example : LocallyEncrypted Deployments.DualStack_RedV4_GrayV4_BlackV4_V13.config Deployments.DualStack_RedV4_GrayV4_BlackV4_V13.witnessState8 :=
-  encryption_step_is_local Deployments.DualStack_RedV4_GrayV4_BlackV4_V13.witness_step7
+example : LocallyEncrypted Deployments.DualStack_RedV4_GrayV4_BlackV4_V13.config Deployments.DualStack_RedV4_GrayV4_BlackV4_V13.recordedState8.packetState :=
+  encryption_step_is_local (before := Deployments.DualStack_RedV4_GrayV4_BlackV4_V13.recordedState7.packetState) (by native_decide)
 
 end EncryptedResponseRegression

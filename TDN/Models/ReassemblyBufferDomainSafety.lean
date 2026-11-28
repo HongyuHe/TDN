@@ -59,7 +59,7 @@ inductive BufferStep {Header Byte Input : Type}
       BufferStep acceptsPiece before .discard after
   | clear {before} : BufferStep acceptsPiece before .clear []
 
-def system {Header Byte Input : Type}
+def lts {Header Byte Input : Type}
     (acceptsPiece : Input → Fragmentation.PayloadFragment Header Byte → Prop) :
     Cslib.LTS (List (Fragmentation.PayloadFragment Header Byte)) BufferAction where
   Tr := BufferStep acceptsPiece
@@ -67,7 +67,7 @@ def system {Header Byte Input : Type}
 lemma admission_preserves_byte_safety {Header Byte Input : Type}
     (acceptsPiece : Input → Fragmentation.PayloadFragment Header Byte → Prop) (safe : Byte → Prop)
     (localGuard : ∀ input piece, acceptsPiece input piece → PieceSafe safe piece) :
-    (system acceptsPiece).TrInv (BufferSafe safe) := by
+    (lts acceptsPiece).TrInv (BufferSafe safe) := by
   intro before action after step initial
   cases step with
   | receive accepted =>
@@ -86,7 +86,7 @@ theorem every_reassembly_history_preserves_byte_safety {Header Byte Input : Type
     (localGuard : ∀ input piece, acceptsPiece input piece → PieceSafe safe piece)
     {actions : List BufferAction} {pieces : List (Fragmentation.PayloadFragment Header Byte)}
     {header : Header} {result : Fragmentation.PayloadDatagram Header Byte}
-    (run : (system acceptsPiece).MTr [] actions pieces)
+    (run : (lts acceptsPiece).MTr [] actions pieces)
     (accepted : assemble header pieces = some result) :
     ∀ byte ∈ result.bytes, safe byte := by
   have initial : BufferSafe safe ([] : List (Fragmentation.PayloadFragment Header Byte)) := by
@@ -104,7 +104,7 @@ theorem reassembled_bytes_stay_in_admitted_domain
     {actions : List BufferAction}
     {pieces : List (Fragmentation.PayloadFragment Header (ByteOrigin Byte Domain PacketId))}
     {header : Header} {result : Fragmentation.PayloadDatagram Header (ByteOrigin Byte Domain PacketId)}
-    (run : (system acceptsPiece).MTr [] actions pieces)
+    (run : (lts acceptsPiece).MTr [] actions pieces)
     (accepted : assemble header pieces = some result) :
     ∀ byte ∈ result.bytes, byte.domain = domain :=
   every_reassembly_history_preserves_byte_safety acceptsPiece (fun byte => byte.domain = domain)

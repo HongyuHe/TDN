@@ -16,51 +16,55 @@ structure EthernetMtuChecks (configuration : TunnelForwardingModel) (mtu : Nat �
 lemma ethernet_no_visible (configuration : TunnelForwardingModel) (frame : TunnelFrame) (header : EthernetHeader)
     (body : frame.body = .ethernet header) : configuration.visibleHeader frame = none := by
   cases mode : configuration.headerProcessing <;>
-    simp only [TunnelForwardingModel.visibleHeader, mode, TunnelFrame.visibleHeader, body, Body.visibleHeader]
+    simp only [TunnelForwardingModel.visibleHeader, mode, TunnelFrame.visibleHeader, body, EncapStack.visibleHeader]
 
 
 theorem device_step_preserves_ethernet_size {configuration : TunnelForwardingModel}
     {required : Nat → Bool} {mtu plaintextLimit authenticationLimit : Nat → Nat}
     (checks : SizeChecks configuration required mtu plaintextLimit authenticationLimit)
     (links : EthernetMtuChecks configuration mtu)
-    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (step : TunnelForwardingStep configuration before action after)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (step : DeviceDatapath.Step configuration before action after)
     (invariant : EthernetSizeBound mtu before) : EthernetSizeBound mtu after := by
   intro header plain
-  cases step with
-  | receive => exact invariant header plain
-  | route route datapathStage visible chosen entry =>
+  cases_datapath step
+  case receive => exact invariant header plain
+  case routeDecision _ route datapathStage visible permission =>
+    obtain ⟨chosen, entry⟩ := permission
     have previous : before.frame.body = .ethernet header := by simpa only [TunnelForwardingModel.forwarded_frame_body] using plain
     rw [ethernet_no_visible configuration before.frame header previous] at visible
     cases visible
-  | routeLocalOutput route datapathStage visible chosen entry =>
+  case routeLocalOutputDecision _ route datapathStage visible permission =>
+    obtain ⟨chosen, entry⟩ := permission
     rw [ethernet_no_visible configuration before.frame header plain] at visible
     cases visible
-  | forwardFilter => exact invariant header plain
-  | outputFilter => exact invariant header plain
-  | encryptIPsec => simp only [TunnelForwardingModel.ipsec_frame_body] at plain; cases plain
-  | routeOuterPacket route datapathStage visible chosen entry =>
+  case forwardFilterDecision => exact invariant header plain
+  case outputFilterDecision => exact invariant header plain
+  case encryptIPsecDecision => simp only [TunnelForwardingModel.ipsec_frame_body] at plain; cases plain
+  case routeOuterPacketDecision _ route datapathStage visible permission =>
+    obtain ⟨chosen, entry⟩ := permission
     rw [ethernet_no_visible configuration before.frame header plain] at visible
     cases visible
-  | forwardWithoutEncap => exact invariant header plain
-  | decryptIPsec policy association contents packet datapathStage encrypted configured installed bound visible selected tracking =>
+  case forwardWithoutEncapDecision => exact invariant header plain
+  case decryptIPsecDecision policy association contents packet datapathStage encrypted visible permission tracking =>
+    obtain ⟨configured, installed, bound, selected⟩ := permission
     have contentBody : contents = .ethernet header := by simpa only [TunnelForwardingModel.restored_frame_body] using plain
-    rw [contentBody, Body.visibleHeader] at visible
+    rw [contentBody, EncapStack.visibleHeader] at visible
     cases visible
-  | inputFilter => exact invariant header plain
-  | deliver => exact invariant header plain
-  | deliverEthernet => exact invariant header plain
-  | linkTransmit next datapathStage linked => exact (invariant header plain).trans (links.physical _ _ linked)
-  | bridge next datapathStage member => exact (invariant header plain).trans (links.bridge _ _ member)
-  | bridgeOutput next datapathStage member => exact (invariant header plain).trans (links.bridge _ _ member)
-  | encryptMACsec iface association configured => simp only [checks.noMAC, List.not_mem_nil] at configured
-  | protectMACsec iface association configured => simp only [checks.noMAC, List.not_mem_nil] at configured
-  | validateMACsec iface association transmitted encryptFrames confidentialityOffset contents configured => simp only [checks.noMAC, List.not_mem_nil] at configured
-  | unprotectedMACsec iface configured => simp only [checks.noMAC, List.not_mem_nil] at configured
-  | decryptMACsec iface association transmitted contents configured => simp only [checks.noMAC, List.not_mem_nil] at configured
-  | uncheckedMACsec iface configured => simp only [checks.noMAC, List.not_mem_nil] at configured
-  | encapsulate iface configured => simp only [checks.noCarriers, List.not_mem_nil] at configured
-  | decapsulate iface contents configured => simp only [checks.noCarriers, List.not_mem_nil] at configured
-  | drop => exact invariant header plain
+  case inputFilterDecision => exact invariant header plain
+  case deliver => exact invariant header plain
+  case deliverEthernet => exact invariant header plain
+  case linkTransmit next datapathStage linked => exact (invariant header plain).trans (links.physical _ _ linked)
+  case bridge next datapathStage member => exact (invariant header plain).trans (links.bridge _ _ member)
+  case bridgeOutput next datapathStage member => exact (invariant header plain).trans (links.bridge _ _ member)
+  case encryptMACsec iface association configured _ _ _ => simp only [checks.noMAC, List.not_mem_nil] at configured
+  case protectMACsec iface association configured _ _ _ _ _ _ => simp only [checks.noMAC, List.not_mem_nil] at configured
+  case validateMACsec iface association transmitted encryptFrames confidentialityOffset contents configured _ _ _ _ _ => simp only [checks.noMAC, List.not_mem_nil] at configured
+  case unprotectedMACsec iface configured _ _ _ _ => simp only [checks.noMAC, List.not_mem_nil] at configured
+  case decryptMACsec iface association transmitted contents configured _ _ _ _ _ => simp only [checks.noMAC, List.not_mem_nil] at configured
+  case uncheckedMACsec iface configured _ _ _ => simp only [checks.noMAC, List.not_mem_nil] at configured
+  case encapsulate iface configured _ _ => simp only [checks.noL2Tunnels, List.not_mem_nil] at configured
+  case decapsulate iface contents configured _ _ _ => simp only [checks.noL2Tunnels, List.not_mem_nil] at configured
+  case drop => exact invariant header plain
 
 end TDN.MultiProtocolForwarding
 
@@ -81,6 +85,6 @@ lemma ethernet_reassembly_size (datagram : EncodedDatagram) (header : LayeredFra
     rw [EncodedDatagram.Decoded, body] at decoded
     simpa only [List.map_singleton, List.flatten_singleton, EncodedFragment.AsPiece, EncodedDatagram.Data,
       decoded.1, List.nil_append] using data
-  simpa only [EncodedFragment.MtuBytes, body, payload] using bounded
+  simpa only [EncodedFragment.mtuPayloadBytes, body, payload] using bounded
 
 end TDN.PacketSource

@@ -10,7 +10,7 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel Perimeter_
 
 set_option maxRecDepth 1000000
 
-lemma address_inventory_checked (base : Deployment) :
+lemma address_inventory_checked (base : MscNetwork) :
     addressRecordsChecked (deployment base) = true := by rfl
 
 lemma no_workstations : ∀ device ∈ records.components, device.kind ≠ .workstation := by
@@ -23,7 +23,7 @@ lemma interface_ids_unique : InterfaceIDsUnique records.interfaces :=
   interface_ids_unique_from_nodup records.interfaces
     (by change records.ifaceNames.Nodup; exact iface_names_are_nodup)
 
-lemma device_structure_checked (base : Deployment) :
+lemma device_structure_checked (base : MscNetwork) :
     ProcessingStructuralChecks (records.deployment base) records.inventory := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold_check_parameters; native_decide
@@ -55,7 +55,7 @@ lemma assessed_ifaces_routed :
         DeriveDataPlaneFromDeviceRecords.RoutedIface records.inventory iface := by
   native_decide
 
-lemma peer_bindings_checked (base : Deployment) :
+lemma peer_bindings_checked (base : MscNetwork) :
     ∀ peer ∈ peers, peer.Bound (deployment base) := by
   letI : DecidableRel (deployment base).intendedPeer := fun source destination => by
     change Decidable (∃ tunnel ∈ records.tunnels, tunnel.sender = source ∧ tunnel.receiver = destination)
@@ -70,7 +70,7 @@ lemma configured_policies_have_recorded_peers :
             policy.receiver = peer.destinationAddress := by
   native_decide
 
-lemma device_roles_checked (base : Deployment) :
+lemma device_roles_checked (base : MscNetwork) :
     ∀ device ∈ (deployment base).devices,
       (device.layer = some .outer → device.kind = .vpn) ∧
         (device.kind = .outerFirewall → device.layer = none) := by

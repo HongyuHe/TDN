@@ -24,10 +24,10 @@ structure EthernetFrame where
 def EthernetFrame.Packet (frame : EthernetFrame) (ingress egress : String) : PacketPolicy.Packet :=
   { source := frame.header.source, destination := frame.header.destination,
     protocol := "ethernet", ingress := ingress, egress := egress,
-    sourcePort := 0, destinationPort := 0, ipv4HeaderWords := 0,
+    sourcePort := 0, destinationPort := 0, ipv4Ihl := 0,
     matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "",
     etherType := some frame.header.etherType, payloadBytes := some frame.payload,
-    networkBytes := some (frame.headerBytes.length + frame.payload.length) }
+    l3PacketBytes := some (frame.headerBytes.length + frame.payload.length) }
 
 def EthernetFrame.Decoded (frame : EthernetFrame) : Prop :=
   PacketSource.EthernetHeaderMatches frame.header frame.headerBytes
@@ -42,16 +42,16 @@ instance (frame : EthernetFrame) : Decidable frame.Decoded := by
   unfold EthernetFrame.Decoded PacketSource.EthernetHeaderMatches
   infer_instance
 
-def EthernetFrame.DescribesBody (frame : EthernetFrame) (body : LayeredFrame.Body) : Prop :=
+def EthernetFrame.DescribesBody (frame : EthernetFrame) (body : LayeredFrame.EncapStack) : Prop :=
   frame.Decoded ∧
   match body with
   | .ethernet header => frame.header = header
-  | .macsec association _ =>
+  | .macsecEncrypted association _ =>
       frame.header.etherType = 35045 ∧ MACsecFraming association frame.payload ∧
       (PacketSource.field frame.payload 0 1 / 32 % 2 = 0 →
         frame.header.source = association.sci / 65536) ∧
       PacketSource.field frame.payload 0 1 / 8 % 2 = 1
-  | .macsecPdu association encryptFrames _ _ =>
+  | .macsecWithOptions association encryptFrames _ _ =>
       frame.header.etherType = 35045 ∧ MACsecFraming association frame.payload ∧
       (PacketSource.field frame.payload 0 1 / 32 % 2 = 0 →
         frame.header.source = association.sci / 65536) ∧
@@ -63,7 +63,7 @@ instance (association : LayeredFrame.MacsecAssociation) (bytes : List UInt8) :
   unfold MACsecFraming
   infer_instance
 
-instance (frame : EthernetFrame) (body : LayeredFrame.Body) : Decidable (frame.DescribesBody body) := by
+instance (frame : EthernetFrame) (body : LayeredFrame.EncapStack) : Decidable (frame.DescribesBody body) := by
   unfold EthernetFrame.DescribesBody
   cases body <;> dsimp <;> infer_instance
 

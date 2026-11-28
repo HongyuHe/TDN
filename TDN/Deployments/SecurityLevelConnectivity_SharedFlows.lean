@@ -36,8 +36,8 @@ lemma policy_iface_is_listed (iface : Nat) (policy : DataPlaneForwarding.IpsecPo
 lemma shared_inner_and_outer_policy_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (selected : IpsecFlowEndpoints) (member : selected ∈ contexts) :
     IpsecFlowPolicyChecks (deviceBinding primitive) selected expectedEncapStack := by
-  have names : ∀ s ∈ contexts, s.innerStamp.tag = 1 ∧ s.outerStamp.tag = 2 ∧
-      ipsecTunnel records s.innerStamp = s.flow.innerTunnel ∧ ipsecTunnel records s.outerStamp = s.flow.outerTunnel := by native_decide
+  have names : ∀ s ∈ contexts, s.innerSaTuple.tag = 1 ∧ s.outerSaTuple.tag = 2 ∧
+      ipsecTunnel records s.innerSaTuple = s.flow.innerTunnel ∧ ipsecTunnel records s.outerSaTuple = s.flow.outerTunnel := by native_decide
   have outbound : ∀ s ∈ contexts, ∀ i ∈ records.inventory.ifaces, ∀ p ∈ capturedConfiguration.ip.egressPolicies i,
       ∀ a ∈ capturedConfiguration.ip.egressSAs i, DataPlaneForwarding.saMatchesPolicy a p →
         (expectedEncapStack i).head? = some p.tag →
@@ -57,7 +57,7 @@ lemma shared_inner_and_outer_policy_checks (primitive : ESPWire.GCMPrimitive Ips
 
 lemma shared_flow_tunnel_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (selected : IpsecFlowEndpoints) (member : selected ∈ contexts) :
-    IpsecFlowTunnelChecks (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowedStamp
+    IpsecFlowTunnelChecks (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowsEspSa
       (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack := by
   have links : ∀ s ∈ contexts, ∀ edge ∈ records.links, expectedEncapStack edge.1 = [] →
       (s.SourceSide (capturedConfiguration.ip.owner edge.1) ↔ s.SourceSide (capturedConfiguration.ip.owner edge.2)) ∧
@@ -83,7 +83,7 @@ def FlowInvariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (state : State records.inventory.ifaces) : Prop :=
   let selected := contextFor state.deviceState.frame.originDomain
   selected ∈ contexts ∧ selected.originDomain = state.deviceState.frame.originDomain ∧
-  IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowedStamp
+  IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowsEspSa
     (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack state.deviceState
 
 lemma initial_flow_invariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
@@ -91,7 +91,7 @@ lemma initial_flow_invariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     FlowInvariant primitive state := by
   obtain ⟨req, datagrams, datagram, _, allowed, _, _, same⟩ := initial.2
   have source := allowed.2.2
-  change sourceEntry entries req.iface = some (redNetwork req.originDomain) ∧ _ at source
+  change ingressEnclave entries req.iface = some (redNetwork req.originDomain) ∧ _ at source
   obtain ⟨entry, listed, iface, named⟩ := source_entry_is_recorded entries req.iface _ source.1
   have nonempty : ∀ row ∈ entries, row.network ≠ "" := by native_decide
   have found : ∃ row ∈ entries, row.originDomain = req.originDomain ∧ row.network = entry.network := by
@@ -109,7 +109,7 @@ lemma initial_flow_invariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
   obtain ⟨row, present, domain, name⟩ := found
   have selected := table row present entry listed name
   rw [domain, iface] at selected
-  have sourceStacks : ∀ i n, sourceEntry entries i = some n → expectedEncapStack i = [] := by
+  have sourceStacks : ∀ i n, ingressEnclave entries i = some n → expectedEncapStack i = [] := by
     have allRows : ∀ row ∈ entries, expectedEncapStack row.iface = [] := by native_decide
     intro i n chosen
     obtain ⟨row, included, rfl, _⟩ := source_entry_is_recorded entries i n chosen
@@ -127,7 +127,7 @@ lemma initial_flow_invariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
 
 lemma shared_step_preserves_flow (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     {first last : State records.inventory.ifaces} {action : Action records.inventory.ifaces}
-    (invariant : FlowInvariant primitive first) (step : (interpretedForwarding primitive).system.Tr first action last) :
+    (invariant : FlowInvariant primitive first) (step : (interpretedForwarding primitive).lts.Tr first action last) :
     FlowInvariant primitive last := by
   have native := step.2.2.2.1
   have origin := (MultiProtocolForwarding.step_preserves_payload native).2

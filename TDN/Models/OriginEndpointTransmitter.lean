@@ -13,11 +13,11 @@ def processSource (mtu : Nat) (request : Request) : Outcome :=
       match request.body with
       | .datagram packet =>
           if request.mode = .stream ∨ request.PacketSize ≤ request.ProtocolLimit then
-            if request.mode = .datagram true ∧ mtu < request.MtuBytes then .error .mtuExceeded
+            if request.mode = .datagram true ∧ mtu < request.mtuPayloadBytes then .error .mtuExceeded
             else .emitted (sourceIPDatagrams request packet mtu)
           else .error .protocolLength
       | .ethernet header =>
-          if mtu < request.MtuBytes then .error .mtuExceeded
+          if mtu < request.mtuPayloadBytes then .error .mtuExceeded
           else .emitted [(encodeSourceEthernet header request.application).asWhole]
       | _ => .error .unsupportedTemplate
     else .error .invalidMtu
@@ -75,7 +75,7 @@ theorem source_processing_valid_for_representable_headers (request : Request) (m
           simp only [Request.TemplateValid, body] at template
           have transport := template.2.2.2.2.2.1
           have packetFits : request.application.length ≤ mtu := by
-            simp only [Request.MtuBytes, Request.MtuOverhead, body, transport] at fits
+            simp only [Request.mtuPayloadBytes, Request.MtuOverhead, body, transport] at fits
             omega
           refine ⟨valid, room, by simp, ?_, ?_, ?_⟩
           · simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil,
@@ -87,9 +87,9 @@ theorem source_processing_valid_for_representable_headers (request : Request) (m
           · intro df mode
             rfl
       | ipsec association contents => simp only [Request.TemplateValid, body] at valid
-      | macsec association contents => simp only [Request.TemplateValid, body] at valid
-      | macsecPdu association encryptFrames confidentialityOffset contents => simp only [Request.TemplateValid, body] at valid
-      | carrier endpoint contents => simp only [Request.TemplateValid, body] at valid
+      | macsecEncrypted association contents => simp only [Request.TemplateValid, body] at valid
+      | macsecWithOptions association encryptFrames confidentialityOffset contents => simp only [Request.TemplateValid, body] at valid
+      | l2Tunnel endpoint contents => simp only [Request.TemplateValid, body] at valid
     next noRoom => exact ⟨valid, by omega⟩
   next unsupported => exact unsupported
 

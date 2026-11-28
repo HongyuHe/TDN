@@ -58,11 +58,11 @@ def render(report, namespace):
                                row["prefix"], row["metric"], row["priority"]])
     macs = []
     for row in data["mac_ports"]:
-        macs.append("{ logicalIface := " + str(port_ids[row["device"] + ":" + row["logical"]]) +
-                    ", physicalIface := " + str(port_ids[row["device"] + ":" + row["physical"]]) +
+        macs.append("{ controlledPort := " + str(port_ids[row["device"] + ":" + row["logical"]]) +
+                    ", commonPort := " + str(port_ids[row["device"] + ":" + row["physical"]]) +
                     ", settings := ⟨true, true, true, 0⟩, transmitAssociation := some " +
                     mac_association(row, "tx") + ", receiveAssociations := [" +
-                    mac_association(row, "rx") + "], validateStrict := true }")
+                    mac_association(row, "rx") + "], isStrictValidation := true }")
     carriers = []
     for row in data["carriers"]:
         anchors = [key for key, interface in data["interfaces"].items() if key.startswith(row["device"] + ":")
@@ -91,27 +91,27 @@ def render(report, namespace):
         "def routes : List DataPlaneForwarding.FibRoute := " + tuple_list(routes),
         "def links : List (Nat × Nat) := " + tuple_list(links),
         "def bridges : List (Nat × Nat) := " + tuple_list(bridges),
-        "def macIfaces : List MACIface := " + lean_list(macs),
-        "def carriers : List CarrierIface := " + lean_list(carriers),
-        "def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macIfaces carriers",
+        "def macsecPorts : List MacsecSecY := " + lean_list(macs),
+        "def l2Tunnels : List L2TunnelIface := " + lean_list(carriers),
+        "def config : TunnelForwardingModel := MultiProtocolForwarding.dataPlaneModelFromRecords devices ifaces routes links bridges macsecPorts l2Tunnels",
         "def expectedEncapStack := DataPlaneForwarding.expectedEncapStackFromRecords ifaces",
         "def redSources : List Nat := " + lean_list([str(n) for n in sources]),
         "def grayIfaces : List Nat := " + lean_list([str(n) for n in gray]),
         "def blackIfaces : List Nat := " + lean_list([str(n) for n in black]), "",
-        "lemma mac_configuration_checked : ∀ iface ∈ macIfaces,",
+        "lemma mac_configuration_checked : ∀ iface ∈ macsecPorts,",
         "    iface.settings.controlledPortEnabled = true ∧ iface.settings.protectFrames = true ∧",
         "    iface.settings.encryptFrames = true ∧ iface.settings.confidentialityOffset = 0 ∧",
-        "    ∃ association, port.transmitAssociation = some association := by",
-        "  simp [macIfaces]", "",
-        "lemma receive_peer_bindings : ∀ iface ∈ macIfaces, ∀ association ∈ iface.receiveAssociations,",
-        "    ∃ peer ∈ macIfaces, peer.transmitAssociation = some association := by",
-        "  unfold macIfaces; decide", "",
-        "theorem every_configured_mac_iface_emits_full_encryption (iface : MACIface)",
-        "    (member : port ∈ macIfaces) :",
+        "    ∃ association, iface.transmitAssociation = some association := by",
+        "  simp [macsecPorts]", "",
+        "lemma receive_peer_bindings : ∀ iface ∈ macsecPorts, ∀ association ∈ iface.receiveAssociations,",
+        "    ∃ peer ∈ macsecPorts, peer.transmitAssociation = some association := by",
+        "  unfold macsecPorts; decide", "",
+        "theorem every_configured_mac_iface_emits_full_encryption (iface : MacsecSecY)",
+        "    (member : iface ∈ macsecPorts) :",
         "    ∃ association, ∀ body, fullMACsecTransmit iface association body := by",
         "  obtain ⟨enabled, protect, encrypt, zero, association, installed⟩ := mac_configuration_checked iface member",
         "  refine ⟨association, fun body => ⟨installed, ?_⟩⟩",
-        "  simpa [zero] using LinkProtection.enabled_sa_emits_encryption port.settings enabled protect encrypt",
+        "  simpa [zero] using LinkProtection.enabled_sa_emits_encryption iface.settings enabled protect encrypt",
         "    association.keyGeneration body", "",
         "theorem payload_preserved_by_every_mixed_forwarding {start finish : MultiProtocolForwarding.TunnelForwardingState} {actions : List MultiProtocolForwarding.TunnelForwardingAction}",
         "    (run : (lts config).MTr start actions finish) :",

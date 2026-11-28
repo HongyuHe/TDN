@@ -59,62 +59,62 @@ instance (atom : PacketPolicy.MatchCondition) : Decidable (IPv6WireProtocolAtom 
   cases atom <;> unfold IPv6WireProtocolAtom <;> infer_instance
 
 def RuleHeaderGuard (rule : PacketPolicy.PacketAclRule) : Prop :=
-  ((∃ atom ∈ rule.atoms, IPv4SourceAtom atom) ∧
-    (∃ atom ∈ rule.atoms, IPv4DestinationAtom atom) ∧
-    ∃ atom ∈ rule.atoms, IPv4ProtocolAtom atom) ∨
-  ((∃ atom ∈ rule.atoms, IPv6SourceAtom atom) ∧
-    (∃ atom ∈ rule.atoms, IPv6DestinationAtom atom) ∧
-    (∃ atom ∈ rule.atoms, IPv6ProtocolAtom atom) ∧
-    ∃ atom ∈ rule.atoms, IPv6WireProtocolAtom atom)
+  ((∃ atom ∈ rule.matchConditions, IPv4SourceAtom atom) ∧
+    (∃ atom ∈ rule.matchConditions, IPv4DestinationAtom atom) ∧
+    ∃ atom ∈ rule.matchConditions, IPv4ProtocolAtom atom) ∨
+  ((∃ atom ∈ rule.matchConditions, IPv6SourceAtom atom) ∧
+    (∃ atom ∈ rule.matchConditions, IPv6DestinationAtom atom) ∧
+    (∃ atom ∈ rule.matchConditions, IPv6ProtocolAtom atom) ∧
+    ∃ atom ∈ rule.matchConditions, IPv6WireProtocolAtom atom)
 
 instance (rule : PacketPolicy.PacketAclRule) : Decidable (RuleHeaderGuard rule) := by
   unfold RuleHeaderGuard
   infer_instance
 
 def RuleUnicastGuard (rule : PacketPolicy.PacketAclRule) : Prop :=
-  ∃ atom ∈ rule.atoms, UnicastDestinationAtom atom
+  ∃ atom ∈ rule.matchConditions, UnicastDestinationAtom atom
 
 instance (rule : PacketPolicy.PacketAclRule) : Decidable (RuleUnicastGuard rule) := by
   unfold RuleUnicastGuard
   infer_instance
 
 lemma source_bound_v4 (rule : PacketPolicy.PacketAclRule) (packet : PacketPolicy.Packet)
-    (guard : ∃ atom ∈ rule.atoms, IPv4SourceAtom atom)
+    (guard : ∃ atom ∈ rule.matchConditions, IPv4SourceAtom atom)
     (matched : rule.toFilter.accepts packet = true) : packet.source < 2^32 := by
   obtain ⟨atom, member, bound⟩ := guard
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp only [IPv4SourceAtom] at bound
   case sourceRange low high =>
     change low ≤ packet.source ∧ packet.source ≤ high at holds
     omega
 
 lemma destination_bound_v4 (rule : PacketPolicy.PacketAclRule) (packet : PacketPolicy.Packet)
-    (guard : ∃ atom ∈ rule.atoms, IPv4DestinationAtom atom)
+    (guard : ∃ atom ∈ rule.matchConditions, IPv4DestinationAtom atom)
     (matched : rule.toFilter.accepts packet = true) : packet.destination < 2^32 := by
   obtain ⟨atom, member, bound⟩ := guard
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp only [IPv4DestinationAtom] at bound
   case destinationRange low high =>
     change low ≤ packet.destination ∧ packet.destination ≤ high at holds
     omega
 
 lemma source_bound_v6 (rule : PacketPolicy.PacketAclRule) (packet : PacketPolicy.Packet)
-    (guard : ∃ atom ∈ rule.atoms, IPv6SourceAtom atom)
+    (guard : ∃ atom ∈ rule.matchConditions, IPv6SourceAtom atom)
     (matched : rule.toFilter.accepts packet = true) :
     2^128 ≤ packet.source ∧ packet.source < 2^129 := by
   obtain ⟨atom, member, bound⟩ := guard
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp only [IPv6SourceAtom] at bound
   case sourceRange low high =>
     change low ≤ packet.source ∧ packet.source ≤ high at holds
     constructor <;> omega
 
 lemma destination_bound_v6 (rule : PacketPolicy.PacketAclRule) (packet : PacketPolicy.Packet)
-    (guard : ∃ atom ∈ rule.atoms, IPv6DestinationAtom atom)
+    (guard : ∃ atom ∈ rule.matchConditions, IPv6DestinationAtom atom)
     (matched : rule.toFilter.accepts packet = true) :
     2^128 ≤ packet.destination ∧ packet.destination < 2^129 := by
   obtain ⟨atom, member, bound⟩ := guard
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp only [IPv6DestinationAtom] at bound
   case destinationRange low high =>
     change low ≤ packet.destination ∧ packet.destination ≤ high at holds
@@ -129,7 +129,7 @@ lemma guarded_rule_has_permitted_header (rule : PacketPolicy.PacketAclRule)
       ⟨source, destination, ⟨atom, member, protocol⟩, wire⟩
   · have sourceBound := source_bound_v4 rule packet source matched
     have destinationBound := destination_bound_v4 rule packet destination matched
-    have holds := PacketPolicy.matching_atom matched member
+    have holds := PacketPolicy.matching_condition matched member
     cases atom <;> simp only [IPv4ProtocolAtom] at protocol
     case protocol name =>
       change packet.protocol = name at holds
@@ -140,7 +140,7 @@ lemma guarded_rule_has_permitted_header (rule : PacketPolicy.PacketAclRule)
         simp [PacketIPVersion, PacketIPProtocol, holds, sourceBound, destinationBound]
   · have sourceBound := source_bound_v6 rule packet source matched
     have destinationBound := destination_bound_v6 rule packet destination matched
-    have holds := PacketPolicy.matching_atom matched member
+    have holds := PacketPolicy.matching_condition matched member
     cases atom <;> simp only [IPv6ProtocolAtom] at protocol
     case ipv6NextHeaders values =>
       change packet.ipv6NextHeader ∈ values at holds
@@ -148,7 +148,7 @@ lemma guarded_rule_has_permitted_header (rule : PacketPolicy.PacketAclRule)
       refine ⟨?_, protocol _ holds⟩
       have notSpecial : packet.protocol ∉ ["macsec", "mka", "arp", "ethernet"] := by
         obtain ⟨wireAtom, wireMember, wireGuard⟩ := wire
-        have wireHolds := PacketPolicy.matching_atom matched wireMember
+        have wireHolds := PacketPolicy.matching_condition matched wireMember
         cases wireAtom <;> simp only [IPv6WireProtocolAtom] at wireGuard
         case protocol name =>
           change packet.protocol = name at wireHolds
@@ -161,7 +161,7 @@ lemma unicast_rule_is_not_multicast (rule : PacketPolicy.PacketAclRule)
     (headers : PacketIPVersion packet = some 4 ∨ PacketIPVersion packet = some 6)
     (matched : rule.toFilter.accepts packet = true) : PacketMulticast packet = false := by
   obtain ⟨atom, member, bound⟩ := guard
-  have holds := PacketPolicy.matching_atom matched member
+  have holds := PacketPolicy.matching_condition matched member
   cases atom <;> simp only [UnicastDestinationAtom] at bound
   case destinationRange low high =>
     change low ≤ packet.destination ∧ packet.destination ≤ high at holds
@@ -183,70 +183,68 @@ instance (device : Device) (interface : Interface) :
   unfold HeaderFilterApplies
   infer_instance
 
-def HeaderRuleChecks (d : Deployment) (device : Device) (interface : Interface)
+def HeaderRuleChecks (net : MscNetwork) (device : Device) (interface : Interface)
     (rule : PacketPolicy.PacketAclRule) : Prop :=
   RuleHeaderGuard rule ∧
     (device.layer = some .outer → interface.zone = .black → RuleUnicastGuard rule) ∧
     (device.kind = .vpn → device.layer = some .outer →
-      d.dropIPv4Options device.id = true → .ipv4HeaderWords 5 ∈ rule.atoms)
+      net.dropIPv4Options device.id = true → .ipv4Ihl 5 ∈ rule.matchConditions)
 
-instance (d : Deployment) (device : Device) (interface : Interface) (rule : PacketPolicy.PacketAclRule) :
-    Decidable (HeaderRuleChecks d device interface rule) := by
+instance (net : MscNetwork) (device : Device) (interface : Interface) (rule : PacketPolicy.PacketAclRule) :
+    Decidable (HeaderRuleChecks net device interface rule) := by
   unfold HeaderRuleChecks
   exact instDecidableAnd
 
-def HeaderInterfacePolicyCheck (d : Deployment) (device : Device) (interface : Interface)
+def HeaderInterfacePolicyCheck (net : MscNetwork) (device : Device) (interface : Interface)
     (policy : InterfacePolicy) : Prop :=
   policy.defaultVerdict = .deny ∧
-    ∀ rule ∈ policy.rules, rule.verdict = .allow → HeaderRuleChecks d device interface rule
+    ∀ rule ∈ policy.rules, rule.verdict = .allow → HeaderRuleChecks net device interface rule
 
-instance (d : Deployment) (device : Device) (interface : Interface) (policy : InterfacePolicy) :
-    Decidable (HeaderInterfacePolicyCheck d device interface policy) := by
+instance (net : MscNetwork) (device : Device) (interface : Interface) (policy : InterfacePolicy) :
+    Decidable (HeaderInterfacePolicyCheck net device interface policy) := by
   unfold HeaderInterfacePolicyCheck
   infer_instance
 
-def HeaderPolicyChecks (d : Deployment) : Prop :=
-  ∀ interface ∈ d.interfaces, ∀ device ∈ d.devices,
+def HeaderPolicyChecks (net : MscNetwork) : Prop :=
+  ∀ interface ∈ net.interfaces, ∀ device ∈ net.devices,
     interface.device = device.id → HeaderFilterApplies device interface →
-    ∀ policy ∈ d.policies, policy.interface = interface.id → policy.direction = .inbound →
-      HeaderInterfacePolicyCheck d device interface policy
+    ∀ policy ∈ net.policies, policy.interface = interface.id → policy.direction = .inbound →
+      HeaderInterfacePolicyCheck net device interface policy
 
-instance (d : Deployment) : Decidable (HeaderPolicyChecks d) := by
+instance (net : MscNetwork) : Decidable (HeaderPolicyChecks net) := by
   unfold HeaderPolicyChecks
   infer_instance
 
-def headerPoliciesChecked (d : Deployment) : Bool := decide (HeaderPolicyChecks d)
+def headerPoliciesChecked (net : MscNetwork) : Bool := decide (HeaderPolicyChecks net)
 
-theorem ip_header_filtering_from_inventory_and_rule_atoms (d : Deployment)
-    (inventory : PacketProcessing.Inventory) (objective : String → Bool)
-    (objectiveDefinition : ∀ component, objective component = d.dropIPv4Options component)
-    (present : d.processing = some inventory)
-    (addressChecked : addressRecordsChecked d = true)
-    (workstationDefinition : d.grayWorkstation = grayWorkstationRole d)
-    (processingChecked : processingInventoryChecked d inventory = true)
+theorem ip_header_filtering_from_inventory_and_rule_atoms (net : MscNetwork) (wellFormed : net.WellFormed)
+    (inventory : PacketProcessing.Inventory)
+    (present : net.processing = inventory)
+    (addressChecked : addressRecordsChecked net = true)
+    (processingChecked : processingInventoryChecked net inventory = true)
     (lengthDefinition : (fun packet payload =>
-      inventory.configuration.networkBytes (.datagram packet) payload) =
-        (fun packet _ => packet.networkBytes))
-    (localAddressDefinition : inventory.configuration.ip.localAddress = nativeLocalAddress d inventory)
-    (indicesChecked : policyIndicesChecked d = true)
-    (rulesChecked : headerPoliciesChecked d = true)
-    (linkPolicies : d.LinkPoliciesComplete)
-    (routed : ∀ interface ∈ d.interfaces, ∀ device ∈ d.devices,
+      inventory.configuration.l3PacketBytes (.datagram packet) payload) =
+        (fun packet _ => packet.l3PacketBytes))
+    (localAddressDefinition : inventory.configuration.ip.localAddress = nativeLocalAddress net inventory)
+    (indicesChecked : policyIndicesChecked net = true)
+    (rulesChecked : headerPoliciesChecked net = true)
+    (linkPolicies : net.LinkPoliciesComplete)
+    (routed : ∀ interface ∈ net.interfaces, ∀ device ∈ net.devices,
       interface.device = device.id → HeaderFilterApplies device interface →
       ∀ iface ∈ inventory.ifaces, inventory.ifaceName iface = interface.id → RoutedIface inventory iface) :
-    ip_header_and_multicast_filtering d objective := by
-  have address := address_inventory_from_checked_records d addressChecked workstationDefinition
-  have processing := processing_coherence_from_record_checks d inventory present processingChecked
+    ip_header_and_multicast_filtering net.architecture := by
+  have address := address_inventory_from_checked_records net addressChecked
+  have processing := processing_coherence_from_record_checks net inventory present processingChecked
     lengthDefinition localAddressDefinition
-  have checks : HeaderPolicyChecks d := of_decide_eq_true rulesChecked
-  refine ⟨objectiveDefinition, address, processing, linkPolicies, ?_⟩
+  have checks : HeaderPolicyChecks net := of_decide_eq_true rulesChecked
+  refine ⟨wellFormed, address, processing, linkPolicies, ?_⟩
   intro interface member _ device deviceMember _ owner applies
-  refine ⟨policy_coverage_from_checked_indices d indicesChecked interface member, ?_⟩
+  refine ⟨policy_coverage_from_checked_indices net indicesChecked interface member, ?_⟩
   intro traffic accepted
-  have acceptedBase : d.PermitsOnInterface interface.id .inbound traffic := accepted
-  have supported := accepted_traffic_supported d interface.id .inbound traffic acceptedBase
+  have acceptedBase : net.PermitsOnInterface interface.id .inbound traffic := accepted
+  have supported := accepted_traffic_supported net interface.id .inbound traffic acceptedBase
   obtain ⟨policy, policyMember, name, direction, admits⟩ :=
-    routed_acceptance_has_policy d inventory present interface.id .inbound traffic
+    routed_acceptance_has_policy net inventory present interface.id .inbound traffic
       (routed interface member device deviceMember owner applies) acceptedBase
   obtain ⟨fallback, guards⟩ :=
     checks interface member device deviceMember owner applies policy policyMember name direction
@@ -260,7 +258,7 @@ theorem ip_header_filtering_from_inventory_and_rule_atoms (d : Deployment)
   have protocol : traffic.ipProtocol = PacketIPProtocol traffic.packet := by
     rw [supported.1]
     rfl
-  have multicast : traffic.multicast = PacketMulticast traffic.packet := by
+  have multicast : traffic.isMulticast = PacketMulticast traffic.packet := by
     rw [supported.1]
     rfl
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -281,7 +279,7 @@ theorem ip_header_filtering_from_inventory_and_rule_atoms (d : Deployment)
     · simp [v4.1] at ipv6
     · exact v6.2
   · intro vpn outer _ selected
-    exact PacketPolicy.matching_atom matched
-      (optionGuard vpn outer ((objectiveDefinition device.id).symm.trans selected))
+    exact PacketPolicy.matching_condition matched
+      (optionGuard vpn outer selected)
 
 end TDN.Requirements.Msc

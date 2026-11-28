@@ -7,7 +7,7 @@ import TDN.Models.UnfragmentedOrSegmentedEmit
 namespace TDN.PacketSource
 
 def fragmentHeaderSize (packet : PacketPolicy.Packet) : Nat :=
-  if packet.source < 2^32 then 4 * packet.ipv4HeaderWords else 48
+  if packet.source < 2^32 then 4 * packet.ipv4Ihl else 48
 
 def fragmentCapacity (packet : PacketPolicy.Packet) (mtu : Nat) : Nat :=
   8 * ((mtu - fragmentHeaderSize packet) / 8)
@@ -41,7 +41,7 @@ theorem encoded_ip_fragment_is_valid (packet : PacketPolicy.Packet)
     (capacityBound : fragmentHeaderSize packet + capacity ≤ mtu)
     (mtuBound : mtu < networkProtocolLimit packet)
     (facts : FragmentPlanFacts (encodeIPFragmentHeader packet identity) total capacity fragment) :
-    fragment.MtuBytes (.datagram packet) ≤ mtu ∧
+    fragment.mtuPayloadBytes (.datagram packet) ≤ mtu ∧
     if packet.source < 2^32 then fragment.IPv4Fields packet identity ∧
       field fragment.networkHeader 6 2 / 16384 % 2 = 0
     else fragment.IPv6Fields packet identity := by
@@ -56,15 +56,15 @@ theorem encoded_ip_fragment_is_valid (packet : PacketPolicy.Packet)
   subst header
   obtain ⟨number, numberBound, protocol⟩ := protocolValue
   by_cases ipv4 : packet.source < 2^32
-  · have parts : packet.destination < 2^32 ∧ 5 ≤ packet.ipv4HeaderWords ∧
-        packet.ipv4HeaderWords ≤ 15 := by
+  · have parts : packet.destination < 2^32 ∧ 5 ≤ packet.ipv4Ihl ∧
+        packet.ipv4Ihl ≤ 15 := by
       rcases network with first | second
       · exact first.2
       · have source := second.1
         omega
-    have totalBound : 4 * packet.ipv4HeaderWords + total ≤ 65535 := by
+    have totalBound : 4 * packet.ipv4Ihl + total ≤ 65535 := by
       simpa only [networkHeaderSize, networkProtocolLimit, ipv4, ↓reduceIte] using length
-    have capacityFits : 4 * packet.ipv4HeaderWords + data.length ≤ mtu := by
+    have capacityFits : 4 * packet.ipv4Ihl + data.length ≤ mtu := by
       simp only [fragmentHeaderSize, ipv4, ↓reduceIte] at capacityBound
       omega
     simp only [encodeIPFragmentHeader, ipv4, ↓reduceIte]
@@ -75,7 +75,7 @@ theorem encoded_ip_fragment_is_valid (packet : PacketPolicy.Packet)
     rw [List.length_append, encoded_ipv4_header_length packet _ _ _ parts.2.1]
     exact capacityFits
   · have parts : 2^128 ≤ packet.source ∧ packet.source < 2^129 ∧
-        2^128 ≤ packet.destination ∧ packet.destination < 2^129 ∧ packet.ipv4HeaderWords = 0 := by
+        2^128 ≤ packet.destination ∧ packet.destination < 2^129 ∧ packet.ipv4Ihl = 0 := by
       rcases network with first | second
       · exact False.elim (ipv4 first.1)
       · exact second
@@ -103,7 +103,7 @@ theorem encoded_ip_fragment_is_valid (packet : PacketPolicy.Packet)
 
 def EncodedDatagram.fragmentIP (datagram : EncodedDatagram) (packet : PacketPolicy.Packet)
     (identity mtu : Nat) : EncodedDatagram :=
-  if datagram.MtuBytes ≤ mtu then datagram.asWhole
+  if datagram.mtuPayloadBytes ≤ mtu then datagram.asWhole
   else datagram.withPlannedFragments (encodeIPFragmentHeader packet identity) (fragmentCapacity packet mtu)
 
 theorem EncodedDatagram.fragment_ip_reassembles (datagram : EncodedDatagram) (packet : PacketPolicy.Packet)
@@ -119,7 +119,7 @@ theorem EncodedDatagram.fragment_ip_reassembles (datagram : EncodedDatagram) (pa
   next fits => exact datagram.whole_packet_reassembles mtu decoded fits
   next oversized =>
     have mtuOversized : mtu < datagram.Raw.length := by
-      simp only [EncodedDatagram.MtuBytes, body] at oversized
+      simp only [EncodedDatagram.mtuPayloadBytes, body] at oversized
       omega
     obtain ⟨room, aligned, capacityBound⟩ := fragment_capacity_bounds packet mtu network minimum
     have size : networkHeaderSize packet + datagram.Data.length = datagram.Raw.length := by
@@ -147,7 +147,7 @@ theorem EncodedDatagram.fragment_ip_reassembles_from_header (datagram : EncodedD
   next fits => exact datagram.whole_packet_reassembles_from_header mtu unfragmented fits
   next oversized =>
     have mtuOversized : mtu < datagram.Raw.length := by
-      simp only [EncodedDatagram.MtuBytes, body] at oversized
+      simp only [EncodedDatagram.mtuPayloadBytes, body] at oversized
       omega
     obtain ⟨room, aligned, capacityBound⟩ := fragment_capacity_bounds packet mtu network minimum
     have size : networkHeaderSize packet + datagram.Data.length = datagram.Raw.length := by

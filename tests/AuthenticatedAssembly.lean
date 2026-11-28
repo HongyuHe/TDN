@@ -28,7 +28,7 @@ example : AuthenticationSound Eq Prod.fst authenticates := by
     record.annotation.1 = result.plaintext
   exact of_decide_eq_true matching
 
-example : (system produces authenticates).MTr start
+example : (lts produces authenticates).MTr start
     [.publish, .receive, .receive, .accept] finish := by
   have publish : ReassemblyStep produces authenticates start .publish emitted :=
     .publish (Or.inl rfl)

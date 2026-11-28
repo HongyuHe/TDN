@@ -6,7 +6,6 @@ open Compliance Requirements Requirements.Msc MtuSizing_Records StandardDataPlan
 
 set_option maxRecDepth 1000000
 
-deriving instance DecidableEq for Body
 
 structure ProtectionMove where
   operation : MultiProtocolForwarding.TunnelForwardingAction
@@ -41,14 +40,14 @@ def ProtectionMove.installation (move : ProtectionMove) : PublicSaRecord :=
 def ProtectionMove.sourceInstallation (move : ProtectionMove) : PublicSaRecord :=
   records.installations[move.sourceIndex]?.getD (records.installations.head (by native_decide))
 
-def ProtectionMove.macIface (move : ProtectionMove) : MACIface :=
-  records.macIfaces[move.macIndex]?.getD (records.macIfaces.head (by native_decide))
+def ProtectionMove.macsecPort (move : ProtectionMove) : MacsecSecY :=
+  records.macsecPorts[move.macIndex]?.getD (records.macsecPorts.head (by native_decide))
 
 def ProtectionMove.transmitted (move : ProtectionMove) : MacsecAssociation :=
-  move.macIface.transmitAssociation.getD ⟨0,0,0,0⟩
+  move.macsecPort.transmitAssociation.getD ⟨0,0,0,0⟩
 
 def ProtectionMove.receiveAssociation (move : ProtectionMove) : MacsecAssociation :=
-  move.macIface.receiveAssociations[move.rxIndex]?.getD ⟨0,0,0,0⟩
+  move.macsecPort.receiveAssociations[move.rxIndex]?.getD ⟨0,0,0,0⟩
 
 def ProtectionMove.route (move : ProtectionMove) : DataPlaneForwarding.FibRoute :=
   records.routes[move.index]?.getD (records.routes.head (by native_decide))
@@ -56,7 +55,7 @@ def ProtectionMove.route (move : ProtectionMove) : DataPlaneForwarding.FibRoute 
 def currentHeader (before : MultiProtocolForwarding.TunnelForwardingState) : PacketPolicy.Packet :=
   (configuration.visibleHeader before.frame).getD
     { source := 0, destination := 0, protocol := "", ingress := "", egress := "",
-      sourcePort := 0, destinationPort := 0, ipv4HeaderWords := 0,
+      sourcePort := 0, destinationPort := 0, ipv4Ihl := 0,
       matchedInboundPolicyIds := [], matchedOutboundPolicyIds := [], connectionState := "" }
 
 def currentPolicy (before : MultiProtocolForwarding.TunnelForwardingState) (inbound : Bool) : DataPlaneForwarding.IpsecPolicy :=
@@ -64,27 +63,27 @@ def currentPolicy (before : MultiProtocolForwarding.TunnelForwardingState) (inbo
     { id := 0, priority := 0, sourceLow := 0, sourceHigh := 0, destinationLow := 0,
       destinationHigh := 0, sender := 0, receiver := 0, tag := 0, requiredSpi := none }
 
-def bodyContents (body : Body) : Body :=
+def bodyContents (body : EncapStack) : EncapStack :=
   match body with
-  | .ipsec _ contents | .macsec _ contents => contents
+  | .ipsec _ contents | .macsecEncrypted _ contents => contents
   | _ => body
 
 def ProtectionMove.after (move : ProtectionMove) (before : MultiProtocolForwarding.TunnelForwardingState) : MultiProtocolForwarding.TunnelForwardingState :=
   match move.operation with
-  | .receive => { before with initialEntry := false, datapathStage := .ingress, enteredIface := before.iface, authenticated := [], tracking := "new" }
+  | .receive => { before with isInitialEntry := false, datapathStage := .ingress, ingressIface := before.iface, authenticatedInboundPolicies := [], conntrackState := "new" }
   | .route => if before.datapathStage = .encapsulated then
-      { before with initialEntry := false, iface := move.route.egress, datapathStage := .egressReady }
-    else { before with initialEntry := false, iface := move.route.egress, datapathStage := .routed, frame := configuration.forwardedFrame before.frame }
-  | .forwardFilter => { before with initialEntry := false, datapathStage := .filtered }
-  | .forwardWithoutEncap => { before with initialEntry := false, datapathStage := .egressReady }
-  | .encryptIPsec => { before with initialEntry := false, datapathStage := .encapsulated, frame := configuration.ipsecFrame before.iface before.frame ((currentPolicy before false).seal (move.installation.installation.association)) }
-  | .decryptIPsec => { before with initialEntry := false, datapathStage := .ingress, enteredIface := before.iface, frame := configuration.restoredFrame before.frame (bodyContents before.frame.body), authenticated := [(currentPolicy before true).id], tracking := "new" }
-  | .encryptMACsec => { before with initialEntry := false, iface := move.macIface.physicalIface, frame := configuration.macsecFrame before.frame move.transmitted }
-  | .decryptMACsec => { before with initialEntry := false, iface := move.macIface.logicalIface, frame := configuration.restoredFrame before.frame (bodyContents before.frame.body), authenticated := [] }
-  | .linkTransmit => { before with initialEntry := false, iface := move.index, datapathStage := .received, authenticated := [] }
-  | .bridge => { before with initialEntry := false, iface := move.index, datapathStage := .egressReady }
-  | .inputFilter => { before with initialEntry := false, datapathStage := .localInput }
-  | .deliver => { before with initialEntry := false, datapathStage := .delivered }
+      { before with isInitialEntry := false, iface := move.route.egress, datapathStage := .egressReady }
+    else { before with isInitialEntry := false, iface := move.route.egress, datapathStage := .routed, frame := configuration.forwardedFrame before.frame }
+  | .forwardFilter => { before with isInitialEntry := false, datapathStage := .filtered }
+  | .forwardWithoutEncap => { before with isInitialEntry := false, datapathStage := .egressReady }
+  | .encryptIPsec => { before with isInitialEntry := false, datapathStage := .encapsulated, frame := configuration.ipsecFrame before.iface before.frame ((currentPolicy before false).saTuple (move.installation.installation.association)) }
+  | .decryptIPsec => { before with isInitialEntry := false, datapathStage := .ingress, ingressIface := before.iface, frame := configuration.restoredFrame before.frame (bodyContents before.frame.body), authenticatedInboundPolicies := [(currentPolicy before true).id], conntrackState := "new" }
+  | .encryptMACsec => { before with isInitialEntry := false, iface := move.macsecPort.commonPort, frame := configuration.encryptedMacsecFrame before.frame move.transmitted }
+  | .decryptMACsec => { before with isInitialEntry := false, iface := move.macsecPort.controlledPort, frame := configuration.restoredFrame before.frame (bodyContents before.frame.body), authenticatedInboundPolicies := [] }
+  | .linkTransmit => { before with isInitialEntry := false, iface := move.index, datapathStage := .received, authenticatedInboundPolicies := [] }
+  | .bridge => { before with isInitialEntry := false, iface := move.index, datapathStage := .egressReady }
+  | .inputFilter => { before with isInitialEntry := false, datapathStage := .localInput }
+  | .deliver => { before with isInitialEntry := false, datapathStage := .delivered }
   | _ => before
 
 def ProtectionPath.state (path : ProtectionPath) (index : Nat) : MultiProtocolForwarding.TunnelForwardingState :=

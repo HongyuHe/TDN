@@ -98,7 +98,7 @@ def IpsecForm.mask (form : IpsecForm) (source destination : Nat) (ingress egress
   { source := source, destination := destination, protocol := form.protocol
     ingress := ingress, egress := egress
     sourcePort := form.sourcePort, destinationPort := form.destinationPort
-    ipv4HeaderWords := some 5, matchedInboundPolicyIds := authenticated, matchedOutboundPolicyIds := selected
+    ipv4Ihl := some 5, matchedInboundPolicyIds := authenticated, matchedOutboundPolicyIds := selected
     minimumBytes := 0, maximumBytes := mtu
     requestFraming := form.requestFraming, replyFraming := form.replyFraming }
 
@@ -107,9 +107,9 @@ lemma IpsecForm.mask_matches (form : IpsecForm) (source destination : Nat)
     (packet : Packet) (fields : form.Matches packet)
     (sourceEq : packet.source = source) (destinationEq : packet.destination = destination)
     (ingressEq : packet.ingress = ingress) (egressEq : packet.egress = egress)
-    (words : packet.ipv4HeaderWords = 5) (inbound : authenticated = packet.matchedInboundPolicyIds)
+    (words : packet.ipv4Ihl = 5) (inbound : authenticated = packet.matchedInboundPolicyIds)
     (outbound : selected = packet.matchedOutboundPolicyIds)
-    (size : ∃ bytes, packet.networkBytes = some bytes ∧ bytes ≤ mtu) :
+    (size : ∃ bytes, packet.l3PacketBytes = some bytes ∧ bytes ≤ mtu) :
     (form.mask source destination ingress egress authenticated selected mtu).Matches packet := by
   obtain ⟨bytes, total, bound⟩ := size
   refine ⟨sourceEq, destinationEq, fields.1, ingressEq, egressEq, fields.2.1,

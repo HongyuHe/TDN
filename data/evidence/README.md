@@ -2,6 +2,8 @@
 
 These JSON files hold the records that Lean reads. Device observations and collection manifests are kept in [the snapshots directory](../snapshots/). The importer reads a record at a named JSON key, converts it to the requested Lean type, and encodes it back to JSON. The two values must match exactly.
 
+The importer preserves the capture format when Lean field names change. For example, the saved field `enteredIface` supplies `ingressIface`, and `validateStrict` supplies `isStrictValidation` on a MACsec interface. The importer selects the field names for each record type and checks the result against the original JSON. [Field names used in captures](../../TDN/Import/SnapshotLoader.lean)
+
 In the current overlay records, `protocol` identifies the tunnel protocol and `hostLocal` identifies an interface local to its device. Collectors retain their original field names and values. For example, an IPsec device observation can record `mechanism`, and a loopback interface in a saved inventory can carry the zone `local`. The exporter converts those values when it builds the Lean records. The shared Gray Firewall’s [ACL and route indexes](lookup-hints/) identify the records Lean should check.
 
 To load a typed export produced before the field changes, convert it into a new file:

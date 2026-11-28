@@ -9,11 +9,11 @@ open Compliance Requirements Requirements.Msc OuterToGray_DeviceModel
 
 set_option maxRecDepth 1000000
 
-lemma gray4_inbound_lookup (base : Deployment) :
+lemma gray4_inbound_lookup (base : MscNetwork) :
     records.RouteFirstMaskLookup base (outerGrayInterfaces[4]'(by native_decide)) .inbound := by
   close_check_with emptyDeploymentForChecks; native_decide
 
-lemma gray4_outbound_lookup (base : Deployment) :
+lemma gray4_outbound_lookup (base : MscNetwork) :
     records.RouteFirstMaskLookup base (outerGrayInterfaces[4]'(by native_decide)) .outbound := by
   close_check_with emptyDeploymentForChecks; native_decide
 

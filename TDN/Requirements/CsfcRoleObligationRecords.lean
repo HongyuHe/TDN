@@ -359,13 +359,13 @@ structure TechnicalDutyRecords where
   selectedScreeningRouters : List String
   external : ExternalFacts
 
-def TechnicalDutyRecords.InventoryComplete (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
-  (∀ device ∈ d.devices, ∃ record ∈ records.components, record.component = device.id) ∧
-  (∀ record ∈ records.components, ∃ device ∈ d.devices, device.id = record.component) ∧
+def TechnicalDutyRecords.InventoryComplete (records : TechnicalDutyRecords) (net : MscNetwork) : Prop :=
+  (∀ device ∈ net.devices, ∃ record ∈ records.components, record.component = device.id) ∧
+  (∀ record ∈ records.components, ∃ device ∈ net.devices, device.id = record.component) ∧
   (∀ first ∈ records.components, ∀ second ∈ records.components,
     first.component = second.component → first = second) ∧
-  (records.managementDeployed = true ↔ ManagementDeployed d) ∧
-  records.time.InventoryBound d
+  (records.managementDeployed = true ↔ ManagementDeployed net) ∧
+  records.time.InventoryBound net
 
 def AuthenticatedCertificate (records : TechnicalDutyRecords)
     (observation : AuthenticationObservation) : Prop :=
@@ -398,9 +398,9 @@ def IndependentCryptographicLibraries (records : TechnicalDutyRecords)
         records.external.Confirms .nsaIndependenceApproval
           (.libraryPair firstId secondId)))
 
-def IndependentComponents (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
-  ∀ inner ∈ d.devices, inner.layer = some .inner →
-    ∀ other ∈ d.devices, (d.InScope inner.id ∨ d.InScope other.id) →
+def IndependentComponents (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=
+  ∀ inner ∈ net.devices, inner.layer = some .inner →
+    ∀ other ∈ net.devices, (InDeviceScope deviceScope inner.id ∨ InDeviceScope deviceScope other.id) →
     other.layer = some .outer ∨ other.kind = .grayFirewall →
     ∀ first ∈ records.components, ∀ second ∈ records.components,
       first.component = inner.id → second.component = other.id →
@@ -412,12 +412,12 @@ def IndependentComponents (records : TechnicalDutyRecords) (d : Deployment) : Pr
         first.operatingSystemFamily ≠ second.operatingSystemFamily ∧
         IndependentCryptographicLibraries records first second)
 
-def PhysicalRoleSeparation (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
+def PhysicalRoleSeparation (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=
   ∀ first ∈ records.components, ∀ second ∈ records.components,
-    first.component ≠ second.component → (d.InScope first.component ∨ d.InScope second.component) →
-    (d.IsLayer first.component .inner ∧ d.IsLayer second.component .outer ∨
-      d.IsDevice first.component .grayFirewall ∧
-        (d.IsLayer second.component .inner ∨ d.IsLayer second.component .outer)) →
+    first.component ≠ second.component → (InDeviceScope deviceScope first.component ∨ InDeviceScope deviceScope second.component) →
+    (net.IsLayer first.component .inner ∧ net.IsLayer second.component .outer ∨
+      net.IsDevice first.component .grayFirewall ∧
+        (net.IsLayer second.component .inner ∨ net.IsLayer second.component .outer)) →
     first.physicalDevice ≠ second.physicalDevice
 
 def CertificateIdentityConfiguration (records : TechnicalDutyRecords) (component : String)
@@ -441,8 +441,8 @@ def AuthenticatedSharedKey (records : TechnicalDutyRecords)
   observation.input.transcript ≠ [] ∧ observation.input.credential = key ∧
   records.authenticationPrimitive.verifySharedKeyPossession observation.input = true
 
-def MutuallyAuthenticatedTunnels (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
-  ∀ tunnel ∈ d.tunnels, (d.InScope tunnel.sender ∨ d.InScope tunnel.receiver) →
+def MutuallyAuthenticatedTunnels (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=
+  ∀ tunnel ∈ net.tunnels, (InDeviceScope deviceScope tunnel.sender ∨ InDeviceScope deviceScope tunnel.receiver) →
     ∃ first ∈ records.authentications, ∃ second ∈ records.authentications,
       first.input.verifier = tunnel.sender ∧ first.input.claimant = tunnel.receiver ∧
       second.input.verifier = tunnel.receiver ∧ second.input.claimant = tunnel.sender ∧
@@ -452,19 +452,19 @@ def MutuallyAuthenticatedTunnels (records : TechnicalDutyRecords) (d : Deploymen
       | .macsec => AuthenticatedSharedKey records first tunnel.keyContext ∧
           AuthenticatedSharedKey records second tunnel.keyContext
 
-def CentralManagementConfiguration (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
-  ∀ site, d.centralManagementSite = some site →
-    (∀ component ∈ d.devices, d.certificateAuthenticated component.id = true →
-      ∃ authority ∈ d.devices, authority.kind = .certificationAuthority ∧
-        authority.site = site ∧ d.keyManagementCA component.id authority.id) ∧
-    (∀ first ∈ d.devices, ∀ second ∈ d.devices,
+def CentralManagementConfiguration (records : TechnicalDutyRecords) (net : MscNetwork) : Prop :=
+  ∀ site, net.centralManagementSite = some site →
+    (∀ component ∈ net.devices, net.isCertificateAuthenticated component.id = true →
+      ∃ authority ∈ net.devices, authority.kind = .certificationAuthority ∧
+        authority.site = site ∧ net.keyManagementCA component.id authority.id) ∧
+    (∀ first ∈ net.devices, ∀ second ∈ net.devices,
       first.layer = some .inner → second.layer = some .outer →
-      d.certificateAuthenticated first.id = true → d.certificateAuthenticated second.id = true →
-      ∀ firstCA secondCA, d.keyManagementCA first.id firstCA →
-        d.keyManagementCA second.id secondCA → firstCA ≠ secondCA) ∧
-    (∀ component ∈ d.devices, component.kind = .macsec →
-      d.certificateAuthenticated component.id = true →
-      ∃ server ∈ d.devices, server.kind = .authenticationServer ∧ server.site = site) ∧
+      net.isCertificateAuthenticated first.id = true → net.isCertificateAuthenticated second.id = true →
+      ∀ firstCA secondCA, net.keyManagementCA first.id firstCA →
+        net.keyManagementCA second.id secondCA → firstCA ≠ secondCA) ∧
+    (∀ component ∈ net.devices, component.kind = .macsec →
+      net.isCertificateAuthenticated component.id = true →
+      ∃ server ∈ net.devices, server.kind = .authenticationServer ∧ server.site = site) ∧
     (∀ record ∈ records.components, ∀ connection ∈ record.managementConnections,
       connection.crossesBlack = true → 2 ≤ connection.approvedEncryptionLayers) ∧
     (∀ record ∈ records.components, record.managementConnections ≠ [] →
@@ -524,28 +524,28 @@ def ManagementSeparation (record : ComponentDutyRecord) : Prop :=
   record.managementPhysicalSeparated = true ∧ record.managementCryptographicSeparated = true ∧
   record.managementACLSeparated = true ∧ record.directNIPRConnection = false
 
-def ManagementAttachmentConfiguration (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
+def ManagementAttachmentConfiguration (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=
   records.managementDeployed = true →
-  (∃ red ∈ d.devices, red.kind = .workstation ∧
-    ∃ interface ∈ d.interfaces, interface.device = red.id ∧ interface.zone = .red ∧
-      interface.managementNetwork = true) ∧
-  (∃ gray ∈ d.devices, gray.kind = .workstation ∧
-    ∃ interface ∈ d.interfaces, interface.device = gray.id ∧ interface.zone = .gray ∧
-      interface.managementNetwork = true) ∧
-  ∀ device ∈ d.devices, d.InScope device.id →
+  (∃ red ∈ net.devices, red.kind = .workstation ∧
+    ∃ interface ∈ net.interfaces, interface.device = red.id ∧ interface.zone = .red ∧
+      interface.isManagementNetwork = true) ∧
+  (∃ gray ∈ net.devices, gray.kind = .workstation ∧
+    ∃ interface ∈ net.interfaces, interface.device = gray.id ∧ interface.zone = .gray ∧
+      interface.isManagementNetwork = true) ∧
+  ∀ device ∈ net.devices, InDeviceScope deviceScope device.id →
     ∀ record ∈ records.components, record.component = device.id →
       ManagementSeparation record ∧
-      (∀ iface ∈ record.managementInterfaces, ∃ interface ∈ d.interfaces,
-        interface.id = iface ∧ interface.device = device.id ∧ interface.managementNetwork = true) ∧
+      (∀ iface ∈ record.managementInterfaces, ∃ interface ∈ net.interfaces,
+        interface.id = iface ∧ interface.device = device.id ∧ interface.isManagementNetwork = true) ∧
       record.managementConnections ≠ [] ∧
       ∀ connection ∈ record.managementConnections,
         connection.component = device.id ∧
-        (∃ workstation ∈ d.devices, workstation.id = connection.initiatedFromAW ∧
+        (∃ workstation ∈ net.devices, workstation.id = connection.initiatedFromAW ∧
           workstation.kind = .workstation ∧
-          ∃ source ∈ d.interfaces, source.device = workstation.id ∧
-            source.managementNetwork = true ∧
-            ∃ target ∈ d.interfaces, target.id = connection.interface ∧
-              target.device = device.id ∧ target.managementNetwork = true ∧
+          ∃ source ∈ net.interfaces, source.device = workstation.id ∧
+            source.isManagementNetwork = true ∧
+            ∃ target ∈ net.interfaces, target.id = connection.interface ∧
+              target.device = device.id ∧ target.isManagementNetwork = true ∧
               source.zone = target.zone ∧
               (device.layer = some .inner ∨ device.kind = .innerFirewall →
                 target.zone = .red) ∧
@@ -559,7 +559,7 @@ def WorkstationHostConfiguration (records : TechnicalDutyRecords)
     service.service = "administrative-workstation"
 
 
-def ProvisioningConfiguration (records : TechnicalDutyRecords) (d : Deployment)
+def ProvisioningConfiguration (records : TechnicalDutyRecords) (net : MscNetwork)
     (component : String) : Prop :=
   (∀ certificate ∈ records.certificates, certificate.subject = component →
     certificate.vendorDefault = false → certificate.selfSigned = false →
@@ -567,7 +567,7 @@ def ProvisioningConfiguration (records : TechnicalDutyRecords) (d : Deployment)
     ∃ provision ∈ records.provisioning, provision.component = component ∧
       provision.certificate = certificate.id) ∧
   ∀ provision ∈ records.provisioning, provision.component = component →
-    d.authority.securityAdministrator provision.administrator ∧
+    net.authority.securityAdministrator provision.administrator ∧
     provision.keyGeneratedOnComponent = true ∧ provision.csr ≠ "" ∧
     provision.securePhysicalArea = true ∧ provision.outOfBand = true ∧
     provision.provisionedAt < provision.firstUsedAt ∧
@@ -576,24 +576,24 @@ def ProvisioningConfiguration (records : TechnicalDutyRecords) (d : Deployment)
       provision.provisionedAt < authentication.input.time) ∧
     (∃ certificate ∈ records.certificates, certificate.id = provision.certificate ∧
       certificate.subject = component ∧ certificate.issuer = provision.ca) ∧
-    (∃ authority ∈ d.devices, authority.id = provision.ca ∧
-      authority.kind = .certificationAuthority ∧ d.keyManagementCA component authority.id)
+    (∃ authority ∈ net.devices, authority.id = provision.ca ∧
+      authority.kind = .certificationAuthority ∧ net.keyManagementCA component authority.id)
 
-def ComponentMonitoringZone (d : Deployment) (device : Device) (zone : Zone) : Prop :=
+def ComponentMonitoringZone (net : MscNetwork) (device : Device) (zone : Zone) : Prop :=
   (zone = .red ∧ (device.layer = some .inner ∨ device.kind = .innerFirewall)) ∨
   (zone = .gray ∧ (device.layer = some .outer ∨ device.kind = .grayFirewall)) ∨
-  ∃ interface ∈ d.interfaces, interface.device = device.id ∧
-    interface.managementNetwork = true ∧ interface.zone = zone
+  ∃ interface ∈ net.interfaces, interface.device = device.id ∧
+    interface.isManagementNetwork = true ∧ interface.zone = zone
 
-def SIEMConfiguration (records : TechnicalDutyRecords) (d : Deployment) : Prop :=
-  ∀ device ∈ d.devices, d.InScope device.id → ∀ zone,
-    ComponentMonitoringZone d device zone →
-    (∃ siem ∈ d.devices, siem.kind = .siem ∧
-      ∃ interface ∈ d.interfaces, interface.device = siem.id ∧
+def SIEMConfiguration (records : TechnicalDutyRecords) (net : MscNetwork) (deviceScope : Option String := none) : Prop :=
+  ∀ device ∈ net.devices, InDeviceScope deviceScope device.id → ∀ zone,
+    ComponentMonitoringZone net device zone →
+    (∃ siem ∈ net.devices, siem.kind = .siem ∧
+      ∃ interface ∈ net.interfaces, interface.device = siem.id ∧
         (interface.zone = zone ∨ (zone = .gray ∧ interface.zone = .red))) →
     ∀ source ∈ records.components, source.component = device.id →
-    ∃ receiver ∈ d.devices, receiver.kind = .siem ∧ source.siem = some receiver.id ∧
-      ∃ interface ∈ d.interfaces, interface.device = receiver.id ∧
+    ∃ receiver ∈ net.devices, receiver.kind = .siem ∧ source.siem = some receiver.id ∧
+      ∃ interface ∈ net.interfaces, interface.device = receiver.id ∧
         source.siemZone = some interface.zone ∧
         (interface.zone = zone ∨
           (zone = .gray ∧ interface.zone = .red ∧ source.approvedCrossDomainPath = true)) ∧

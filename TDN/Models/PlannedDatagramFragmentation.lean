@@ -41,7 +41,7 @@ theorem EncodedDatagram.planned_fragments_reassemble (datagram : EncodedDatagram
     (body : datagram.body = .datagram packet) (room : 0 < capacity)
     (aligned : capacity % 8 = 0) (oversized : capacity < datagram.Data.length)
     (header : ∀ fragment, FragmentPlanFacts encode datagram.Data.length capacity fragment →
-      fragment.MtuBytes (.datagram packet) ≤ mtu ∧
+      fragment.mtuPayloadBytes (.datagram packet) ≤ mtu ∧
       if packet.source < 2^32 then fragment.IPv4Fields packet identity ∧
         field fragment.networkHeader 6 2 / 16384 % 2 = 0
       else fragment.IPv6Fields packet identity) :

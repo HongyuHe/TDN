@@ -19,7 +19,7 @@ def DeviceExecutionBinding.withProjection {S A T B : Type}
     macsecTunnel := binding.macsecTunnel
     macsecKeyMaterial := binding.macsecKeyMaterial
     componentName := binding.componentName
-    sourceEntry := binding.sourceEntry
+    ingressEnclave := binding.ingressEnclave
     sourceProcessing := binding.sourceProcessing
     keyName := binding.keyName
     domainName := binding.domainName
@@ -98,25 +98,25 @@ def binding {S A : Type} (prototype : DeviceExecutionBinding S A) (ifaces : List
     DeviceExecutionBinding (State ifaces) (Action ifaces) :=
   prototype.withProjection State.deviceState (fun action => some action.operation)
 
-def system {S A : Type} (prototype : DeviceExecutionBinding S A) (ifaces : List Nat) :
+def lts {S A : Type} (prototype : DeviceExecutionBinding S A) (ifaces : List Nat) :
     Cslib.LTS (State ifaces) (Action ifaces) :=
   ⟨fun before action after =>
     action.before = before ∧ action.after = after ∧ before.source = after.source ∧
     (binding prototype ifaces).AcceptedStep before.deviceState action.operation after.deviceState⟩
 
 def initial {S A : Type} (prototype : DeviceExecutionBinding S A) (ifaces : List Nat)
-    (d : Deployment) (state : State ifaces) : Prop :=
-  (binding prototype ifaces).SourceInitial d state.deviceState ∧
+    (net : MscNetwork) (state : State ifaces) : Prop :=
+  (binding prototype ifaces).SourceInitial net state.deviceState ∧
   ∃ request datagrams datagram,
     state.source = some (request, datagram) ∧
-    (binding prototype ifaces).SourceRequestAllowed d request ∧
+    (binding prototype ifaces).SourceRequestAllowed net request ∧
     prototype.sourceProcessing.process request = .emitted datagrams ∧ datagram ∈ datagrams ∧
     state.deviceState = (binding prototype ifaces).SourceState request datagram
 
 def model {S A : Type} (prototype : DeviceExecutionBinding S A) (ifaces : List Nat)
-    (d : Deployment) (history : ObservedHistory) : ForwardingModel (State ifaces) (Action ifaces) :=
-  { system := system prototype ifaces
-    initial := initial prototype ifaces d
+    (net : MscNetwork) (history : ObservedHistory) : ForwardingModel (State ifaces) (Action ifaces) :=
+  { lts := lts prototype ifaces
+    initial := initial prototype ifaces net
     events := fun action =>
       (binding prototype ifaces).RequiredEvents action.before action.operation action.after
     deviceDataPlane := binding prototype ifaces
@@ -124,8 +124,8 @@ def model {S A : Type} (prototype : DeviceExecutionBinding S A) (ifaces : List N
     history := history }
 
 theorem standard_model_faithful {S A : Type} (prototype : DeviceExecutionBinding S A)
-    (ifaces : List Nat) (d : Deployment) (history : ObservedHistory) :
-    (model prototype ifaces d history).Faithful := by
+    (ifaces : List Nat) (net : MscNetwork) (history : ObservedHistory) :
+    (model prototype ifaces net history).Faithful := by
   intro before action after step
   obtain ⟨sameBefore, sameAfter, _, accepted⟩ := step
   subst before
@@ -134,9 +134,9 @@ theorem standard_model_faithful {S A : Type} (prototype : DeviceExecutionBinding
 
 theorem standard_model_covers_every_native_step {S A : Type}
     (prototype : DeviceExecutionBinding S A) (ifaces : List Nat)
-    (d : Deployment) (history : ObservedHistory)
+    (net : MscNetwork) (history : ObservedHistory)
     (conditions : MultiProtocolForwarding.IfaceConditions prototype.configuration ifaces) :
-    (model prototype ifaces d history).DeviceStepCoverage := by
+    (model prototype ifaces net history).DeviceStepCoverage := by
   intro before operation nativeAfter accepted
   let after : State ifaces :=
     ⟨nativeAfter,

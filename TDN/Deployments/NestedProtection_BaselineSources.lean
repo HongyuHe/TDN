@@ -14,7 +14,7 @@ lemma source_request_context (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (contextFor request.originDomain).flow.sourceNetwork = OuterTunnelNoBypass_Baseline.redNetwork request.originDomain ∧
     (contextFor request.originDomain).SourceSide (capturedConfiguration.ip.owner request.iface) := by
   have entry := allowed.2.2
-  change sourceEntry entries request.iface = some (OuterTunnelNoBypass_Baseline.redNetwork request.originDomain) ∧ _ at entry
+  change ingressEnclave entries request.iface = some (OuterTunnelNoBypass_Baseline.redNetwork request.originDomain) ∧ _ at entry
   obtain ⟨record, member, same, network⟩ := source_entry_is_recorded entries request.iface _ entry.1
   have unique : ∀ first ∈ entries, ∀ second ∈ entries,
       first.network = second.network → first.originDomain = second.originDomain := by native_decide
@@ -47,7 +47,7 @@ def ForwardingInvariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (state : StandardDataPlaneBridge.State records.inventory.ifaces) : Prop :=
   let selected := contextFor state.deviceState.frame.originDomain
   selected ∈ contexts ∧ selected.originDomain = state.deviceState.frame.originDomain ∧
-  IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowedStamp
+  IPsecFlowInvariant (deviceBinding primitive) selected.flow selected.RemoteHeader selected.AllowsEspSa
     (selected.PlainAllowed (configuration primitive).ip.owner) expectedEncapStack state.deviceState ∧
   LocalInputDestinationChecked (configuration primitive) state.deviceState
 
@@ -57,7 +57,7 @@ lemma initial_selected_flow (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
   obtain ⟨request, datagrams, datagram, source, allowed, emitted, member, same⟩ := initial.2
   have selected := source_request_context primitive request allowed
   have origin : (deviceBinding primitive).origin state.deviceState.frame.originDomain =
-      .red (OuterTunnelNoBypass_Baseline.redNetwork state.deviceState.frame.originDomain) := rfl
+      .protectedNetwork (OuterTunnelNoBypass_Baseline.redNetwork state.deviceState.frame.originDomain) := rfl
   have stack := (binding (deviceBinding primitive) records.inventory.ifaces).source_initial_red_stack
     (authenticationDeployment primitive) expectedEncapStack source_encap_stacks state.deviceState initial.1 _ origin
   have selectedMember : contextFor state.deviceState.frame.originDomain ∈ contexts := by simpa only [same, DeviceExecutionBinding.SourceState] using selected.1
@@ -78,7 +78,7 @@ lemma initial_selected_flow (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
 lemma step_preserves_forwarding_invariant (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     {before after : StandardDataPlaneBridge.State records.inventory.ifaces} {action : StandardDataPlaneBridge.Action records.inventory.ifaces}
     (safe : ForwardingInvariant primitive before)
-    (step : (authenticationForwarding primitive).system.Tr before action after) :
+    (step : (authenticationForwarding primitive).lts.Tr before action after) :
     ForwardingInvariant primitive after := by
   have nativeStep := step.2.2.2.1
   have origin := (MultiProtocolForwarding.step_preserves_payload nativeStep).2
@@ -94,7 +94,7 @@ lemma recorded_context_origins : ∀ selected ∈ contexts,
 lemma flow_events_checked (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     {before after : StandardDataPlaneBridge.State records.inventory.ifaces} {action : StandardDataPlaneBridge.Action records.inventory.ifaces}
     (safe : ForwardingInvariant primitive before)
-    (step : (authenticationForwarding primitive).system.Tr before action after) :
+    (step : (authenticationForwarding primitive).lts.Tr before action after) :
     ∀ event ∈ (authenticationForwarding primitive).events action,
       NestedFlowEventChecks (authenticationDeployment primitive) (authenticationForwarding primitive)
         flows (flowAt before) (RemoteDestination before) event := by
@@ -110,14 +110,14 @@ lemma flow_events_checked (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
   let selected := contextFor action.before.deviceState.frame.originDomain
   have selectedMember : selected ∈ contexts := safe.1
   have flowMember : selected.flow ∈ flows := List.mem_map.mpr ⟨selected, selectedMember, rfl⟩
-  have origin : (deviceBinding primitive).origin action.before.deviceState.frame.originDomain = .red selected.flow.sourceNetwork := by
-    change PayloadOrigin.red (OuterTunnelNoBypass_Baseline.redNetwork action.before.deviceState.frame.originDomain) = _
+  have origin : (deviceBinding primitive).origin action.before.deviceState.frame.originDomain = .protectedNetwork selected.flow.sourceNetwork := by
+    change PayloadOrigin.protectedNetwork (OuterTunnelNoBypass_Baseline.redNetwork action.before.deviceState.frame.originDomain) = _
     rw [← safe.2.1, recorded_context_origins selected selectedMember]
   rcases List.mem_append.mp stored with sourceEvent | forwardingEvent
   · have classified : (authenticationForwarding primitive).ProtectedPayload (authenticationDeployment primitive)
         ⟨action.before.deviceState.frame.originDomain, action.before.deviceState.frame.payload⟩ := by
       obtain ⟨network, member, name⟩ := recorded_context_networks selected selectedMember
-      exact ⟨network, member, origin.trans (congrArg PayloadOrigin.red name)⟩
+      exact ⟨network, member, origin.trans (congrArg PayloadOrigin.protectedNetwork name)⟩
     exact ipsec_flow_source_events_checked (deviceBinding primitive) (authenticationDeployment primitive)
       (authenticationForwarding primitive) flows selected expectedEncapStack (flow_iface_checks primitive selected selectedMember)
       action.before.deviceState flowMember origin classified event sourceEvent
@@ -147,11 +147,12 @@ lemma nested_flow_checks (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial) :
 
 theorem snapshot_rg007_ipsec_nested_layer_protection (primitive : ESPWire.GCMPrimitive IpsecKeyMaterial)
     (independentKeys : String → String → Prop) (independent : IndependentLayerKeys independentKeys) :
-    nested_layer_protection (authenticationDeployment primitive) (authenticationForwarding primitive) flows
+    nested_layer_protection (authenticationDeployment primitive).architecture (authenticationForwarding primitive) flows
       (fun start _ _ payload => flowAt start payload) independentKeys :=
   nested_layer_protection_from_local_checks (authenticationDeployment primitive) (authenticationForwarding primitive)
     flows flowAt RemoteDestination (ForwardingInvariant primitive) independentKeys
-    (authentication_deployment_covered primitive) (authentication_architecture_services primitive)
+    (authentication_network_well_formed primitive) (authentication_deployment_covered primitive)
+    (authentication_architecture_services primitive)
     (flows_valid primitive independentKeys independent) (nested_flow_checks primitive)
 
 end TDN.Deployments.NestedProtection_Baseline

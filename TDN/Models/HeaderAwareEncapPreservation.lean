@@ -1,4 +1,4 @@
-import TDN.Models.MultiProtocolHeaderCoherence
+import TDN.Models.MultiProtocolHeaderInvariants
 import TDN.Models.MultiProtocolEncapPreservation
 
 namespace TDN.LayeredFrame
@@ -19,14 +19,14 @@ lemma TunnelFrame.forwarded_visible {frame : TunnelFrame} {header : PacketPolicy
   cases nominal : frame.body.visibleHeader with
   | none => simp [TunnelFrame.visibleHeader, nominal] at visible
   | some packet =>
-    have same : frame.activeHeader.getD packet = header := by
+    have same : frame.outerHeader.getD packet = header := by
       simpa [TunnelFrame.visibleHeader, nominal] using visible
     simp [TunnelFrame.forwarded, TunnelFrame.visibleHeader, nominal, same]
 
-lemma TunnelFrame.pop_visible (frame : TunnelFrame) (body : Body) (header : PacketPolicy.Packet)
+lemma TunnelFrame.pop_visible (frame : TunnelFrame) (body : EncapStack) (header : PacketPolicy.Packet)
     (visible : body.visibleHeader = some header) :
     (frame.popHeader body).visibleHeader =
-      some ((frame.hiddenHeaders.head?.getD none).getD header) := by
+      some ((frame.innerHeaders.head?.getD none).getD header) := by
   simp [TunnelFrame.visibleHeader, TunnelFrame.popHeader, visible]
 
 end TDN.LayeredFrame
@@ -39,38 +39,38 @@ abbrev withoutHeaderProcessing (c : TunnelForwardingModel) : TunnelForwardingMod
 abbrev HeaderedLocalConditions (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat) :=
   LocalConditions (withoutHeaderProcessing c) expectedEncapStack
 
-lemma carrier_bodies_without_headers (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat) (body : Body) :
-    CarrierBodies (withoutHeaderProcessing c) expectedEncapStack body ↔ CarrierBodies c expectedEncapStack body := by
-  induction body <;> simp_all [CarrierBodies, withoutHeaderProcessing]
+lemma l2_tunnel_bodies_without_headers (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat) (body : EncapStack) :
+    L2TunnelBodies (withoutHeaderProcessing c) expectedEncapStack body ↔ L2TunnelBodies c expectedEncapStack body := by
+  induction body <;> simp_all [L2TunnelBodies, withoutHeaderProcessing]
 
 def HeaderedLocalHeader (c : TunnelForwardingModel) (entry : Nat) (header : PacketPolicy.Packet) : Prop :=
   c.ip.canOriginateTraffic entry ∨
-  ∃ iface ∈ c.carriers, iface.routingIface = entry ∧ HeaderIdentity header (carrierHeader iface)
+  ∃ iface ∈ c.l2Tunnels, iface.routingIface = entry ∧ HeaderIdentity header (l2TunnelHeader iface)
 
 def HeaderedAcceptedHook (c : TunnelForwardingModel) (s : TunnelForwardingState) (header : PacketPolicy.Packet) : Prop :=
-  PacketPolicy.AclAllows (c.ip.forwardRules s.iface) (c.ip.forwardFallback s.iface)
+  PacketPolicy.AclAllows (c.ip.forwardRules s.iface) (c.ip.forwardDefaultPolicy s.iface)
     (policyHeader c s header) ∨
-  (s.authenticated = [] ∧ HeaderedLocalHeader c s.enteredIface header ∧
-    PacketPolicy.AclAllows (c.ip.outputRules s.iface) (c.ip.outputFallback s.iface)
+  (s.authenticatedInboundPolicies = [] ∧ HeaderedLocalHeader c s.ingressIface header ∧
+    PacketPolicy.AclAllows (c.ip.outputRules s.iface) (c.ip.outputDefaultPolicy s.iface)
       (policyHeader c s header))
 
 def HeaderedStackInvariant (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat) (s : TunnelForwardingState) : Prop :=
-  s.frame.HeadersCoherent ∧ CarrierBodies c expectedEncapStack s.frame.body ∧
+  s.frame.HeadersWellFormed ∧ L2TunnelBodies c expectedEncapStack s.frame.body ∧
   match s.datapathStage with
   | .received | .egressReady => s.frame.body.protectionLayers = expectedEncapStack s.iface
   | .ingress => ∃ header, s.frame.visibleHeader = some header ∧
-      Processing c expectedEncapStack s ∧ s.enteredIface = s.iface
+      Processing c expectedEncapStack s ∧ s.ingressIface = s.iface
   | .localOutput => ∃ header, s.frame.visibleHeader = some header ∧
-      Processing c expectedEncapStack s ∧ HeaderedLocalHeader c s.enteredIface header ∧
-      s.authenticated = [] ∧ s.enteredIface = s.iface
+      Processing c expectedEncapStack s ∧ HeaderedLocalHeader c s.ingressIface header ∧
+      s.authenticatedInboundPolicies = [] ∧ s.ingressIface = s.iface
   | .routed | .outputRouted => ∃ header, s.frame.visibleHeader = some header ∧
       Processing c expectedEncapStack s ∧ Routed c s header ∧
-      (s.datapathStage = .outputRouted → HeaderedLocalHeader c s.enteredIface header ∧ s.authenticated = [])
+      (s.datapathStage = .outputRouted → HeaderedLocalHeader c s.ingressIface header ∧ s.authenticatedInboundPolicies = [])
   | .filtered => ∃ header, s.frame.visibleHeader = some header ∧
       Processing c expectedEncapStack s ∧ Routed c s header ∧ HeaderedAcceptedHook c s header
   | .encapsulated => s.frame.body.protectionLayers = expectedEncapStack s.iface ∧
       ∃ policy ∈ c.ip.egressPolicies s.iface, ∃ association previous,
-        DataPlaneForwarding.saMatchesPolicy association policy ∧ s.frame.body = .ipsec (policy.seal association) previous
+        DataPlaneForwarding.saMatchesPolicy association policy ∧ s.frame.body = .ipsec (policy.saTuple association) previous
   | .localInput => ∃ header, s.frame.visibleHeader = some header ∧ Processing c expectedEncapStack s
   | .delivered => s.frame.body.protectionLayers = []
   | .dropped => True
@@ -87,38 +87,50 @@ lemma headered_hook_stack_effect {c : TunnelForwardingModel} {expectedEncapStack
     (processing : Processing c expectedEncapStack s) (routed : Routed c s header)
     (accepted : HeaderedAcceptedHook c s header) :
     (DataPlaneForwarding.lookupSpdPolicies (c.ip.egressPolicies s.iface) header = [] →
-      DataPlaneForwarding.encapStackAfterIngress expectedEncapStack s.enteredIface s.authenticated = expectedEncapStack s.iface) ∧
+      DataPlaneForwarding.encapStackAfterIngress expectedEncapStack s.ingressIface s.authenticatedInboundPolicies = expectedEncapStack s.iface) ∧
     (∀ policy ∈ DataPlaneForwarding.lookupSpdPolicies (c.ip.egressPolicies s.iface) header,
-      policy.tag :: DataPlaneForwarding.encapStackAfterIngress expectedEncapStack s.enteredIface s.authenticated = expectedEncapStack s.iface) := by
+      policy.tag :: DataPlaneForwarding.encapStackAfterIngress expectedEncapStack s.ingressIface s.authenticatedInboundPolicies = expectedEncapStack s.iface) := by
   rcases accepted with forward | ⟨empty, origin, output⟩
   · exact hook_stack_effect_from_metadata conditions s header processing.2.1 processing.2.2 routed (Or.inl forward)
-  · rcases origin with host | ⟨carrier, member, entry, identity⟩
+  · rcases origin with host | ⟨l2Tunnel, member, entry, identity⟩
     · exact hook_stack_effect_from_metadata conditions s header processing.2.1 processing.2.2 routed
         (Or.inr ⟨empty, Or.inl host, output⟩)
     · obtain ⟨route, selected, routeEntry, routeExit⟩ := routed
-      have nominalRoute : DataPlaneForwarding.SelectedFibRoute c.ip.routes route (carrierHeader carrier) :=
+      have nominalRoute : DataPlaneForwarding.SelectedFibRoute c.ip.routes route (l2TunnelHeader l2Tunnel) :=
         (selected_route_metadata _ _ _ _ identity.destination).mp selected
-      have effect := conditions.carrierPolicy carrier member route nominalRoute
+      have effect := conditions.l2TunnelPolicy l2Tunnel member route nominalRoute
         (routeEntry.trans entry.symm)
       have selectors := selected_associations_same_header identity (c.ip.egressPolicies s.iface)
       simpa [DataPlaneForwarding.encapStackAfterIngress, empty, entry, routeExit, selectors, withoutHeaderProcessing] using effect
 
-lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+lemma _root_.TDN.DeviceDatapath.receive_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
     (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
     (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
-    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (step : TunnelForwardingStep c before action after)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ DeviceDatapath.receive c before)
     (invariant : HeaderedStackInvariant c expectedEncapStack before) :
     HeaderedStackInvariant c expectedEncapStack after := by
   have coherent := invariant.1
-  refine ⟨step_preserves_headers processing mode bounds step coherent, ?_⟩
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.receive execution) coherent, ?_⟩
   obtain ⟨wellformed, valid⟩ := invariant.2
-  cases step with
-  | @receive header datapathStage visible tracking =>
+  cases_component execution using DeviceDatapath.cases_receive
+  case receive header datapathStage visible tracking =>
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
     exact ⟨wellformed, header, visible,
       ⟨by simpa [DataPlaneForwarding.encapStackAfterIngress] using valid, Or.inl rfl, rfl⟩, rfl⟩
-  | @route header route datapathStage visible chosen entry =>
+
+lemma _root_.TDN.IpRouting.steps_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ IpRouting.steps c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.routing execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using IpRouting.cases_steps
+  case routeDecision header route datapathStage visible permission =>
+    obtain ⟨chosen, entry⟩ := permission
     simp only [TunnelForwardingModel.forwarded_frame_body]
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
@@ -134,7 +146,8 @@ lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapSt
     · exact (selected_route_metadata _ _ _ _ rfl).mp chosen
     · intro impossible
       cases impossible
-  | @routeLocalOutput header route datapathStage visible chosen entry =>
+  case routeLocalOutputDecision header route datapathStage visible permission =>
+    obtain ⟨chosen, entry⟩ := permission
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
     obtain ⟨h, hv, current, origin, empty, entered⟩ := valid
@@ -144,14 +157,45 @@ lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapSt
       ⟨route, chosen, entry.trans entered.symm, rfl⟩, fun _ => ⟨origin, empty⟩⟩
     exact (conditions.ip.routeOwner route chosen.1).trans
       (by simpa [entry] using current.2.2)
-  | @forwardFilter header datapathStage visible accepted =>
+  case routeOuterPacketDecision header route datapathStage visible permission =>
+    obtain ⟨chosen, entry⟩ := permission
+    simp only [TunnelForwardingModel.visibleHeader, mode] at visible
+    simp only [datapathStage] at valid
+    obtain ⟨stack, policy, member, association, body, bound, encrypted⟩ := valid
+    obtain ⟨nominal, nominalVisible, identity⟩ := before.frame.well_formed_visible coherent header visible
+    have generated : nominal = mkOuterHeader (policy.saTuple association).sender
+        (policy.saTuple association).receiver "esp" 0 0 := by
+      apply Option.some.inj
+      simpa [encrypted, EncapStack.visibleHeader] using nominalVisible.symm
+    have destination : header.destination = policy.receiver := by
+      rw [identity.destination, generated]
+      exact bound.2.2.1
+    have head : (expectedEncapStack before.iface).head? = some policy.tag := by
+      rw [← stack, encrypted]
+      rfl
+    exact ⟨wellformed, stack.trans
+      (conditions.ip.routeOuterPacket before.iface policy member head header destination route chosen entry)⟩
+
+lemma _root_.TDN.NetfilterAcl.steps_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ NetfilterAcl.steps c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.filter execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using NetfilterAcl.cases_steps
+  case forwardFilterDecision header datapathStage visible permission =>
+    have accepted := permission
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
     obtain ⟨h, hv, current, routed, _⟩ := valid
     have same : h = header := Option.some.inj (hv.symm.trans visible)
     subst h
     exact ⟨wellformed, header, visible, current, routed, Or.inl accepted⟩
-  | @outputFilter header datapathStage visible accepted =>
+  case outputFilterDecision header datapathStage visible permission =>
+    have accepted := permission
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
     obtain ⟨h, hv, current, routed, origin⟩ := valid
@@ -159,8 +203,25 @@ lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapSt
     subst h
     obtain ⟨origin, empty⟩ := origin trivial
     exact ⟨wellformed, header, visible, current, routed, Or.inr ⟨empty, origin, accepted⟩⟩
-  | @encryptIPsec header policy association datapathStage visible selected installed bound =>
-    simp only [TunnelForwardingModel.ipsec_frame_body, CarrierBodies]
+  case inputFilterDecision header datapathStage visible permission =>
+    obtain ⟨addressed, accepted⟩ := permission
+    simp only [datapathStage] at valid
+    obtain ⟨h, hv, current, _⟩ := valid
+    exact ⟨wellformed, h, hv, current⟩
+
+lemma _root_.TDN.IpsecXfrm.steps_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ IpsecXfrm.steps c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.ipsec execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using IpsecXfrm.cases_steps
+  case encryptIPsecDecision header policy association datapathStage visible permission =>
+    obtain ⟨selected, installed, bound⟩ := permission
+    simp only [TunnelForwardingModel.ipsec_frame_body, L2TunnelBodies]
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
     obtain ⟨h, hv, current, routed, accepted⟩ := valid
@@ -169,30 +230,10 @@ lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapSt
     have effect := (headered_hook_stack_effect conditions before header current routed accepted).2 policy selected
     refine ⟨wellformed, ?_, policy, (DataPlaneForwarding.matched_policy_is_configured selected).1,
       association, before.frame.body, bound, ?_⟩
-    · simpa [Body.protectionLayers, DataPlaneForwarding.IpsecPolicy.seal] using (congrArg (List.cons policy.tag) current.1).trans effect
+    · simpa [EncapStack.protectionLayers, DataPlaneForwarding.IpsecPolicy.saTuple] using (congrArg (List.cons policy.tag) current.1).trans effect
     · rfl
-  | @routeOuterPacket header route datapathStage visible chosen entry =>
-    simp only [TunnelForwardingModel.visibleHeader, mode] at visible
-    simp only [datapathStage] at valid
-    obtain ⟨stack, policy, member, association, body, bound, encrypted⟩ := valid
-    obtain ⟨nominal, nominalVisible, identity⟩ := before.frame.coherent_visible coherent header visible
-    have generated : nominal = outerHeader (policy.seal association).sender
-        (policy.seal association).receiver "esp" 0 0 := by
-      apply Option.some.inj
-      simpa [encrypted, Body.visibleHeader] using nominalVisible.symm
-    have destination : header.destination = policy.receiver := by
-      rw [identity.destination, generated]
-      exact bound.2.2.1
-    have selectedView : DataPlaneForwarding.SelectedFibRoute c.ip.routes route
-        (DataPlaneForwarding.encrypt policy association (ipFrame c before header)).packet :=
-      (selected_route_metadata _ _ _ _ (by simpa [DataPlaneForwarding.encrypt] using destination)).mp chosen
-    have head : (expectedEncapStack before.iface).head? = some policy.tag := by
-      rw [← stack, encrypted]
-      rfl
-    exact ⟨wellformed, stack.trans
-      (conditions.ip.routeOuterPacket before.iface policy member head association (ipFrame c before header)
-        route selectedView entry)⟩
-  | @forwardWithoutEncap header datapathStage visible noPolicy =>
+  case forwardWithoutEncapDecision header datapathStage visible permission =>
+    have noPolicy := permission
     simp only [TunnelForwardingModel.visibleHeader, mode] at visible
     simp only [datapathStage] at valid
     obtain ⟨h, hv, current, routed, accepted⟩ := valid
@@ -200,106 +241,179 @@ lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapSt
     subst h
     exact ⟨wellformed, current.1.trans
       ((headered_hook_stack_effect conditions before header current routed accepted).1 noPolicy)⟩
-  | @decryptIPsec policy association body header datapathStage encrypted configured installed bound visible selected tracking =>
+  case decryptIPsecDecision policy association body header datapathStage encrypted visible permission tracking =>
+    obtain ⟨configured, installed, bound, selected⟩ := permission
     simp only [TunnelForwardingModel.restored_frame_body]
     simp only [datapathStage] at valid
-    have recursive : CarrierBodies c expectedEncapStack body := by
-      simpa [encrypted, CarrierBodies] using wellformed
+    have recursive : L2TunnelBodies c expectedEncapStack body := by
+      simpa [encrypted, L2TunnelBodies] using wellformed
     have stack : policy.tag :: body.protectionLayers = expectedEncapStack before.iface := by
-      simpa [encrypted, Body.protectionLayers, DataPlaneForwarding.IpsecPolicy.seal] using valid
-    refine ⟨recursive, (before.frame.hiddenHeaders.head?.getD none).getD header, ?_,
+      simpa [encrypted, EncapStack.protectionLayers, DataPlaneForwarding.IpsecPolicy.saTuple] using valid
+    refine ⟨recursive, (before.frame.innerHeaders.head?.getD none).getD header, ?_,
       ⟨?_, Or.inr ⟨policy, configured, rfl, body.protectionLayers, stack.symm⟩, rfl⟩, trivial⟩
     · simpa [TunnelForwardingModel.restoredFrame, mode] using before.frame.pop_visible body header visible
     · simpa [DataPlaneForwarding.encapStackAfterIngress] using congrArg List.tail stack
-  | @inputFilter header datapathStage visible addressed accepted =>
-    simp only [datapathStage] at valid
-    obtain ⟨h, hv, current, _⟩ := valid
-    exact ⟨wellformed, h, hv, current⟩
-  | @deliver header domain datapathStage plain recipient =>
-    exact ⟨wellformed, by simp [plain, Body.protectionLayers]⟩
-  | @deliverEthernet header domain datapathStage plain recipient =>
-    exact ⟨wellformed, by simp [plain, Body.protectionLayers]⟩
-  | @linkTransmit next datapathStage linked =>
-    simp only [datapathStage] at valid
-    exact ⟨wellformed, valid.trans (conditions.linkTransmit before.iface next linked)⟩
-  | @bridge next datapathStage member =>
-    simp only [datapathStage] at valid
-    exact ⟨wellformed, valid.trans (conditions.bridge before.iface next member)⟩
-  | @bridgeOutput next datapathStage member =>
-    simp only [datapathStage] at valid
-    exact ⟨wellformed, valid.trans (conditions.bridge before.iface next member)⟩
-  | @encryptMACsec iface association configured datapathStage logical emits =>
-    simp only [datapathStage, TunnelForwardingModel.macsec_frame_body, Body.protectionLayers]
+
+lemma _root_.TDN.MacsecSecY.steps_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ MacsecSecY.steps c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.macsec execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using MacsecSecY.cases_steps
+  case encryptMACsec iface association configured datapathStage logical emits =>
+    simp only [datapathStage, TunnelForwardingModel.macsec_frame_body, EncapStack.protectionLayers]
     simp only [datapathStage] at valid
     refine ⟨?_, ?_⟩
-    · simpa [CarrierBodies] using (show CarrierBodies c expectedEncapStack before.frame.body ∧
-        ∃ iface ∈ c.macIfaces, iface.transmitAssociation = some association from
+    · simpa [L2TunnelBodies] using (show L2TunnelBodies c expectedEncapStack before.frame.body ∧
+        ∃ iface ∈ c.macsecPorts, iface.transmitAssociation = some association from
           ⟨wellformed, iface, configured, emits.1⟩)
     · exact (congrArg (List.cons association.tag) valid).trans
         (by simpa [logical] using conditions.macTransmit iface configured association emits.1)
-  | @unprotectedMACsec iface configured datapathStage logical enabled unprotected =>
+  case unprotectedMACsec iface configured datapathStage logical enabled unprotected =>
     obtain ⟨protect, encrypt, zero, _⟩ := conditions.macSecure iface configured
     simp [protect] at unprotected
-  | @protectMACsec iface association configured datapathStage logical enabled protection installed limited =>
+  case protectMACsec iface association configured datapathStage logical enabled protection installed limited =>
     obtain ⟨_, encrypt, zero, _⟩ := conditions.macSecure iface configured
     rcases limited with impossible | impossible
     · simp [encrypt] at impossible
     · exact False.elim (impossible zero)
-  | @validateMACsec iface association transmitted encryptFrames confidentialityOffset body configured datapathStage physical framed installed spi =>
-    simp [framed, CarrierBodies] at wellformed
-  | @decryptMACsec iface association transmitted body configured datapathStage physical encrypted installed spi =>
+  case validateMACsec iface association transmitted encryptFrames confidentialityOffset body configured datapathStage physical framed installed spi =>
+    simp [framed, L2TunnelBodies] at wellformed
+  case decryptMACsec iface association transmitted body configured datapathStage physical encrypted installed spi =>
     simp only [datapathStage] at valid
-    have records : CarrierBodies c expectedEncapStack body ∧
-        ∃ sender ∈ c.macIfaces, sender.transmitAssociation = some transmitted := by
-      simpa [encrypted, CarrierBodies] using wellformed
+    have records : L2TunnelBodies c expectedEncapStack body ∧
+        ∃ sender ∈ c.macsecPorts, sender.transmitAssociation = some transmitted := by
+      simpa [encrypted, L2TunnelBodies] using wellformed
     obtain ⟨recursive, sender, member, produced⟩ := records
     have sameTag := conditions.macRoleAgreement sender member transmitted produced iface configured
       association installed spi
-    have stack : association.tag :: body.protectionLayers = association.tag :: expectedEncapStack iface.logicalIface := by
+    have stack : association.tag :: body.protectionLayers = association.tag :: expectedEncapStack iface.controlledPort := by
       calc
         association.tag :: body.protectionLayers = expectedEncapStack before.iface := by
-          simpa [encrypted, Body.protectionLayers, sameTag] using valid
-        _ = association.tag :: expectedEncapStack iface.logicalIface := by
+          simpa [encrypted, EncapStack.protectionLayers, sameTag] using valid
+        _ = association.tag :: expectedEncapStack iface.controlledPort := by
           rw [physical, conditions.macReceive iface configured association installed]
     refine ⟨?_, ?_⟩
     · simpa using recursive
     · simpa [datapathStage] using congrArg List.tail stack
-  | @uncheckedMACsec iface configured datapathStage physical unchecked =>
+  case uncheckedMACsec iface configured datapathStage physical unchecked =>
     have checked := (conditions.macSecure iface configured).2.2.2
     simp [checked] at unchecked
-  | @encapsulate iface configured datapathStage virtualIface =>
+
+lemma _root_.TDN.L2Tunnel.steps_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ L2Tunnel.steps c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.tunnel execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using L2Tunnel.cases_steps
+  case encapsulate iface configured datapathStage virtualIface =>
     simp only [datapathStage] at valid
-    have same := conditions.carrierOutput iface configured
+    have same := conditions.l2TunnelOutput iface configured
     have atVirtual : before.frame.body.protectionLayers = expectedEncapStack iface.virtualIface := by
       simpa [virtualIface] using valid
-    let header := { carrierHeader iface with hopLimit := processing.carrierHopLimit iface.routingIface }
+    let header := { l2TunnelHeader iface with hopLimit := processing.l2TunnelHopLimit iface.routingIface }
     refine ⟨?_, header, ?_, ⟨?_, Or.inl rfl, rfl⟩,
       Or.inr ⟨iface, configured, rfl, ?_⟩, rfl, rfl⟩
-    · simpa [CarrierBodies] using (show CarrierBodies c expectedEncapStack before.frame.body ∧
-        ∃ sender ∈ c.carriers, iface.transmit = sender.transmit ∧
+    · simpa [L2TunnelBodies] using (show L2TunnelBodies c expectedEncapStack before.frame.body ∧
+        ∃ sender ∈ c.l2Tunnels, iface.transmit = sender.transmit ∧
           before.frame.body.protectionLayers = expectedEncapStack sender.virtualIface from
           ⟨wellformed, iface, configured, rfl, atVirtual⟩)
-    · simp [TunnelForwardingModel.carrierFrame, mode, TunnelFrame.pushHeader, TunnelFrame.visibleHeader,
-        Body.visibleHeader, header, carrierHeader]
-    · simpa [DataPlaneForwarding.encapStackAfterIngress, Body.protectionLayers] using atVirtual.trans same
+    · simp [TunnelForwardingModel.l2TunnelFrame, mode, TunnelFrame.pushHeader, TunnelFrame.visibleHeader,
+        EncapStack.visibleHeader, header, l2TunnelHeader]
+    · simpa [DataPlaneForwarding.encapStackAfterIngress, EncapStack.protectionLayers] using atVirtual.trans same
     · exact ⟨rfl, (bounds iface.routingIface).2⟩
-  | @decapsulate iface body configured datapathStage owner unwrapped =>
+  case decapsulate iface body configured datapathStage owner unwrapped =>
     simp only [TunnelForwardingModel.restored_frame_body]
-    obtain ⟨recursive, layers⟩ := unwrap_carrier_preserves_record conditions iface configured
+    obtain ⟨recursive, layers⟩ := unwrap_l2_tunnel_preserves_record conditions iface configured
       before.frame.body body
-      ((carrier_bodies_without_headers c expectedEncapStack before.frame.body).mpr wellformed) unwrapped
-    exact ⟨(carrier_bodies_without_headers c expectedEncapStack body).mp recursive, layers⟩
-  | drop => exact ⟨wellformed, trivial⟩
+      ((l2_tunnel_bodies_without_headers c expectedEncapStack before.frame.body).mpr wellformed) unwrapped
+    exact ⟨(l2_tunnel_bodies_without_headers c expectedEncapStack body).mp recursive, layers⟩
+
+lemma _root_.TDN.L2Bridge.steps_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ L2Bridge.steps c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.bridge execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using L2Bridge.cases_steps
+  case bridge next datapathStage member =>
+    simp only [datapathStage] at valid
+    exact ⟨wellformed, valid.trans (conditions.bridge before.iface next member)⟩
+  case bridgeOutput next datapathStage member =>
+    simp only [datapathStage] at valid
+    exact ⟨wellformed, valid.trans (conditions.bridge before.iface next member)⟩
+
+lemma _root_.TDN.L2Bridge.transmit_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ L2Bridge.transmit c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.link execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using L2Bridge.cases_transmit
+  case linkTransmit next datapathStage linked =>
+    simp only [datapathStage] at valid
+    exact ⟨wellformed, valid.trans (conditions.linkTransmit before.iface next linked)⟩
+
+lemma _root_.TDN.DeviceDatapath.deliver_preserves_headered_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (execution : (action, after) ∈ DeviceDatapath.deliver c before)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  have coherent := invariant.1
+  refine ⟨step_preserves_headers processing mode bounds (DeviceDatapath.Step.deliver execution) coherent, ?_⟩
+  obtain ⟨wellformed, valid⟩ := invariant.2
+  cases_component execution using DeviceDatapath.cases_deliver
+  case deliver header domain datapathStage plain recipient =>
+    exact ⟨wellformed, by simp [plain, EncapStack.protectionLayers]⟩
+  case deliverEthernet header domain datapathStage plain recipient =>
+    exact ⟨wellformed, by simp [plain, EncapStack.protectionLayers]⟩
+
+lemma headered_step_preserves_stack {c : TunnelForwardingModel} {expectedEncapStack : Nat → List Nat}
+    (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
+    (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
+    {before after : TunnelForwardingState} {action : TunnelForwardingAction} (step : DeviceDatapath.Step c before action after)
+    (invariant : HeaderedStackInvariant c expectedEncapStack before) :
+    HeaderedStackInvariant c expectedEncapStack after := by
+  cases step with
+  | receive member => exact DeviceDatapath.receive_preserves_headered_stack conditions processing mode bounds member invariant
+  | routing member => exact IpRouting.steps_preserves_headered_stack conditions processing mode bounds member invariant
+  | filter member => exact NetfilterAcl.steps_preserves_headered_stack conditions processing mode bounds member invariant
+  | ipsec member => exact IpsecXfrm.steps_preserves_headered_stack conditions processing mode bounds member invariant
+  | macsec member => exact MacsecSecY.steps_preserves_headered_stack conditions processing mode bounds member invariant
+  | tunnel member => exact L2Tunnel.steps_preserves_headered_stack conditions processing mode bounds member invariant
+  | bridge member => exact L2Bridge.steps_preserves_headered_stack conditions processing mode bounds member invariant
+  | link member => exact L2Bridge.transmit_preserves_headered_stack conditions processing mode bounds member invariant
+  | deliver member => exact DeviceDatapath.deliver_preserves_headered_stack conditions processing mode bounds member invariant
+  | drop =>
+    have coherent := invariant.1
+    refine ⟨step_preserves_headers processing mode bounds DeviceDatapath.Step.drop coherent, ?_⟩
+    obtain ⟨wellformed, valid⟩ := invariant.2
+    exact ⟨wellformed, trivial⟩
 
 theorem headered_traces_preserve_stack (c : TunnelForwardingModel) (expectedEncapStack : Nat → List Nat)
     (conditions : HeaderedLocalConditions c expectedEncapStack) (processing : HeaderProcessing)
     (mode : c.headerProcessing = some processing) (bounds : HeaderBounds processing)
     {start finish : TunnelForwardingState} {actions : List TunnelForwardingAction}
-    (run : (lts c).MTr start actions finish) (initial : HeaderedStackInvariant c expectedEncapStack start) :
+    (run : (DeviceDatapath.lts c).MTr start actions finish) (initial : HeaderedStackInvariant c expectedEncapStack start) :
     HeaderedStackInvariant c expectedEncapStack finish := by
-  have preserved : (lts c).TrInv (HeaderedStackInvariant c expectedEncapStack) := by
+  have preserved : (DeviceDatapath.lts c).TrInv (HeaderedStackInvariant c expectedEncapStack) := by
     intro before action after step valid
-    exact headered_step_preserves_stack conditions processing mode bounds step valid
+    exact headered_step_preserves_stack conditions processing mode bounds (step) valid
   exact Cslib.LTS.mtrInv_of_trInv preserved start actions finish run initial
 
 end TDN.MultiProtocolForwarding
