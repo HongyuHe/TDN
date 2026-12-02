@@ -59,7 +59,7 @@ def site_a_pair(topology):
     return a, b, fw
 
 
-def raw_observations(native):
+def raw_observations(native, kinds=("interfaces", "filters4")):
     snapshot = json.loads((native / "snapshot.json").read_text())
     manifest = json.loads((native / "manifest.json").read_text())
     hashes = {f["path"]: f["sha256"] for f in manifest["files"]}
@@ -72,10 +72,13 @@ def raw_observations(native):
     commands = {
         "interfaces": ["ip", "-j", "-d", "address", "show"],
         "filters4": ["iptables-save", "-t", "filter"],
+        "connections-raw": ["swanctl", "--list-conns", "--raw"],
+        "sas": ["swanctl", "--list-sas"],
+        "public-certificates": ["swanctl", "--list-certs", "--utc"],
     }
     records = {}
     for obs in snapshot["observations"]:
-        if obs["kind"] not in {"interfaces", "filters4"}:
+        if obs["kind"] not in kinds:
             continue
         key = obs["device_id"], obs["kind"]
         relative = obs["raw_path"]
@@ -92,7 +95,7 @@ def raw_observations(native):
                 or obs["command"] != ["docker", "exec", namespaces[key[0]], *commands[key[1]]]):
             raise ValueError(f"Missing successful device observation {key}")
         records[key] = raw["stdout"]
-    if any((device, "interfaces") not in records for device in namespaces):
+    if "interfaces" in kinds and any((device, "interfaces") not in records for device in namespaces):
         raise ValueError("Missing whole-device interface census")
     return records
 
@@ -141,7 +144,7 @@ def esp_rules(text):
     return rules, chain["policy"] == "accept"
 
 
-def observed_links(devices, raw):
+def observed_links(devices, raw, verified_links=None):
     ports = {}
     zones = {}
     for name, device in devices.items():
@@ -157,6 +160,8 @@ def observed_links(devices, raw):
         if "UP" not in p["flags"] or "LOWER_UP" not in p["flags"]:
             continue
         peers = [k for k in by_index[p["link_index"], p["ifindex"]] if k[0] != key[0]]
+        if verified_links is not None:
+            peers = [k for k in peers if verified_links.get(key) == k and verified_links.get(k) == key]
         if len(peers) != 1:
             raise ValueError(f"Missing or ambiguous live veth peer for {key}")
         peer = peers[0]
@@ -171,13 +176,13 @@ def observed_links(devices, raw):
     return ports, zones, pairs
 
 
-def network_facts(topology, raw):
+def network_facts(topology, raw, verified_links=None):
     devices = devices_for(topology)
     names = sorted(devices)
     ids = {n: i for i, n in enumerate(names)}
     inners = [n for n in names if devices[n]["role"] == "inner"]
     firewalls = [n for n in names if devices[n]["role"] == "gray-firewall"]
-    ports, zones, pairs = observed_links(devices, raw)
+    ports, zones, pairs = observed_links(devices, raw, verified_links)
     attachments = defaultdict(set)
     edges = set()
     for left, right in pairs:
@@ -255,8 +260,8 @@ def network_facts(topology, raw):
     return core, ports, zones
 
 
-def proof_input(topology, raw):
-    core, ports, zones = network_facts(topology, raw)
+def proof_input(topology, raw, verified_links=None):
+    core, ports, zones = network_facts(topology, raw, verified_links)
     devices = devices_for(topology)
     addresses, policies = {}, []
     for name in sorted(devices):
@@ -306,8 +311,18 @@ def proof_input(topology, raw):
 
 
 def complete_proof_input(native):
+    from tdn_evidence.parsers.topology import validated_graph
+    validated_graph(native, ipv4_link_observations=True)
+    peers = {}
+    for row in json.loads((native / "snapshot.json").read_bytes())["links"]:
+        if row["status"] != "observed" or row.get("relation") != "veth":
+            continue
+        first, second = (tuple(value.split(":", 1)) for value in row["endpoint_interface_ids"])
+        if first in peers or second in peers:
+            raise ValueError("The validated topology repeats a link endpoint")
+        peers[first], peers[second] = second, first
     return proof_input(
-        json.loads((native / "spec.json").read_text()), raw_observations(native)
+        json.loads((native / "spec.json").read_text()), raw_observations(native), peers
     )
 
 

@@ -19,11 +19,41 @@ from measure import typecheck
 from mode_lab import evidence as mode_evidence
 from scale.profiles import profile
 from scale.design import control_profile, key_attestations
+from scale.peer_admission import check as check_outer_peer_admission
+from scale.replacement_evidence import identities
 from scale.service_policy import check as check_service_policy
 from snapshot_inputs import put
 
 REGISTERED_PROOF_SUITES = {"architecture", "topology", "forwarding", "headers", "firewall",
-                           "modes", "attachments", "gray-connectivity", "service-policy", "key-contexts", "deliveries"}
+                           "modes", "attachments", "gray-connectivity", "service-policy", "key-contexts", "deliveries",
+                           "outer-peer-admission"}
+
+
+def proof_suites(protocol):
+    if protocol.get("catalogue_revision", 1) == 2:
+        return (REGISTERED_PROOF_SUITES - {"key-contexts"}) | {"outer-identities"}
+    return REGISTERED_PROOF_SUITES
+
+
+def check_outer_identities(native, intended, dest):
+    from architecture_cases import raw_observations
+
+    observed = raw_observations(native, ("connections-raw",))
+    outer = {d["id"]: d for d in intended["devices"] if d["role"] == "outer"}
+    records = []
+    for name, d in outer.items():
+        peer = d["tunnel"]["peer"]
+        if peer not in outer or outer[peer]["tunnel"]["peer"] != name or outer[peer]["site"] == d["site"]:
+            raise ValueError("Inconsistent cross-site Outer assignment for " + name)
+        local, expected = identities(observed[name, "connections-raw"])
+        presented, _ = identities(observed[peer, "connections-raw"])
+        if not all(re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+", v) for v in (local, expected, presented)):
+            raise ValueError("Expected one explicit DNS identity per certificate-authenticated Outer gateway")
+        records.append(dict(gateway=name, peer=peer, expected=expected.lower(), presented=presented.lower()))
+    if not records:
+        raise ValueError("Missing declared Outer peers")
+    source = HERE / "OuterIdentityChecks.lean"
+    return typecheck(source, dest, {"pairs": records}, set(source.read_text().splitlines()))
 
 
 def read(path):
@@ -61,12 +91,11 @@ def connections(native):
         ):
             raise ValueError("Missing effective gateway configuration on " + d["id"])
         output = json.loads(data)["stdout"]
-        modes = re.findall(r"children\s*\{protected\s*\{mode=([A-Z_]+)\b", output)
-        if len(modes) != 1:
-            raise ValueError("Ambiguous protected child on " + d["id"])
-        rows.append(
-            {"device": d["id"], "role": d["role"], "mode": modes[0], "output": output}
-        )
+        modes = re.findall(r"\b([A-Za-z0-9_-]+)\s*\{mode=([A-Z_]+)\b", output)
+        if not modes or len({child for child, _ in modes}) != len(modes):
+            raise ValueError("Missing or ambiguous CHILD configuration on " + d["id"])
+        rows.extend({"device": d["id"] if child == "protected" else d["id"] + ":" + child,
+                     "role": d["role"], "mode": mode, "output": output} for child, mode in modes)
     return rows
 
 
@@ -86,8 +115,9 @@ def check_key_contexts(native, intended, dest):
     return typecheck(source, dest, evidence, set(source.read_text().splitlines()))
 
 
-def verify(root, name, snapshot, out, *, control=False, registered_policy=None, control_variant=None):
-    p = control_profile(name, control_variant) if control_variant is not None else profile(name)
+def verify(root, name, snapshot, out, *, control=False, registered_policy=None, control_variant=None,
+           catalogue_revision=1, declared_profile=None, expanded_deliveries=False):
+    p = declared_profile or (control_profile(name, control_variant) if control_variant is not None else profile(name))
     native = snapshot / "native"
     results = suite(native, snapshot / "processing", out)
 
@@ -145,27 +175,36 @@ def verify(root, name, snapshot, out, *, control=False, registered_policy=None, 
         )
 
     run("gray-connectivity", gray)
+    @cache
+    def forwarding_records():
+        return read(out / "forwarding/evidence.json")
+
     run("service-policy", lambda: check_service_policy(
-        native, p["topology"], read(out / "forwarding/evidence.json"), out / "service-policy",
+        native, p["topology"], forwarding_records(), out / "service-policy",
         registered_policy=registered_policy))
-    if registered_policy is not None:
+    run("outer-peer-admission", lambda: check_outer_peer_admission(
+        p["topology"], forwarding_records(), out / "outer-peer-admission"))
+    if catalogue_revision == 2:
+        run("outer-identities", lambda: check_outer_identities(native, p["topology"], out / "outer-identities"))
+    elif registered_policy is not None:
         run("key-contexts", lambda: check_key_contexts(native, p["topology"], out / "key-contexts"))
     if control:
         put(root / "controls" / (name + "-management-inputs.json"), management_inputs(p["topology"]))
     if control and not (root / "controls" / (name + "-approved-paths.json")).exists():
         try:
-            clean_paths(root, name)
+            clean_paths(root, name, declared=p)
         except Exception as exc:
             results["delivery-witness"] = {
                 "status": "import_error",
                 "message": str(exc),
                 "typecheck_ns": None,
             }
-    run(
-        "deliveries",
-        lambda: check_deliveries(
-            root, name, out / "forwarding/evidence.json", out / "deliveries"
-        ),
-    )
+    if expanded_deliveries:
+        from scale.address_delivery import check as check_addresses
+        run("deliveries", lambda: check_addresses(root, name, out / "forwarding/evidence.json",
+            out / "deliveries", native=native, declared=p))
+    else:
+        run("deliveries", lambda: check_deliveries(root, name, out / "forwarding/evidence.json",
+            out / "deliveries", native=native))
     put(out / "verification.json", results)
     return results

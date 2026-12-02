@@ -46,7 +46,8 @@ def observed_graph(declared, census, missing_ports=()):
             ports[key] = port
     assigned = set()
     links = []
-    missing = set()
+    missing = {(name,p["name"]) for name,d in expected.items() for p in d["interfaces"]
+               if p.get("zone") != "local" and p["name"] not in {x["ifname"] for x in rows[name]["interfaces"]}}
     for edge in declared["topology"]["links"]:
         first, second = ((edge[k]["device"], edge[k]["interface"]) for k in ("a", "b"))
         if first in assigned or second in assigned:

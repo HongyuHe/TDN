@@ -23,14 +23,14 @@ structure Sample where
   requirement : String
   kind : String
   rules : List PacketAclRule
-  fallback : Filter.Verdict
+  defaultPolicy : Filter.Verdict
   packet : Packet
   inside : String
   outside : String
   egressPolicies : List IpsecPolicy
 
 def violation (sample : Sample) : Bool :=
-  decide (Filter.evaluate (sample.rules.map PacketAclRule.toFilter) sample.fallback sample.packet = .allow) &&
+  decide (Filter.evaluate (sample.rules.map PacketAclRule.toFilter) sample.defaultPolicy sample.packet = .allow) &&
   match sample.kind with
   | "unprotected_forward" =>
       !decide (ProtectedForward sample.inside sample.outside sample.packet) &&

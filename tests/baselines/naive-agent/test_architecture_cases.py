@@ -114,6 +114,26 @@ class ArchitectureCases(unittest.TestCase):
         with self.assertRaises(ValueError):
             capture_topology(topo, readings)
 
+    def test_namespace_bindings_disambiguate_reused_interface_numbers(self):
+        topo = {"devices": [{"id": n, "interfaces": [{"name": "gray", "zone": "gray"}]} for n in "abcd"], "links": []}
+        def port(index, peer):
+            return {"ifname": "gray", "ifindex": index, "link_index": peer, "link_netnsid": 0,
+                    "flags": ["UP", "LOWER_UP"], "mtu": 1500, "addr_info": [], "linkinfo": {"info_kind": "veth"}}
+        readings = {"a": [port(7, 9)], "b": [port(9, 7)], "c": [port(7, 9)], "d": [port(9, 7)]}
+        with self.assertRaises(ValueError):
+            capture_topology(topo, readings)
+        namespaces = {"a": {0: "b"}, "b": {0: "a"}, "c": {0: "d"}, "d": {0: "c"}}
+        captured = capture_topology(topo, readings, peer_devices=namespaces)
+        self.assertEqual([{edge["a"]["device"], edge["b"]["device"]} for edge in captured["links"]], [{"a", "b"}, {"c", "d"}])
+        peers = {("a", "gray"): ("b", "gray"), ("b", "gray"): ("a", "gray"),
+                 ("c", "gray"): ("d", "gray"), ("d", "gray"): ("c", "gray")}
+        _, _, pairs = observed_links({d["id"]: d for d in captured["devices"]},
+                                    {(n, "interfaces"): json.dumps(v) for n, v in readings.items()}, peers)
+        self.assertEqual(len(pairs), 2)
+        namespaces["a"][0] = "d"
+        with self.assertRaises(ValueError):
+            capture_topology(topo, readings, peer_devices=namespaces)
+
     def test_forwarding_preserves_rule_order_and_spi(self):
         text = """*filter
 :FORWARD DROP [0:0]

@@ -14,7 +14,7 @@ import time
 from architecture_worker import Replica
 from level_policy import bindings, designate, inventory
 
-PREFIX = {"Base": "XB", "10xLevels": "XL", "10xDevices": "XD"}
+PREFIX = {"Base": "XB", "10xLevels": "XL", "10xDevices": "XD", "10xLevels-Dense": "XE"}
 LINK = "outer-firewall-alternate-path"
 MULTICAST = "outer-black-multicast"
 APPLICATION = "inner-gray-application"

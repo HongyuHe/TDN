@@ -1,5 +1,6 @@
 """Read the supplied PDF and saved device observations over local standard input/output."""
 import base64
+from collections import OrderedDict
 from functools import lru_cache
 import gzip
 import json
@@ -30,6 +31,9 @@ TOOLS = {
                     "fields": STRINGS, "offset": {"type": "integer", "minimum": 0},
                     "limit": {"type": "integer", "minimum": 100, "maximum": 32000}}),
 }
+SELECTION_CACHE=OrderedDict()
+SELECTION_CACHE_BYTES=0
+SELECTION_CACHE_LIMIT=128*1024*1024
 
 
 def encode(value):
@@ -64,6 +68,31 @@ def read_pdf(args):
                         for i in range(page-1, min(len(document), page-1+max(1, min(8, args.get("pages", 1))))) ])
 
 
+def selected_records(network,view,devices,kinds,fields,needle):
+    global SELECTION_CACHE_BYTES
+    key=(network,view,tuple(sorted(devices)),tuple(sorted(kinds)),tuple(fields),needle)
+    if key in SELECTION_CACHE:
+        SELECTION_CACHE.move_to_end(key)
+        return SELECTION_CACHE[key][0]
+    lines=[]
+    for entry in capture(network)['views'][view]:
+        if devices and not devices.intersection(entry['devices']):continue
+        row=entry['record']
+        if kinds and row.get('kind') not in kinds:continue
+        line=encode(row)
+        if needle and needle not in line.casefold():continue
+        lines.append(encode({k:row[k] for k in fields if k in row}) if fields else line)
+    result=len(lines),'\n'.join(lines)
+    size=sys.getsizeof(result[1])
+    if size<=SELECTION_CACHE_LIMIT:
+        while SELECTION_CACHE and (SELECTION_CACHE_BYTES+size>SELECTION_CACHE_LIMIT or len(SELECTION_CACHE)>=8):
+            _,(_,old_size)=SELECTION_CACHE.popitem(last=False)
+            SELECTION_CACHE_BYTES-=old_size
+        SELECTION_CACHE[key]=result,size
+        SELECTION_CACHE_BYTES+=size
+    return result
+
+
 def read(tool, args):
     if tool not in TOOLS or set(args) - TOOLS[tool][1].keys():
         raise ValueError("Unknown tool or argument.")
@@ -88,20 +117,9 @@ def read(tool, args):
         raise ValueError("Unknown view. Use networks with the network name for available views.")
     devices, kinds = set(args.get("devices", [])), set(args.get("kinds", []))
     fields, needle = args.get("fields", []), args.get("filter", "").casefold()
-    lines = []
-    for entry in bundle["views"][view]:
-        if devices and not devices.intersection(entry["devices"]):
-            continue
-        row = entry["record"]
-        if kinds and row.get("kind") not in kinds:
-            continue
-        line = encode(row)
-        if needle and needle not in line.casefold():
-            continue
-        lines.append(encode({k: row[k] for k in fields if k in row}) if fields else line)
-    data = "\n".join(lines)
+    count,data=selected_records(args['network'],view,devices,kinds,fields,needle)
     start, limit = max(0, args.get("offset", 0)), max(100, min(32000, args.get("limit", 20000)))
-    return content({"records": len(lines), "characters": len(data), "offset": start, "data": data[start:start+limit]})
+    return content({"records": count, "characters": len(data), "offset": start, "data": data[start:start+limit]})
 
 
 def main():

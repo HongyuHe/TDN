@@ -55,9 +55,17 @@ def controls_from_intent(spec, policy):
     return result
 
 
+def observed_addresses(interface):
+    ipv4 = [int(ipaddress.ip_address(a['local'])) for a in interface['addresses']
+            if a['family'] == 'inet' and a.get('scope') != 'host']
+    namespace = [int(ipaddress.ip_address(a['local'])) + (2**128 if a['family'] == 'inet6' else 0)
+                 for a in interface['addresses'] if a['family'] in ('inet', 'inet6')]
+    return (ipv4[0] if ipv4 else None), namespace
+
+
 def project(bundle, controls, intent=None):
     kinds = {'inner':'vpn', 'outer':'vpn', 'firewall':'outerFirewall', 'gray-firewall':'grayFirewall',
-             'transport':'ordinaryGrayRouter', 'switch':'ordinaryGraySwitch', 'host':'other', 'admin':'workstation'}
+             'transport':'transitGrayRouter', 'switch':'transitGraySwitch', 'host':'other', 'admin':'workstation'}
     sources = {d['id']: d for d in bundle['sourceDevices']}
     originals = {i['id']:i for i in bundle['sourceInterfaces']}
     bindings = {i['portId']:i for i in bundle['ifaceBindings']}
@@ -65,7 +73,7 @@ def project(bundle, controls, intent=None):
         'layer':d['role'] if d['role'] in ['inner','outer'] else None,
         'level':{'classification':d['security_level_id'] or 'infrastructure',
                  'compartments':[], 'dissemination':[], 'otherControls':[]},
-        'infrastructure':True} for d in sources.values()]
+        'isInfrastructure':True} for d in sources.values()]
     interfaces = []
     names = []
     for index, native in enumerate(bundle['ports']):
@@ -73,18 +81,14 @@ def project(bundle, controls, intent=None):
         original = originals[binding['interfaceId']]
         assert bundle['deviceIds'][original['device_id']] == native['owner']
         assert original['name'] == native['name']
-        addresses = [int(ipaddress.ip_address(a['local'])) for a in original['addresses']
-                     if a['family']=='inet' and a.get('scope')!='host']
-        if len(addresses)>1:
-            raise ValueError('Interface requires explicit address expansion')
+        address, namespace_addresses = observed_addresses(original)
         zone = original['zone']
         assert zone in ['red','gray','black','local','management']
         interfaces.append({'id':original['id'], 'device':original['device_id'],
-            'zone':'hostLocal' if zone in ('local', 'management') else zone, 'address':addresses[0] if addresses else None,
-            'namespaceAddresses':[int(ipaddress.ip_address(a['local']))+(2**128 if a['family']=='inet6' else 0)
-                                  for a in original['addresses'] if a['family'] in ['inet','inet6']],
-            'linkAddress':None, 'physical':binding['emulatedAttachment'],
-            'externalData':binding['externalDataPort'], 'managementNetwork':binding['managementNetwork'],
+            'zone':'deviceLocal' if zone in ('local', 'management') else zone, 'address':address,
+            'namespaceAddresses':namespace_addresses,
+            'macAddress':None, 'isPhysical':binding['emulatedAttachment'],
+            'isCipherSideData':binding['externalDataPort'], 'isManagementNetwork':binding['managementNetwork'],
             'mtu':original['mtu']})
         names.append(original['id'])
     owners = {i:name for name,i in bundle['deviceIds'].items()}
@@ -128,7 +132,7 @@ def project(bundle, controls, intent=None):
         if control['hook']=='output':
             expected=control['source']
         if expected is not None:
-            assert iface['address']==expected
+            assert expected in iface['namespaceAddresses']
     return {'records':records, 'controls':controls, 'firewalls':firewalls, 'requiredBlackIfaces':sorted(required),
         'internalIfaces':[i['id'] for i in selected if i['id'].endswith(':inside')],
         'coverage':{'allDevices':len(components), 'allIfaces':len(interfaces),

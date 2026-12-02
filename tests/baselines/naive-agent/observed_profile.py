@@ -5,7 +5,7 @@ from copy import deepcopy
 from ipaddress import ip_interface
 
 
-def capture_topology(topology, interfaces, zone_assignments=None):
+def capture_topology(topology, interfaces, zone_assignments=None, peer_devices=None):
     result = deepcopy(topology)
     devices = {d["id"]: d for d in result["devices"]}
     if set(devices) != set(interfaces) or len(devices) != len(result["devices"]):
@@ -36,6 +36,12 @@ def capture_topology(topology, interfaces, zone_assignments=None):
     for device, rows in interfaces.items():
         for port in rows:
             key = device, port["ifname"]
+            alias = port.get("ifalias", "")
+            if alias.startswith("network-zone="):
+                assigned = alias.removeprefix("network-zone=")
+                if assigned not in {"red", "gray", "black", "management"} or zones.get(key, assigned) != assigned:
+                    raise ValueError(f"Conflicting interface zone on {key}")
+                zones[key] = assigned
             kind = port.get("linkinfo", {}).get("info_kind")
             if kind == "dummy" and key not in declared:
                 devices[device]["interfaces"].append({"name": key[1], "zone": "local", "mtu": port["mtu"]})
@@ -50,6 +56,10 @@ def capture_topology(topology, interfaces, zone_assignments=None):
     additions = []
     for key, port in sorted(ports.items()):
         candidates = [p for p in by_index[port["link_index"], port["ifindex"]] if p[0] != key[0]]
+        if peer_devices is not None:
+            candidates = [p for p in candidates
+                          if peer_devices.get(key[0], {}).get(port.get("link_netnsid")) == p[0]
+                          and peer_devices.get(p[0], {}).get(ports[p].get("link_netnsid")) == key[0]]
         if not candidates and key in declared and "LOWER_UP" not in port.get("flags", []):
             continue
         if len(candidates) != 1:
@@ -86,3 +96,56 @@ def capture_topology(topology, interfaces, zone_assignments=None):
     result["links"] = [link for link in result["links"] if not any(endpoint(p) in changed for p in link.values())]
     result["links"].extend(additions)
     return result
+
+
+def observe_namespace_peers(device_ids):
+    from concurrent.futures import ThreadPoolExecutor
+    import json
+    from pathlib import Path
+    import subprocess
+
+    def command(*args):
+        return subprocess.check_output(list(args), text=True, timeout=30)
+
+    inspected = json.loads(command("docker", "inspect", *device_ids))
+    pids = {row["Name"].lstrip("/"): row["State"]["Pid"] for row in inspected}
+    if set(pids) != set(device_ids) or any(pid <= 0 for pid in pids.values()):
+        raise ValueError("The observed namespace inventory differs from the requested devices")
+    identities = {}
+    for device, pid in pids.items():
+        status = Path(f"/proc/{pid}/ns/net").stat()
+        identity = status.st_dev, status.st_ino
+        if identity in identities:
+            raise ValueError("Two devices share one network namespace")
+        identities[identity] = device
+    aliases = {device: "tdn-scan-" + device for device in device_ids}
+    if any((Path("/var/run/netns") / alias).exists() for alias in aliases.values()):
+        raise ValueError("A namespace observation alias already exists")
+    attached = []
+    try:
+        def attach(device):
+            command("ip", "netns", "attach", aliases[device], str(pids[device]))
+            attached.append(device)
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            list(pool.map(attach, device_ids))
+        def observe(device):
+            rows = json.loads(command("nsenter", "-t", str(pids[device]), "-n", "ip", "-j", "netns", "list-id"))
+            peers = {}
+            for row in rows:
+                name = row.get("name")
+                if not name:
+                    continue
+                if Path(name).name != name:
+                    raise ValueError("Invalid observed namespace name")
+                status = (Path("/var/run/netns") / name).stat()
+                target = identities.get((status.st_dev, status.st_ino))
+                if target is not None:
+                    if row["nsid"] in peers:
+                        raise ValueError("Ambiguous namespace identifier")
+                    peers[row["nsid"]] = target
+            return device, peers
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            return dict(pool.map(observe, device_ids))
+    finally:
+        for device in attached:
+            command("ip", "netns", "delete", aliases[device])

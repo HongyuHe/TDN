@@ -12,7 +12,7 @@ import time
 
 LEASE = Path("/var/tmp/tdn-naive-rg-mode-lease")
 ROOT = Path("/var/tmp/tdn-multilevel-replicas")
-PREFIX = {"net-03": "QF", "net-04": "QR", "net-05": "QM", "Base": "XB", "10xLevels": "XL", "10xDevices": "XD"}
+PREFIX = {"net-03": "QF", "net-04": "QR", "net-05": "QM", "Base": "XB", "10xLevels": "XL", "10xDevices": "XD", "10xLevels-Dense": "XE"}
 FAMILIES = {"shared-inner-gateway", "gray-cross-level-path", "gray-cross-level-forward"}
 SPI = 0x54444E31
 LEFT, RIGHT = "10.100.1.2", "10.100.2.2"

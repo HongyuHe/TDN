@@ -18,7 +18,7 @@ import fcntl, hashlib, json, os, socket, subprocess, sys
 from pathlib import Path
 
 operation, profile, sha = json.load(sys.stdin)
-names = {"Base":"XB", "10xLevels":"XL", "10xDevices":"XD"}
+names = {"Base":"XB", "10xLevels":"XL", "10xDevices":"XD", "10xLevels-Dense":"XE"}
 name = profile["network"]
 prefix = names[name]
 spec = profile["topology"]
@@ -63,7 +63,15 @@ else:
 if operation == "up":
     released.unlink(missing_ok=True)
 with (base/(operation+".log")).open("a") as log:
-    result=subprocess.run([str(binary),"msc",operation,"--spec",str(path),"--state-dir",str(base/"state")],
+    bootstrap = json.loads(json.dumps(spec))
+    for device in bootstrap["devices"]:
+        for key in ("additional_addresses", "tunnels", "red_enclave_prefix"):
+            device.pop(key, None)
+        for key in ("connection", "child"):
+            device.get("tunnel", {}).pop(key, None)
+    bootstrap_path = base / "twinet-spec.json"
+    bootstrap_path.write_text(json.dumps(bootstrap))
+    result=subprocess.run([str(binary),"msc",operation,"--spec",str(bootstrap_path),"--state-dir",str(base/"state")],
                           stdout=log,stderr=subprocess.STDOUT,timeout=5400)
 if result.returncode:
     raise RuntimeError((base/(operation+".log")).read_text()[-1600:])
@@ -90,7 +98,8 @@ print(json.dumps({"network":name,"operation":operation,"devices":len(spec["devic
 
 def provision(name, operation, control=None):
     p = control_profile(name, control) if control is not None else profile(name)
-    raw = json.dumps([operation, p, BINARY_SHA]).encode()
+    binary_sha = json.loads(Path(__file__).with_name("twinet_dense_build.json").read_text())["sha256"] if name == "10xLevels-Dense" else BINARY_SHA
+    raw = json.dumps([operation, p, binary_sha]).encode()
     result = call(
         p["worker"], ["sudo", "-n", "python3", "-c",
                       "\n".join((Path(__file__).with_name("control_filters.py").read_text(),
@@ -99,7 +108,11 @@ def provision(name, operation, control=None):
     )
     if result.returncode:
         raise RuntimeError(result.stderr.decode(errors="replace")[-2000:])
-    return json.loads(result.stdout)
+    receipt = json.loads(result.stdout)
+    if control is not None and operation == "up":
+        from scale.key_observers import start
+        receipt["ike_installation_evidence"] = start(name, p["worker"], call)
+    return receipt
 
 
 if __name__ == "__main__":

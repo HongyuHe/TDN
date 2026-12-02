@@ -22,8 +22,10 @@ FIELDS = (
     "egress",
     "ihl",
     "length",
+    "icmpType",
+    "icmpCode",
 )
-LIMITS = (2**32 - 1, 2**32 - 1, 65535, 65535, 255, None, None, 15, 65535)
+LIMITS = (2**32 - 1, 2**32 - 1, 65535, 65535, 255, None, None, 15, 65535, 255, 255)
 SOURCE = Path(__file__).resolve().parents[1] / "ServicePolicyChecks.lean"
 
 
@@ -76,9 +78,11 @@ def ordered_regions(chain, names):
                     ("sport" if kind == "sourcePorts" else "dport"),
                     atom["values"],
                 )
-            elif kind == "ipv4HeaderWords":
+            elif kind == "ipv4Ihl":
                 key, vals = "ihl", [atom["value"]]
-            elif kind == "networkBytesRange":
+            elif kind in ("icmpType", "icmpCode"):
+                key, vals = kind, [atom["value"]]
+            elif kind == "l3PacketBytesRange":
                 key, vals = "length", [(atom["low"], atom["high"])]
             else:
                 raise ValueError(f"Unsupported service-policy match {kind}")
@@ -138,14 +142,47 @@ def outer_gray_allowances(device, iface, inner_by_ip, active, services):
     return incoming, outgoing
 
 
+def approved_gray_diagnostics(policy, devices):
+    permissions = defaultdict(list)
+    for row in policy.get('approved_diagnostic_permissions', []):
+        if row['protocol'] != 'icmp':
+            raise ValueError('Unsupported registered diagnostic protocol')
+        endpoints = []
+        for side in ('source', 'destination'):
+            device = devices[row[side + '_device']]
+            iface = next(i for i in device['interfaces'] if i['name'] == row[side + '_interface'])
+            address = row[side + '_address']
+            if IPv4Address(address) not in IPv4Network(iface['address'], strict=False):
+                raise ValueError('A registered diagnostic address is outside its assigned subnet')
+            endpoints.append((device, iface, address))
+        for local, peer in (endpoints, endpoints[::-1]):
+            device, iface, address = local
+            if device['role'] != 'outer' or iface['zone'] != 'gray':
+                continue
+            if peer[0]['role'] != 'transport' or peer[1]['zone'] != 'gray':
+                raise ValueError('Expected the assigned Gray router as the diagnostic peer')
+            if IPv4Network(iface['address'], strict=False) != IPv4Network(peer[1]['address'], strict=False):
+                raise ValueError('Gray diagnostics must use the same assigned subnet')
+            for kind in row['icmp_types']:
+                number = {'echo-request': 8, 'echo-reply': 0}[kind]
+                for hook, source, destination in (('INPUT', peer[2], address), ('OUTPUT', address, peer[2])):
+                    permissions[device['id'], iface['name'], hook].append(
+                        dict(source=host(source), destination=host(destination),
+                             protocol=1, icmpType=number, ihl=5))
+    return permissions
+
+
 def proof_input(native, intended, forwarding, policy, *, registered=False):
     active = {
         d["id"]: d for d in json.loads((native / "spec.json").read_text())["devices"]
     }
     devices = {d["id"]: d for d in intended["devices"]}
+    diagnostics = approved_gray_diagnostics(policy, devices)
     if devices.keys() != active.keys():
         raise ValueError("Device inventory differs between design and capture")
     raw = raw_observations(native)
+    inspected_absences = set(forwarding.get("validation", {}).get("snapshot", {})
+                             .get("ipv4_link_observations", {}).get("absent_interfaces", ()))
     by_ingress = defaultdict(list)
     for route in forwarding["routes"]:
         fields = (
@@ -159,7 +196,8 @@ def proof_input(native, intended, forwarding, policy, *, registered=False):
         )
         by_ingress[route["ingress"]].append(tuple(route[k] for k in fields))
     inner_by_ip = {
-        host(d["tunnel"]["local"]): d for d in devices.values() if d["role"] == "inner"
+        host(t["local"]): d for d in devices.values() if d["role"] == "inner"
+        for t in d.get("tunnels", [d["tunnel"]])
     }
     answers = []
     for name, d in devices.items():
@@ -168,9 +206,10 @@ def proof_input(native, intended, forwarding, policy, *, registered=False):
         chains = parse_iptables_save(raw[name, "filters4"])
         observed = json.loads(raw[name, "interfaces"])
         observed_names = {p["ifname"] for p in observed}
-        if registered and not {p["name"] for p in d["interfaces"]} <= observed_names:
-            raise ValueError(f"Missing registered interface in the capture of {name}")
         if registered:
+            missing = {name + ":" + p["name"] for p in d["interfaces"] if p["name"] not in observed_names}
+            if missing - inspected_absences:
+                raise ValueError(f"Interface absence is unconfirmed on {name}: {sorted(missing - inspected_absences)}")
             zones = {(p["name"], p["zone"]) for p in d["interfaces"]}
             if not zones <= {(p["name"], p["zone"]) for p in active[name]["interfaces"]}:
                 raise ValueError(f"Captured interface zones disagree with the registered design on {name}")
@@ -294,12 +333,11 @@ def proof_input(native, intended, forwarding, policy, *, registered=False):
                 if port not in observed_names:
                     continue
                 if d["role"] == "inner" and iface["zone"] == "gray":
-                    ends = dict(
-                        source=host(tunnel["remote"]), destination=host(tunnel["local"])
-                    )
-                    allowances = [{**ends, "protocol": 50}] + [
-                        {**ends, "protocol": 17, "dport": p} for p in (500, 4500)
-                    ]
+                    allowances = []
+                    for peer_tunnel in d.get("tunnels", [tunnel]):
+                        ends = dict(source=host(peer_tunnel["remote"]), destination=host(peer_tunnel["local"]))
+                        allowances.extend([{**ends, "protocol": 50}] + [
+                            {**ends, "protocol": 17, "dport": p} for p in (500, 4500)])
                     for item in policy["innerGrayControl"]:
                         if item["device"] == name:
                             allowances.append(
@@ -342,10 +380,10 @@ def proof_input(native, intended, forwarding, policy, *, registered=False):
                         add("FORWARD", "MSC-PF-18", False, dict(ingress=port), reachable)
                         incoming, outgoing = outer_gray_allowances(d, port, inner_by_ip, active, policy["outerGrayServices"])
                         for hook, scope, allowed in (
-                            ("INPUT", dict(ingress=port, egress=""), incoming),
+                            ("INPUT", dict(ingress=port, egress=""), incoming + diagnostics[name, port, 'INPUT']),
                             ("FORWARD", dict(ingress=port), incoming),
                             ("FORWARD", dict(egress=port), outgoing),
-                            ("OUTPUT", dict(ingress="", egress=port), outgoing),
+                            ("OUTPUT", dict(ingress="", egress=port), outgoing + diagnostics[name, port, 'OUTPUT']),
                         ):
                             add(hook, "MSC-PF-20", False, scope, allowed)
         for hook, items in queries.items():
@@ -359,7 +397,7 @@ def proof_input(native, intended, forwarding, policy, *, registered=False):
                     device=name,
                     hook=hook,
                     rules=rules,
-                    fallback=fallback,
+                    defaultPolicy=fallback,
                     queries=items,
                 )
             )
@@ -368,7 +406,11 @@ def proof_input(native, intended, forwarding, policy, *, registered=False):
 
 
 def check(native, intent, forwarding, dest, *, registered_policy=None):
+    from scale.acl_decision_diagram import compile_policy
     policy = registered_policy if registered_policy is not None else json.loads(
         Path(__file__).with_name("service-policy.json").read_text())
     evidence = proof_input(native, intent, forwarding, policy, registered=registered_policy is not None)
-    return typecheck(SOURCE, dest, evidence, set(SOURCE.read_text().splitlines()))
+    evidence, compilation = compile_policy(evidence)
+    result = typecheck(SOURCE, dest, evidence, set(SOURCE.read_text().splitlines()))
+    (dest / "compilation.json").write_text(json.dumps(compilation, indent=2) + "\n")
+    return result

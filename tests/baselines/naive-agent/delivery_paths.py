@@ -54,8 +54,8 @@ def red_iface(device):
     return device['id']+':'+matches[0]['name'], int(ipaddress.ip_interface(matches[0]['address']).ip)
 
 
-def clean_paths(run, network):
-    declared = profile(network)
+def clean_paths(run, network, *, declared=None):
+    declared = declared or profile(network)
     devices = {d['id']: d for d in declared['topology']['devices']}
     records = read(run / 'controls' / (network+'-frozen') / 'forwarding/evidence.json')
     native = run / 'raw/controls' / network / 'snapshot/native'
@@ -115,7 +115,7 @@ print(json.dumps(items))
         json.dump(services,file,indent=2);file.write('\n')
 
 
-def check(run, network, records_file, output, *, native=None):
+def inputs(run, network, records_file, *, native=None, declared=None):
     from delivery_datapath import link_inputs, packet_choices
     if native is None:
         capture_root = records_file.parents[2]
@@ -129,8 +129,9 @@ def check(run, network, records_file, output, *, native=None):
     addresses, policies, hops = link_inputs(native,records)
     wire_pairs = {}
     demands = []; paths = []
-    members = {d['id']:d for d in profile(network)['topology']['devices']}
-    for src,dst,_ in intended_pairs(profile(network)):
+    declared = declared or profile(network)
+    members = {d['id']:d for d in declared['topology']['devices']}
+    for src,dst,_ in intended_pairs(declared):
         source,sa = red_iface(members[src]); dest,da = red_iface(members[dst])
         demands.append({'sourceIface':ids[source],'destinationIface':ids[dest],'sourceAddress':sa,'destinationAddress':da})
     absent = set(records['validation']['snapshot'].get('ipv4_link_observations', {}).get('absent_interfaces', []))
@@ -142,9 +143,15 @@ def check(run, network, records_file, output, *, native=None):
                   'sourceAddress':p['sourceAddress'],'destinationAddress':p['destinationAddress']}
         choices=packet_choices(p, original_names, ids, addresses, wire_pairs)
         start=p['start']
+        header = dict(start['frame']['packet'])
+        for previous, current in (('ipv4HeaderWords', 'ipv4Ihl'), ('networkBytes', 'l3PacketBytes')):
+            if previous in header:
+                if current in header and header[current] != header[previous]:
+                    raise ValueError('Conflicting packet fields in the historical delivery witness')
+                header[current] = header.pop(previous)
         if start['frame']['encapLayers'] or start['datapathStage']!='localOutput':
             raise ValueError('A registered Red source must originate a clear IP packet')
-        paths.append({'demand':demand,'startHeader':start['frame']['packet'],'domain':start['frame']['originDomain'],
+        paths.append({'demand':demand,'startHeader':header,'domain':start['frame']['originDomain'],
                       'hops':choices})
     data = {k:records[k] for k in ('devices','ports','routes','links','bridges')}
     data.update(bridgePolicies=policies, gatewayHopLimits=hops,
@@ -156,6 +163,11 @@ def check(run, network, records_file, output, *, native=None):
                          'destinationAddress':int(ipaddress.ip_address(s['destinationAddress'])),
                          'sourcePort':s['sourcePort'],'destinationPort':s['destinationPort']})
     data.update(demands=demands,paths=paths,managementServices=services)
+    return data
+
+
+def check(run, network, records_file, output, *, native=None):
+    data = inputs(run, network, records_file, native=native)
     source = HERE/'DeliveryPathChecks.lean'
     return typecheck(source,output,data,set(source.read_text().splitlines()))
 

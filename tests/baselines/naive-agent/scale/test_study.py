@@ -183,6 +183,11 @@ class LeanReviewTests(unittest.TestCase):
         trial["filters"] = {"status": "proof_error", "source_sha256": "b",
                             "failed_obligations": ["a different assertion"]}
         decision, failures, incomplete = lean_verdict(trial, control)
+        self.assertEqual(decision, "needs_repair")
+        self.assertEqual(failures, {})
+        self.assertEqual(incomplete, {"routes": "import_error", "filters": "proof_error"})
+        trial["filters"]["status"] = "rejected"
+        decision, failures, incomplete = lean_verdict(trial, control)
         self.assertEqual(decision, "detected")
         self.assertEqual(set(failures), {"filters"})
         self.assertEqual(incomplete, {"routes": "import_error"})

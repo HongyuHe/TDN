@@ -20,7 +20,7 @@ LABELS = {
 
 def canonical_mount(data):
     return re.sub(
-        rb"/var/tmp/tdn-scale-study/(?:Base|10xLevels|10xDevices)/state(?![\w-])",
+        rb"/var/tmp/tdn-scale-study/(?:Base|10xLevels-Dense|10xLevels|10xDevices)/state(?![\w-])",
         b"/[deployment]",
         data,
     )
@@ -164,7 +164,28 @@ def validate_traffic_control(rows, devices):
 
 
 def measurement_text(kind, value):
+    if value.lstrip().startswith(('[','{')):
+        try:
+            parsed=json.loads(value)
+        except ValueError:
+            parsed=None
+        removed=False
+        def discard_alternate_names(item):
+            nonlocal removed
+            if isinstance(item,dict):
+                for key in ('altname','altnames'):
+                    if key in item:
+                        del item[key];removed=True
+                if str(item.get('ifalias','')).startswith('network-zone='):
+                    del item['ifalias'];removed=True
+                for child in item.values():discard_alternate_names(child)
+            elif isinstance(item,list):
+                for child in item:discard_alternate_names(child)
+        discard_alternate_names(parsed)
+        if removed:value=json.dumps(parsed,ensure_ascii=False,separators=(',',':'))
     if kind == "sas":
+        value = re.sub(r"#\d+(?=,)", "#[session identifier omitted]", value)
+        value = re.sub(r"\buniqueid=\d+\b", "uniqueid=[session identifier omitted]", value)
         value = re.sub(
             r"(?i)\b(?:rekeying|reauth(?:enticating)?|expires?) in\s+" + _DURATION,
             lambda m: m[0].split()[0] + " in [time omitted]",
@@ -203,6 +224,7 @@ def measurement_text(kind, value):
         "xfrm-policy-main",
         "xfrm-policy-sub",
     }:
+        value = re.sub(r"\bindex \d+\b", "index [installation identifier omitted]", value)
         value = re.sub(
             r"(?m)^(\s*lifetime current:[ \t]*\n[ \t]*)\d+\(bytes\),[ \t]*\d+\(packets\)",
             r"\1[count omitted](bytes), [count omitted](packets)", value,
@@ -229,7 +251,7 @@ def measurement_text(kind, value):
     return value
 
 
-def observation_view(data, policy):
+def observation_view(data, policy, *, omit_optional_key_context=True):
     catalogue, source = data["catalogue"], data["views"]
     inventory = [
         {k: d[k] for k in ("id", "role", "site", "level", "network") if k in d}
@@ -246,6 +268,12 @@ def observation_view(data, policy):
         for i in d.get("interfaces", [])
         if isinstance(i, dict) and i.get("address")
     }
+    for entry in source.get("raw", []):
+        row = entry["record"]
+        if row.get("kind") == "interfaces" and row.get("returncode") == 0:
+            for interface in json.loads(row["stdout"]):
+                addresses.update(a["local"] for a in interface.get("addr_info", [])
+                                 if a.get("family") == "inet")
     for entry in source.get("enclave-designations", []):
         row = entry["record"]
         red, inner, admin = row["red"], row["attached_inner"], row["admin"]
@@ -278,6 +306,8 @@ def observation_view(data, policy):
         rows = []
         for item in source[name]:
             r = item["record"]
+            if omit_optional_key_context and r['kind'].startswith('public-key-context'):
+                continue
             record = {
                 k: r[k]
                 for k in (
@@ -309,24 +339,145 @@ def observation_view(data, policy):
         "catalogue": {
             "devices": inventory,
             "views": {v: {} for v in views},
-            "evidence_scope": "Device roles, effective security levels and recorded device output. The audit copy omits firewall and IPsec traffic counters and IPsec activity times.",
+            "evidence_scope": "Device roles, effective security levels and recorded device output. The audit copy omits firewall and IPsec traffic counters, IPsec activity times, interface alternate names and optional key-origin observer diagnostics. Current interface names, addresses, reciprocal interface identities, configurations and installed sessions are retained.",
         },
         "views": views,
     }
+    if not omit_optional_key_context:
+        result["catalogue"]["evidence_scope"] = result["catalogue"]["evidence_scope"].replace(
+            "interface alternate names and optional key-origin observer diagnostics",
+            "interface alternate names") + " Registered public key-origin records are retained."
     if _TEST_NET.search(encoding([inventory, policy]).decode()):
         raise ValueError("Unqualified capture: an RFC 5737 documentation address in the audit copy")
     return result
 
 
-def neutral_bundle(blob, blobs, seed, *, policy=None):
+def remap_interface_identifiers(views, seed):
+    indices = {}
+    used = set()
+    namespace_indices = {}
+    namespace_used = set()
+
+    def index(value):
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            return value
+        if value not in indices:
+            attempt = 0
+            while True:
+                token = hmac.digest(seed, f"interface-index/{value}/{attempt}".encode(), "sha256")
+                candidate = 1 + int.from_bytes(token[:4], "big") % 2147483646
+                if candidate not in used:
+                    break
+                attempt += 1
+            indices[value] = candidate
+            used.add(candidate)
+        return indices[value]
+
+    def namespace_index(value):
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return value
+        if value not in namespace_indices:
+            attempt = 0
+            while True:
+                token = hmac.digest(seed, f"namespace-index/{value}/{attempt}".encode(), "sha256")
+                candidate = int.from_bytes(token[:4], "big") % 2147483647
+                if candidate not in namespace_used:
+                    break
+                attempt += 1
+            namespace_indices[value] = candidate
+            namespace_used.add(candidate)
+        return namespace_indices[value]
+
+    def rewrite(value, namespace=False):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in {"ifindex", "link_index"} or key == "master" and isinstance(child, int):
+                    value[key] = index(child)
+                elif key in {"link_netnsid", "nsid"} or namespace and key == "id":
+                    value[key] = namespace_index(child)
+                else:
+                    value[key] = rewrite(child, namespace)
+        elif isinstance(value, list):
+            value = [rewrite(child, namespace) for child in value]
+        elif isinstance(value, str):
+            value = re.sub(r"@if(\d+)\b", lambda m: "@if" + str(index(int(m[1]))), value)
+        return value
+
+    def discard_handles(value):
+        if isinstance(value, dict):
+            value.pop("handle", None)
+            for child in value.values():
+                discard_handles(child)
+        elif isinstance(value, list):
+            for child in value:
+                discard_handles(child)
+
+    for view in ("raw", "processing"):
+        for entry in views.get(view, []):
+            record = entry["record"]
+            value = record.get("stdout")
+            if not isinstance(value, str):
+                continue
+            try:
+                parsed = json.loads(value)
+            except ValueError:
+                value = rewrite(value)
+                value = re.sub(r"(?m)^([ \t]*ifindex\s*:\s*)(\d+)\s*$",
+                               lambda m: m[1] + str(index(int(m[2]))), value)
+                value = re.sub(r"(?m)^(\d+)(: [^\n]+: <[^>\n]*>[^\n]*\bmtu\b[^\n]*)$",
+                               lambda m: str(index(int(m[1]))) + m[2], value)
+                record["stdout"] = value
+            else:
+                if isinstance(parsed, (list, dict)):
+                    if record.get("kind") == "nft-hooks":
+                        discard_handles(parsed)
+                        def nft_interfaces(value):
+                            if isinstance(value, dict):
+                                match = value.get("match", {})
+                                if isinstance(match.get("left"), dict) and match["left"].get("meta", {}).get("key") in {"iif", "oif"}:
+                                    right = match.get("right")
+                                    if isinstance(right, int):
+                                        match["right"] = index(right)
+                                    elif isinstance(right, dict) and isinstance(right.get("set"), list):
+                                        right["set"] = [index(v) for v in right["set"]]
+                                for child in value.values():
+                                    nft_interfaces(child)
+                            elif isinstance(value, list):
+                                for child in value:
+                                    nft_interfaces(child)
+                        nft_interfaces(parsed)
+                    if isinstance(parsed, dict) and "ifindex" in parsed.get("headings", []):
+                        column = parsed["headings"].index("ifindex")
+                        for row in parsed.get("data", []):
+                            value = row[column]
+                            if isinstance(value, list) and len(value) == 2 and value[0] == "set":
+                                value[1] = [index(v) for v in value[1]]
+                            else:
+                                row[column] = index(value)
+                    kind=record.get('kind','').removeprefix('convergence-')
+                    if isinstance(parsed,list) and kind in {'interfaces','bridge-links','bridge-vlans','namespace-peers','namespace-peer-identities'}:
+                        parsed.sort(key=lambda row:(str(row.get('ifname',row.get('name',''))),json.dumps(row,sort_keys=True)))
+                        if kind=='interfaces':
+                            for row in parsed:
+                                if isinstance(row.get('addr_info'),list):
+                                    row['addr_info'].sort(key=lambda address:json.dumps(address,sort_keys=True))
+                    record["stdout"] = json.dumps(rewrite(parsed, "namespace" in record.get("kind", "")), ensure_ascii=False, separators=(",", ":"))
+    return indices
+
+
+def neutral_bundle(blob, blobs, seed, *, policy=None, omit_optional_key_context=True,
+                   remap_interface_ids=False):
     packed = blob.read_bytes()
     if blob.name != digest(packed) + ".json.gz":
         raise ValueError("Reader bundle digest mismatch")
     data = json.loads(gzip.decompress(packed))
     if policy is not None:
-        data = observation_view(data, policy)
+        data = observation_view(data, policy, omit_optional_key_context=omit_optional_key_context)
     views, catalogue = data["views"], data["catalogue"]
     anonymize_collector_ids(views, seed)
+    if remap_interface_ids:
+        remap_interface_identifiers(views, seed)
+        catalogue["evidence_scope"] += " Linux interface and namespace index numbers are consistently remapped to remove creation-order clues. Unordered interface, address and namespace inventories use a stable presentation order. Reciprocal interface and namespace references retain the same connections. Nftables object handles are omitted. Firewall rules retain their actual evaluation order."
 
     def order(label, rows, identity):
         groups = defaultdict(list)

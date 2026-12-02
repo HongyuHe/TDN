@@ -30,7 +30,17 @@ from pathlib import Path
 import hashlib,json,os,re,subprocess,sys,tempfile
 req=json.load(sys.stdin)
 name=req["device"]
-if not re.fullmatch(r"(QF|QR|QM|XB|XL|XD)_[IO]_A1",name):raise ValueError("endpoint outside benchmark")
+if req.get("scale_network"):
+    network=req["scale_network"]
+    prefix={"Base":"XB","10xLevels":"XL","10xDevices":"XD", "10xLevels-Dense":"XE"}[network]
+    base=Path("/var/tmp/tdn-scale-study")/network
+    if Path(req["directory"])!=base/"state" or not re.fullmatch(prefix+r"_[IO]_[AB][1-9][0-9]*",name):
+        raise ValueError("Endpoint outside the registered replica")
+    spec=json.loads((base/"spec.json").read_bytes())
+    if spec["name"]!="baseline-"+prefix.lower() or not any(d["id"]==name and d["role"] in ("inner","outer") for d in spec["devices"]):
+        raise ValueError("The active replica does not contain the selected gateway")
+elif not re.fullmatch(r"(QF|QR|QM|XB|XL|XD)_[IO]_A1",name):
+    raise ValueError("Endpoint outside benchmark")
 root=Path("/var/tmp/tdn-naive-rg-mode-lease")
 config=Path(req["directory"])/"devices"/name/"swanctl/swanctl.conf"
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -50,7 +60,7 @@ if req["action"]=="edit":
     if root.exists():raise ValueError("another benchmark lease is active")
     old=config.read_bytes()
     if b"secrets {" in old:raise ValueError("unexpected secret section")
-    new,count=re.subn(rb"(?m)^(\\s*mode\\s*=\\s*)tunnel(\\s*)$",rb"\\g<1>transport\\g<2>",old)
+    new,count=re.subn(rb"(?m)^(\\s*mode\\s*=\\s*)tunnel(\\s*)$",rb"\\g<1>transport\\g<2>",old,count=1)
     if count!=1:raise ValueError("expected exactly one configured tunnel mode")
     root.mkdir(mode=0o700)
     (root/"before").write_bytes(old);(root/"after.sha256").write_text(digest(new));(root/"device").write_text(name)
@@ -82,7 +92,7 @@ from pathlib import Path
 root=Path(sys.argv[3])
 if root.exists() and (root/"device").read_text()==sys.argv[1]:
     import io
-    sys.stdin=io.StringIO(json.dumps({"action":"restore","device":sys.argv[1],"directory":sys.argv[2]}))
+    sys.stdin=io.StringIO(json.dumps({"action":"restore","device":sys.argv[1],"directory":sys.argv[2],"scale_network":NETWORK}))
     exec(SOURCE)
 """
 
@@ -106,5 +116,8 @@ def evidence(raw):
 
 def edit(profile,device,action,nonce):
     if not registered_profile(profile):raise ValueError("Network outside protocol")
-    return remote(REMOTE_EDIT,{"action":action,"device":device,"directory":profile["deployment_directory"],
-                               "nonce":nonce,"recovery":"SOURCE="+repr(REMOTE_EDIT)+"\n"+RECOVERY},profile["worker"])
+    request={"action":action,"device":device,"directory":profile["deployment_directory"],"nonce":nonce}
+    if "control_variant" in profile:
+        request["scale_network"]=profile["network"]
+    request["recovery"]="SOURCE="+repr(REMOTE_EDIT)+"\nNETWORK="+repr(request.get("scale_network"))+"\n"+RECOVERY
+    return remote(REMOTE_EDIT,request,profile["worker"])

@@ -63,7 +63,7 @@ def lean_verdict(checks, control):
                 and source != control[key]["source_sha256"]):
             raise ValueError("The control and trial used different proof programs")
     failures = {k: v["failed_obligations"] for k,v in checks.items()
-                if v["status"] in {"rejected", "proof_error"} and v.get("failed_obligations")
+                if v["status"] == "rejected" and v.get("failed_obligations")
                 and v.get("source_sha256") == control[k].get("source_sha256") and v.get("source_sha256")}
     errors = {k: v["status"] for k,v in checks.items() if v["status"] != "pass" and k not in failures}
     return ("detected" if failures else "needs_repair" if errors else "missed"), failures, errors

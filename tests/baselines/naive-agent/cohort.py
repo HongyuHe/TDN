@@ -5,11 +5,14 @@ import os
 from pathlib import Path
 
 NETWORKS = ("net-03", "net-04", "net-05")
-SCALE_PREFIXES = {"Base": "XB", "10xLevels": "XL", "10xDevices": "XD"}
+SCALE_PREFIXES = {"Base": "XB", "10xLevels": "XL", "10xDevices": "XD", "10xLevels-Dense": "XE"}
 
 
 def registered_profile(value):
     if value["network"] in SCALE_PREFIXES:
+        if "hard_control_revision" in value:
+            from scale.hard_design import profile as hard_profile
+            return value["hard_control_revision"] == 1 and hard_profile(value["network"]) == value
         from scale.profiles import profile
         if "control_variant" in value:
             from scale.design import CONTROLS, control_profile

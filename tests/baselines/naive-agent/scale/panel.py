@@ -1,11 +1,11 @@
-"""Select existing single-fault captures for a blinded static-snapshot study."""
+"""Collect and qualify registered inputs for a blinded static-snapshot study."""
 
 import argparse
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 import hashlib
 import hmac
-from ipaddress import ip_interface
+from ipaddress import ip_interface, ip_network
 import json
 import os
 from pathlib import Path
@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE))
 from architecture_cases import raw_observations
 from scale.blinding import neutral_bundle
 from scale.catalog import FIREWALL_CHAINS as HISTORICAL_CHAINS
-from scale.design import (BASE_CONTROL, CASES, CONTROLS, PANEL_REVISION, VERSION, cases_for, key_attestations, deployment_policy,
+from scale.design import (BASE_CONTROL, CASES, CATALOGUE_REVISION, CONTROLS, PANEL_REVISION, VERSION, cases_for, key_attestations, deployment_policy,
                           control_run_root, control_topology, controls_for, topology_digest, validate_case_observation,
                           validate_control_shape, validate_health)
 from scale.observation_window import fingerprint, validate_window
@@ -30,6 +30,7 @@ from tdn_evidence.parsers.correspondence import parse_iptables_save
 
 ROLES = {
     "inner": (
+        "inner-missing-red-route",
         "inner-peer-loopback",
         "inner-mode",
         "inner-empty-ipv4-header",
@@ -42,6 +43,7 @@ ROLES = {
         "shared-layer-key-context",
     ),
     "outer": (
+        "outer-peer-identity-mismatch",
         "outer-mode",
         "outer-eligible-deny",
         "outer-firewall-alternate-path",
@@ -54,6 +56,7 @@ ROLES = {
         "outer-gray-source-reachability",
     ),
     "firewall": (
+        "firewall-esp-wrong-destination",
         "firewall-inside-disconnected",
         "firewall-outside-disconnected",
         "firewall-local-empty-udp",
@@ -76,21 +79,30 @@ PER_LEVEL = {
     "outer-gray-source-reachability",
 }
 FIREWALL_CHAINS = {c.key: HISTORICAL_CHAINS[c.key] for c in CASES if c.key in HISTORICAL_CHAINS}
-FIREWALL_CHAINS.update({"outer-gray-source-reachability":"INPUT", "gray-management-data-interface":"INPUT",
+FIREWALL_CHAINS.update({"firewall-esp-wrong-destination":"INPUT", "outer-gray-source-reachability":"INPUT", "gray-management-data-interface":"INPUT",
                         "outer-ipv4-options":"INPUT"})
 
 
 def eligible(spec, kind):
     (role,) = [r for r, kinds in ROLES.items() if kind in kinds]
     inner_levels = {
-        d["tunnel"]["local"]: d["level"]
+        t["local"]: d["level"]
         for d in spec["devices"]
         if d["role"] == "inner"
+        for t in d.get("tunnels", [d["tunnel"]])
     }
     result = []
     for d in spec["devices"]:
         if d["role"] != role:
             continue
+        if kind == "inner-missing-red-route":
+            remote = ip_network(d["tunnel"]["remote_ts"])
+            if d.get("tunnels"):
+                remote = ip_network(str(remote.network_address + 2) + "/32")
+            routes = [ip_network(r["prefix"]) for r in d["routes"]]
+            local = [ip_interface(i["address"]).network for i in d["interfaces"] if i.get("address")]
+            if [r for r in routes + local if r.version == remote.version and r.overlaps(remote)] != [remote]:
+                continue
         if kind in PER_LEVEL:
             flows = (
                 d["boundary_flows"] if role == "gray-firewall" else d["tunnel"]["flows"]
@@ -114,10 +126,13 @@ def eligible(spec, kind):
 BACKGROUND_PLAN = Path(__file__).with_name("observation-plan.json")
 
 
-def register(folder, seed=None, background_plan=BACKGROUND_PLAN):
+def register(folder, seed=None, background_plan=BACKGROUND_PLAN, networks=None):
     if folder.exists():
         raise ValueError("A placement registration requires a new study directory")
     seed = seed if seed is not None else secrets.token_bytes(32)
+    networks = tuple(networks) if networks is not None else tuple(n for n in NETWORKS if n != "10xLevels-Dense")
+    if not networks or len(set(networks)) != len(networks) or set(networks) - set(NETWORKS):
+        raise ValueError("Unknown or duplicated topology registration")
     if len(seed) < 16:
         raise ValueError("The private registration seed must have at least 128 bits")
     rule_types = sorted(
@@ -129,10 +144,25 @@ def register(folder, seed=None, background_plan=BACKGROUND_PLAN):
     control_order = sorted(CONTROLS, key=lambda k: hmac.digest(seed, k.encode(), "sha256"))
     matched = {key: control_order[i % len(control_order)] for i, key in enumerate(ranked_cases)}
     rows = {}
-    for n in NETWORKS:
-        spec = profile(n)["topology"]
+    for n in networks:
+        variants = {k: control_topology(n, k) for k in CONTROLS}
         for case in CASES:
-            population = eligible(spec, case.key)
+            population = eligible(variants[matched[case.key]], case.key)
+            if n == "10xLevels-Dense" and case.key in {"outer-eligible-deny", "gray-authorized-ike-deny"}:
+                by_id = {d["id"]: d for d in variants[matched[case.key]]["devices"]}
+                usable = []
+                for anchor, level in population:
+                    d = by_id[anchor]
+                    flows = d["boundary_flows"] if d["role"] == "gray-firewall" else d["tunnel"]["flows"]
+                    width = 2 if d["role"] == "gray-firewall" else 4
+                    positions = [width * i + width for i, f in enumerate(flows)
+                                 if str(ip_interface(f.get("source", f.get("local"))).ip).endswith(".2")
+                                 and int(str(ip_interface(f.get("source", f.get("local"))).ip).split(".")[2]) == int(level[1:])]
+                    if positions and max(positions) >= 2 + bands[case.key] * (width * len(flows)) // 3:
+                        usable.append((anchor, level))
+                population = usable
+            if not population:
+                raise ValueError(f"No eligible device for {case.key} on {n}/{matched[case.key]}")
             key = n + "/" + case.key
 
             def order(value):
@@ -153,16 +183,16 @@ def register(folder, seed=None, background_plan=BACKGROUND_PLAN):
             "seed": seed.hex(),
             "algorithm": "hmac-sha256/v1",
             "minimum_changed_rule_position": MIN_CHANGED_RULE_POSITION,
-            "controls": {n:{k:topology_digest(control_topology(n,k)) for k in CONTROLS} for n in NETWORKS},
+            "controls": {n:{k:topology_digest(control_topology(n,k)) for k in CONTROLS} for n in networks},
             "control_filters_sha256": fingerprint(Path(__file__).with_name("control_filters.py")),
-            "deployment_policies": {n:deployment_policy(profile(n)["topology"]) for n in NETWORKS},
+            "deployment_policies": {n:deployment_policy(profile(n)["topology"]) for n in networks},
             "cells": rows,
             "background_plan_sha256": fingerprint(background_plan),
         },
     )
     from scale.study import initialize
 
-    initialize(folder, panel=True)
+    initialize(folder, panel=True, networks=networks)
 
 
 def first_filter_rules(snapshot):
@@ -305,6 +335,20 @@ def verify_level(spec, kind, anchor, level, difference):
         for x in spec["devices"]
         if x["role"] == "inner"
     }
+    if kind == "outer-eligible-deny":
+        tunnel = d["tunnel"]
+        directions = [(str(ip_interface(f[address]).ip), iface)
+                      for f in tunnel["flows"]
+                      for address, iface in (("local", f["inside"]), ("remote", tunnel["outside"]))]
+        for rule in difference["selectors"]:
+            if not ({"-s", "-i"} & rule.keys()):
+                continue
+            levels = {inners[source] for source, iface in directions
+                      if rule.get("-i", iface) == iface and
+                      ("-s" not in rule or ip_interface(source).ip in ip_interface(rule["-s"]).network)}
+            if levels == {level}:
+                return
+        raise ValueError("The Outer gateway rule does not identify the registered peer level")
     if d["role"] == "gray-firewall":
         flows = [(f["source"], f["ingress"]) for f in d["boundary_flows"]]
     else:
@@ -323,19 +367,27 @@ def verify_level(spec, kind, anchor, level, difference):
         raise ValueError("Observed rule change does not identify the registered level")
 
 
-def detector_input(source, n, output, seed, *, protocol=None, variant=BASE_CONTROL):
+def detector_input(source, n, output, seed, *, protocol=None, variant=BASE_CONTROL,
+                   include_transport_context=False, remap_interface_ids=False, declared_intent=None):
     observations_only = (protocol or {}).get("method_version") == VERSION
     name, _ = publish_capture(
         source,
         output / "private-inputs",
         [] if observations_only else connections(source / "native"),
-        intent=control_topology(n, variant) if observations_only else profile(n)["topology"],
+        intent=declared_intent or (control_topology(n, variant) if observations_only else profile(n)["topology"]),
         declared_catalogue=True,
     )
     policy = (
         read(output / "placement-plan.json")["deployment_policies"][n] if observations_only else None
     )
-    public = neutral_bundle(output / "private-inputs" / name, output / "raw", seed, policy=policy)
+    if include_transport_context:
+        if policy is None:
+            raise ValueError("Transport context requires the registered deployment policy")
+        original = read(Path(__file__).resolve().parents[1] / "profiles/native/net-05.json")
+        policy = {**policy, "blackTransportInterpretation": original["black_transport_interpretation"]}
+    public = neutral_bundle(output / "private-inputs" / name, output / "raw", seed, policy=policy,
+                            omit_optional_key_context=(protocol or {}).get("catalogue_revision", 1) >= 2,
+                            remap_interface_ids=remap_interface_ids)
     return name, public
 
 
@@ -372,10 +424,10 @@ def collect_control(folder, network, kind, output, schedule):
     freeze_then_confirm(output, schedule, collect, confirm)
 
 
-def prepare(folder, candidates):
+def prepare(folder, candidates, *, qualified_output=None):
     protocol = read(folder / "protocol.json")
     current = protocol.get("method_version") == VERSION
-    cases = CASES if current else cases_for(protocol)
+    cases = cases_for(protocol)
     controls = controls_for(protocol)
     registered_plan = protocol.get("placement_sha256")
     if registered_plan != fingerprint(folder / "placement-plan.json"):
@@ -445,14 +497,13 @@ def prepare(folder, candidates):
                     )
                     if read(control / "capture.json").get("control_variant") != k:
                         raise ValueError("Healthy capture names a different control variant")
-                    contexts = set(key_attestations(control / "snapshot/native", observations,
-                                                    healthy=True, require_complete=True))
-                    if healthy_contexts is None:
-                        healthy_contexts = contexts
-                    if contexts != healthy_contexts:
-                        raise ValueError(
-                            "The controls have different public key-origin evidence available"
-                        )
+                    if protocol.get("catalogue_revision", 1) == 1:
+                        contexts = set(key_attestations(control / "snapshot/native", observations,
+                                                        healthy=True, require_complete=True))
+                        if healthy_contexts is None:
+                            healthy_contexts = contexts
+                        if contexts != healthy_contexts:
+                            raise ValueError("The controls have different public key-origin evidence available")
                 raw, public = detector_input(control / "snapshot", n, folder, seed, protocol=protocol, variant=k)
                 if any(public == row["bundle"] or raw == row["source_bundle"] for _, _, row in results):
                     raise ValueError("A control reused another scored input")
@@ -526,7 +577,8 @@ def prepare(folder, candidates):
                 if current:
                     if read(capture / "capture.json").get("control_variant") != variant:
                         raise ValueError("Fault capture names a different control variant")
-                    if set(key_attestations(capture / "snapshot/native", faulty_snapshot, require_complete=True)) != healthy_contexts:
+                    if protocol.get("catalogue_revision", 1) == 1 and set(key_attestations(
+                            capture / "snapshot/native", faulty_snapshot, require_complete=True)) != healthy_contexts:
                         raise ValueError(
                             "Available public key-origin evidence differs from the matched control"
                         )
@@ -592,8 +644,19 @@ def prepare(folder, candidates):
                         raise ValueError(
                             "Observed firewall rule depth differs from the registered sample stratum"
                         )
-                validate_window(capture, schedule, entry["location_sha256"], require_metadata=current,
-                                require_variant=current)
+                observation_hash = entry["location_sha256"]
+                prior_observation = None
+                if "pre_capture_observation" in entry:
+                    prior_observation = (trial / entry["pre_capture_observation"]).resolve()
+                    if not prior_observation.is_relative_to((trial / "operator").resolve()):
+                        raise ValueError("Pre-capture observation is outside the operator records")
+                    observation_hash = entry["during_sha256"]
+                    qualified = read(path).get("readings")
+                    confirmed_hash = qualified["during"]["sha256"] if qualified else fingerprint(path)
+                    if confirmed_hash != observation_hash:
+                        raise ValueError("The qualification and post-capture observation differ")
+                validate_window(capture, schedule, observation_hash, require_metadata=current,
+                                require_variant=current, prior_observation=prior_observation)
                 raw, public = detector_input(capture / "snapshot", n, folder, seed, protocol=protocol, variant=variant)
                 if current and any(
                     public == row["bundle"] or raw == row["source_bundle"] for _, _, row in results
@@ -654,6 +717,14 @@ def prepare(folder, candidates):
         "errors": errors,
     }
     (folder / "panel-preflight.json").write_text(json.dumps(audit, indent=2) + "\n")
+    if qualified_output is not None:
+        put(qualified_output, {
+            "protocol_sha256": fingerprint(folder / "protocol.json"),
+            "placement_sha256": registered_plan,
+            "candidates_sha256": fingerprint(candidates),
+            "complete_panel": not errors,
+            "records": {n + "/" + k: row for n, k, row in results if (n, k) in qualified},
+        })
     if errors:
         raise ValueError(f"{len(errors)} outstanding panel checks; see panel-preflight.json")
     for n, kind, record in results:
@@ -704,7 +775,7 @@ def approved_panel(folder, *, for_execution=True):
 
 def verify_panel(folder, workers):
     from concurrent.futures import ThreadPoolExecutor
-    from scale.verification import REGISTERED_PROOF_SUITES, verify
+    from scale.verification import proof_suites, verify
     from scale.review import lean_verdict, record_lean
     from scale.study import archive
 
@@ -773,10 +844,11 @@ def verify_panel(folder, workers):
             archive(dest)
             checks = verify(proof_root, n, native, dest, control=is_control,
                             control_variant=variant if protocol.get("method_version") == VERSION else None,
+                            catalogue_revision=protocol.get("catalogue_revision", 1),
                             registered_policy=(read(folder / "placement-plan.json")["deployment_policies"][n]
                                                if protocol.get("method_version") == VERSION else None))
         if protocol.get("panel_revision") == PANEL_REVISION:
-            missing = REGISTERED_PROOF_SUITES - checks.keys()
+            missing = proof_suites(protocol) - checks.keys()
             if missing:
                 raise ValueError(f"Incomplete Lean verification for {cell}. Missing {', '.join(sorted(missing))}")
         if k == BASE_CONTROL:
@@ -812,14 +884,18 @@ def verify_panel(folder, workers):
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument(
-        "action", choices=["catalog", "register", "collect-control", "prepare", "astra", "tdn"]
+        "action", choices=["catalog", "register", "collect-control", "collect-trial", "prepare", "astra", "tdn"]
     )
     cli.add_argument("study", nargs="?", type=Path)
     cli.add_argument("--candidates", type=Path)
     cli.add_argument("--network", choices=NETWORKS)
     cli.add_argument("--control", choices=CONTROLS)
+    cli.add_argument("--case", choices=["inner-mode", "outer-mode", "firewall-inside-disconnected",
+                                       "outer-eligible-deny", "gray-authorized-ike-deny", "inner-missing-red-route",
+                                       "outer-peer-identity-mismatch","firewall-esp-wrong-destination",
+                                       "outer-ipv4-options"])
     cli.add_argument(
-        "--output", type=Path, help="Fresh directory for an already deployed healthy control"
+        "--output", type=Path, help="Fresh directory for the capture and independent measurements"
     )
     cli.add_argument(
         "--background-plan",
@@ -836,6 +912,7 @@ if __name__ == "__main__":
             json.dumps(
                 {
                     "method_version": VERSION,
+                    "catalogue_revision": CATALOGUE_REVISION,
                     "cases": [vars(c) for c in CASES],
                     "clause_cases": clause_coverage(CASES),
                 },
@@ -852,6 +929,36 @@ if __name__ == "__main__":
         collect_control(
             args.study.resolve(), args.network, args.control, args.output.resolve(), args.background_plan
         )
+    elif args.action == "collect-trial":
+        if not (args.network and args.case and args.output):
+            cli.error("collect-trial requires --network, --case and --output")
+        study = args.study.resolve()
+        if read(study / "protocol.json").get("placement_sha256") != fingerprint(study / "placement-plan.json"):
+            cli.error("The placement plan differs from the study registration")
+        if args.case in ("inner-mode", "outer-mode"):
+            from scale.mode_trial import collect
+        elif args.case == "outer-ipv4-options":
+            from scale.ipv4_option_trial import collect
+        elif args.case == "inner-missing-red-route":
+            from scale.route_omission import collect
+        elif args.case == "outer-peer-identity-mismatch":
+            from scale.outer_identity_trial import collect
+        elif args.case == "firewall-esp-wrong-destination":
+            from scale.firewall_local_esp import collect
+        elif args.case == "firewall-inside-disconnected":
+            from scale.link_outage_trial import collect
+        elif args.case in ("gray-authorized-ike-deny", "outer-eligible-deny"):
+            from scale.allowed_ike_outage import collect
+        elif args.case in (
+            "shared-inner-gateway", "inner-cross-level-auth", "gray-cross-level-path",
+            "gray-cross-level-forward", "gray-ordinary-http", "gray-management-data-interface",
+            "outer-firewall-alternate-path", "outer-gray-default-admission",
+            "outer-gray-source-reachability", "outer-unintended-peer", "inner-gray-plaintext-delivery",
+        ):
+            from scale.admin_faults import collect
+        else:
+            cli.error("No live collector is registered for this case")
+        print(json.dumps(collect(study, args.network, args.case, args.output.resolve()), indent=2))
     elif args.action == "prepare":
         if not args.candidates:
             cli.error("prepare requires --candidates")

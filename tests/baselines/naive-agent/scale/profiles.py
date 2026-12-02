@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 import argparse
 import json
+import os
 import sys
 
 
@@ -13,6 +14,7 @@ NETWORKS = {
     "Base": ("XB", 2, 1, "clnode176.clemson.cloudlab.us"),
     "10xLevels": ("XL", 20, 1, "clnode159.clemson.cloudlab.us"),
     "10xDevices": ("XD", 2, 10, "clnode163.clemson.cloudlab.us"),
+    "10xLevels-Dense": ("XE", 20, 1, "clnode163.clemson.cloudlab.us"),
 }
 STATE_ROOT = "/var/tmp/tdn-scale-study"
 
@@ -224,6 +226,12 @@ def generate_topology(name):
 
 
 def profile(name):
+    registered_directory = os.environ.get("TDN_BENCHMARK_PROFILE_DIR")
+    if registered_directory:
+        registered = json.loads((Path(registered_directory) / (name + ".json")).read_text())
+        if registered["network"] != name:
+            raise ValueError("Registered profile belongs to another network")
+        return registered
     _, _, _, host = NETWORKS[name]
     original = json.loads(NATIVE_BASE.read_text())
     spec_path = PROFILE_DIR / "scale" / f"{name}.json"

@@ -6,38 +6,52 @@ import os
 import time
 from pathlib import Path
 import re
-import shutil
+import signal
 import subprocess
 
 
 def typecheck(source, directory, evidence, expected_lines):
     directory.mkdir(parents=True, exist_ok=False)
     target = directory / source.name
-    shutil.copyfile(source, target)
+    source_lines = source.read_text().splitlines()
+    first_load = next((i for i, line in enumerate(source_lines) if line.startswith('load_network_records ')), None)
+    if first_load is not None and 'set_option tdn.import.compactRecords true' not in source_lines:
+        source_lines.insert(first_load, 'set_option tdn.import.compactRecords true')
+    target.write_text('\n'.join(source_lines) + '\n')
     raw = (json.dumps(evidence, sort_keys=True) + "\n").encode()
     (directory / "evidence.json").write_bytes(raw)
     timeout = int(os.environ.get("TDN_BENCHMARK_LEAN_TIMEOUT", "300"))
     if not 1 <= timeout <= 3600:
         raise ValueError("Lean timeout must be between one second and one hour")
     started = time.monotonic()
-    try:
-        p = subprocess.run(
-            [
+    from scale.native_runtime import options
+    native_options, native_runtime = options()
+    command = [
                 "lake",
                 "env",
                 "lean",
+                *native_options,
                 "-j1",
+                "-DElab.async=false",
                 "-DmaxRecDepth=100000",
                 "-DmaxHeartbeats=10000000",
                 "--json",
                 str(target.resolve()),
-            ],
+            ]
+    try:
+        process = subprocess.Popen(
+            command,
             cwd=Path(__file__).resolve().parents[3],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
+            start_new_session=True,
         )
+        stdout, stderr = process.communicate(timeout=timeout)
+        p = subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
     except subprocess.TimeoutExpired as exc:
+        os.killpg(process.pid, signal.SIGKILL)
+        stdout, stderr = process.communicate()
 
         def decoded(value):
             return (
@@ -46,10 +60,12 @@ def typecheck(source, directory, evidence, expected_lines):
                 else value or ""
             )
 
-        (directory / "lean.jsonl").write_text(decoded(exc.stdout))
-        (directory / "stderr.txt").write_text(decoded(exc.stderr))
+        (directory / "lean.jsonl").write_text(decoded(stdout))
+        (directory / "stderr.txt").write_text(decoded(stderr))
         result = {
             "status": "timeout",
+            "command": command,
+            "native_runtime": native_runtime,
             "typecheck_ns": None,
             "wall_seconds": time.monotonic() - started,
             "limit_seconds": timeout,
@@ -101,7 +117,19 @@ def typecheck(source, directory, evidence, expected_lines):
             status = "proof_error"
     if any(str(e.get("data","")).startswith(("cannot decode ", "invalid JSON:", "missing evidence record:")) for e in errors):
         status = "import_error"
+    elif errors and all(str(e.get("data", "")).startswith("TDN_INCONCLUSIVE ") for e in errors):
+        status = "inconclusive"
+    failed_obligations = [
+        next((line for line in reversed(lines[:e["pos"]["line"]])
+              if re.match(r"^(?:lemma|theorem|example)\b", line)),
+             lines[e["pos"]["line"] - 1])
+        for e in proof_errors
+    ]
+    if any(re.match(r"lemma compiled_policy_checked\b", name) for name in failed_obligations):
+        status = "checker_error"
     result = {
+        "command": command,
+        "native_runtime": native_runtime,
         "status": status,
         "wall_seconds": time.monotonic() - started,
         "limit_seconds": timeout,
@@ -110,17 +138,7 @@ def typecheck(source, directory, evidence, expected_lines):
         else None,
         "source_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
         "evidence_sha256": hashlib.sha256(raw).hexdigest(),
-        "failed_obligations": [
-            next(
-                (
-                    l
-                    for l in reversed(lines[: e["pos"]["line"]])
-                    if re.match(r"^(?:lemma|theorem|example)\b", l)
-                ),
-                lines[e["pos"]["line"] - 1],
-            )
-            for e in (proof_errors if status == "proof_error" else failed)
-        ],
+        "failed_obligations": failed_obligations,
         "returncode": p.returncode,
         "errors": errors,
     }

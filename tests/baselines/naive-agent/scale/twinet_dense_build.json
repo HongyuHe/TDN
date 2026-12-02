@@ -1,0 +1,16 @@
+{
+  "sha256": "a923ce27e84328e3e92cf59a28168e7194392613b5cb15abb3d2c6bb23dc3c2d",
+  "original_engine_sha256": "4850d3e6d1424c9ecbdf7ac922db943f992ad3801033dea6e4a7e45429283a4f",
+  "patched_engine_sha256": "bb24a42e9eb778c48c8379b3a23ab2465914f1be160b3bfbda9531fc01edf26b",
+  "patch_sha256": "a3ea7f2db893b6ea7f8a53010fa456f2df0a7d02bbdeb91ea58a7bd46ab8c515",
+  "toolchain": {
+    "filename": "go1.27.4.darwin-arm64.tar.gz",
+    "os": "darwin",
+    "arch": "arm64",
+    "version": "go1.27.4",
+    "sha256": "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4",
+    "size": 68231011,
+    "kind": "archive"
+  },
+  "build": "GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o twinet-dense ./cmd/twinet"
+}

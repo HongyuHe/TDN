@@ -126,6 +126,22 @@ def native_shape(name, control):
 
 
 class RegisteredBenchmark(unittest.TestCase):
+    def test_outer_return_flow_identifies_inner_peer_level(self):
+        topology = profile("Base")["topology"]
+        gateway = next(d for d in topology["devices"] if d["role"] == "outer" and d["site"] == "A")
+        tunnel = gateway["tunnel"]
+        flow = tunnel["flows"][0]
+        level = next(d["level"] for d in topology["devices"] if d["role"] == "inner"
+                     and d["tunnel"]["local"] == flow["remote"].split("/")[0])
+        def check(selector):
+            panel.verify_level(topology, "outer-eligible-deny", gateway["id"], level, {"selectors": [selector]})
+        check({"-s": flow["local"], "-i": flow["inside"]})
+        check({"-s": flow["remote"], "-i": tunnel["outside"]})
+        with self.assertRaises(ValueError):
+            check({"-i": tunnel["outside"]})
+        with self.assertRaises(ValueError):
+            check({"-s": flow["remote"], "-i": flow["inside"]})
+
     def test_seed_freezes_coverage_topologies_and_policy(self):
         with TemporaryDirectory() as tmp:
             study = Path(tmp) / "study"
@@ -137,19 +153,23 @@ class RegisteredBenchmark(unittest.TestCase):
             self.assertEqual(60, len(plan["cells"]))
             self.assertEqual(9, sum(len(x) for x in plan["controls"].values()))
             coverage = protocol["clause_cases"]
-            self.assertEqual((53, 23), (len(coverage), sum(bool(v) for v in coverage.values())))
+            self.assertEqual((53, 21), (len(coverage), sum(bool(v) for v in coverage.values())))
+            previous = design.cases_for({"method_version": 3})
+            self.assertEqual(23, sum(map(bool, design.clause_coverage(previous).values())))
             self.assertEqual(
                 20, sum(bool(v) for v in design.clause_coverage(design.cases_for({})).values())
             )
             self.assertEqual(["MSC-PF-10"], plan["deployment_policies"]["Base"]["selected_objectives"])
-            self.assertEqual(40, plan["cells"]["10xLevels/outer-outbound-protection"]["eligible"])
-            for n in NETWORKS:
+            self.assertEqual(2, plan["cells"]["10xLevels/outer-peer-identity-mismatch"]["eligible"])
+            self.assertEqual(20, plan["cells"]["10xDevices/firewall-esp-wrong-destination"]["eligible"])
+            self.assertNotIn("Base/shared-layer-key-context", plan["cells"])
+            for n in protocol["networks"]:
                 choices = [plan["cells"][n + "/" + c.key]["control_variant"] for c in design.CASES]
                 self.assertEqual(sorted(choices.count(k) for k in design.CONTROLS), [6, 7, 7])
                 self.assertEqual(choices, [plan["cells"]["Base/" + c.key]["control_variant"] for c in design.CASES])
 
     def test_healthy_variation_preserves_forwarding_and_is_observed(self):
-        for n in NETWORKS:
+        for n in ("Base", "10xLevels", "10xDevices"):
             original = profile(n)["topology"]
             configured = []
             for k in design.CONTROLS:
@@ -201,7 +221,7 @@ class RegisteredBenchmark(unittest.TestCase):
                 "intended-address",
                 "private-hash",
                 "private-interface",
-                "reciprocal",
+                '"reciprocal":',
                 "300s",
                 "700s",
                 'obs-5"',
@@ -218,6 +238,11 @@ class RegisteredBenchmark(unittest.TestCase):
             self.assertEqual(blinding.measurement_text("sas", low), blinding.measurement_text("sas", high))
 
         project("0 bytes_i, 0 bytes_o", "1234 bytes_i (12 pkts, 5s ago), 6798 bytes_o (98 pkts)")
+        project("msc: #1, ESTABLISHED; protected: #2, reqid 81", "msc: #421, ESTABLISHED; protected: #652, reqid 81")
+        project("msc {uniqueid=1 reqid=81}", "msc {uniqueid=713 reqid=81}")
+        self.assertIn("reqid 81", blinding.measurement_text("sas", "protected: #652, reqid 81"))
+        self.assertEqual(blinding.measurement_text("policies", "index 8 reqid 81 priority 100"),
+                         blinding.measurement_text("policies", "index 998 reqid 81 priority 100"))
         project("    in  aa123456,      0 bytes,  0 packets",
                 "    in  aa123456,   2409 bytes, 42 packets, 5s ago")
         project("installed reqid=81 bytes-in=0 bytes-out=0 packets-in=0 packets-out=0",
@@ -255,6 +280,56 @@ class RegisteredBenchmark(unittest.TestCase):
         xfrm = "expire add: soft 100(sec), hard 200(sec)\n  add 2026-11-25 00:00:00 use -"
         self.assertIn("soft 100", blinding.measurement_text("xfrm-states-detailed-nokeys", xfrm))
         self.assertNotIn("2026", blinding.measurement_text("states", xfrm))
+
+    def test_alternate_names_are_omitted_without_losing_link_identity(self):
+        original = [{"ifname": "red2", "ifindex": 17, "link_index": 42,
+                     "altnames": ["former-owner-red"], "address": "02:00:00:00:00:01",
+                     "nested": {"altname": "former-owner", "local": "10.1.1.1"}}]
+        clean = json.loads(blinding.measurement_text("interfaces", json.dumps(original)))
+        self.assertEqual(clean, [{"ifname": "red2", "ifindex": 17, "link_index": 42,
+                                 "address": "02:00:00:00:00:01", "nested": {"local": "10.1.1.1"}}])
+        self.assertEqual(original[0]["altnames"], ["former-owner-red"])
+
+    def test_added_interface_zone_labels_do_not_mark_the_added_connection(self):
+        original = [{"ifname": "eth1", "ifalias": "network-zone=gray", "ifindex": 17,
+                     "link_index": 42},
+                    {"ifname": "red", "ifalias": "MSC Red enclave security level S2"}]
+        clean = json.loads(blinding.measurement_text("interfaces", json.dumps(original)))
+        self.assertEqual(clean, [{"ifname": "eth1", "ifindex": 17, "link_index": 42}, original[1]])
+
+    def test_transport_applicability_is_supplied_without_rewriting_registration(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = gzip.compress(json.dumps(sample_bundle()).encode(), mtime=0)
+            name = hashlib.sha256(original).hexdigest() + ".json.gz"
+            (root / "private-inputs").mkdir()
+            (root / "private-inputs" / name).write_bytes(original)
+            plan = json.dumps({"deployment_policies": {"Base": {"selected_objectives": ["MSC-PF-10"]}}})
+            (root / "placement-plan.json").write_text(plan)
+            with patch.object(panel, "publish_capture", return_value=(name, None)):
+                _, public = panel.detector_input(root / "capture", "Base", root, b"a" * 32,
+                    protocol={"method_version": panel.VERSION, "catalogue_revision": 2},
+                    include_transport_context=True)
+            data = json.loads(gzip.decompress((root / "raw" / public).read_bytes()))
+            policy = data["views"]["deployment-policy"][0]["record"]
+            self.assertEqual(policy["blackTransportInterpretation"],
+                             "Public Internet represented by the isolated Black underlay")
+            self.assertEqual(policy["selected_objectives"], ["MSC-PF-10"])
+            self.assertEqual((root / "placement-plan.json").read_text(), plan)
+
+    def test_optional_key_observer_diagnostics_do_not_reveal_collector_assumptions(self):
+        bundle = sample_bundle()
+        diagnostic = device_record("I", "public-key-context", "observer expected one CHILD")
+        diagnostic["record"]["returncode"] = 1
+        bundle["views"]["raw"].append(diagnostic)
+        bundle["views"]["raw"].append(device_record("I", "sas", "protected: INSTALLED, TUNNEL"))
+        clean = blinding.observation_view(bundle, {})
+        kinds = [r["record"]["kind"] for r in clean["views"]["raw"]]
+        self.assertNotIn("public-key-context", kinds)
+        self.assertIn("sas", kinds)
+        self.assertIn("observer expected one CHILD", json.dumps(bundle))
+        legacy = blinding.observation_view(bundle, {}, omit_optional_key_context=False)
+        self.assertIn("public-key-context", [r["record"]["kind"] for r in legacy["views"]["raw"]])
 
     def test_inner_gateways_share_one_inventory_schema(self):
         bundle = sample_bundle()
@@ -734,8 +809,8 @@ class RegisteredBenchmark(unittest.TestCase):
             self.assertEqual(set(seal["sources"]), set(seal["inputs"]))
             paths = {}
 
-            def fake_lean(proof_root, network, snapshot, dest, *, control, registered_policy, control_variant):
-                from scale.verification import REGISTERED_PROOF_SUITES
+            def fake_lean(proof_root, network, snapshot, dest, *, control, registered_policy, control_variant, catalogue_revision):
+                from scale.verification import proof_suites
                 self.assertIn("MSC-PF-10", registered_policy["selected_objectives"])
                 if not control:
                     self.assertEqual(control_variant, variant)
@@ -746,7 +821,7 @@ class RegisteredBenchmark(unittest.TestCase):
                         "status": "rejected" if reject else "pass",
                         "source_sha256": "fixed",
                         "failed_obligations": ["example"] if reject else [],
-                    } for key in REGISTERED_PROOF_SUITES
+                    } for key in proof_suites({"catalogue_revision": catalogue_revision})
                 }
                 put(dest / "verification.json", checks)
                 return checks

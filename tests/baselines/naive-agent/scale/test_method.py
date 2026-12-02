@@ -372,7 +372,7 @@ class StudyMethod(unittest.TestCase):
                     len(
                         {
                             a["cells"][n + "/" + kind]["rule_depth_third"]
-                            for n in NETWORKS
+                            for n in {key.split('/')[0] for key in a['cells']}
                         }
                     ),
                     1,
@@ -509,6 +509,7 @@ class StudyMethod(unittest.TestCase):
 
     def test_lean_first_match_against_exhaustive_small_tables(self):
         from measure import typecheck
+        from scale.acl_decision_diagram import compile_policy
 
         rng = random.Random(21)
         samples = []
@@ -540,31 +541,19 @@ class StudyMethod(unittest.TestCase):
                 if inside(q["scope"], p)
                 and not any(inside(exc, p) for exc in q["exceptions"])
             )
-            samples.append(
-                [
-                    dict(
+            compiled, _ = compile_policy(dict(chains=[dict(
                         device=str(i),
                         hook="forward",
-                        fallback=fallback,
+                        defaultPolicy=fallback,
                         rules=rules,
                         queries=[q],
-                    ),
-                    expected,
-                ]
-            )
+                    )]))
+            self.assertEqual(compiled['outcomes'][0][0]['agrees'], expected)
+            samples.append(compiled)
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            prog = root / "OrderOracle.lean"
-            text = (
-                (HERE / "ServicePolicyChecks.lean")
-                .read_text()
-                .split("load_network_records chains", 1)[0]
-            )
-            text += 'load_network_records cases : List (Chain × Bool) from "evidence.json" ["cases"]\n'
-            text += 'set_option Elab.async false\nrun_cmd do Lean.logInfo m!"TDN_BEGIN {← IO.monoNanosNow}"\n'
-            text += "example : cases.all (fun (c,v) => c.queries.all (agrees c) == v) = true := by native_decide\n"
-            text += 'run_cmd do Lean.logInfo m!"TDN_END {← IO.monoNanosNow}"\nend TDN.Benchmark.ServicePolicy\n'
-            prog.write_text(text)
+            prog = HERE / "CompiledPolicyRegression.lean"
+            text = prog.read_text()
             out = typecheck(
                 prog, root / "out", {"cases": samples}, set(text.splitlines())
             )

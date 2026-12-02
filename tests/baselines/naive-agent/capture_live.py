@@ -36,12 +36,14 @@ with tempfile.TemporaryDirectory(prefix='tdn-evidence-') as name:
         return d['id'],json.loads(subprocess.check_output(['docker','exec',d['id'],'ip','-j','-d','address','show']))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         readings=dict(pool.map(addresses,spec['devices']))
+    peer_devices=observe_namespace_peers([d['id'] for d in spec['devices']])
+    (out/'attachment-discovery.json').write_text(json.dumps({'interfaces':readings,'namespace_peers':peer_devices}))
     defaults={'gre0','gretap0','erspan0'}
     seen={tuple(sorted(row['ifname'] for row in device if row['ifname'] in defaults)) for device in readings.values()}
     if len(seen)!=1:raise ValueError('Kernel default interfaces differ among the namespaces on one worker')
     platform=','.join(seen.pop())
     zone_assignments = {tuple(k.split(":", 1)): v for k,v in spec.get("interface_zones", {}).items()}
-    spec=capture_topology(spec,readings,zone_assignments)
+    spec=capture_topology(spec,readings,zone_assignments,peer_devices)
     p=out/'spec.json';p.write_text(json.dumps(spec))
     commands=[[sys.executable,str(root/'collect_native_v2.py'),'--spec',str(p),'--output',str(out/'native'),
                '--configuration-id',net,'--run-id','single-clause','--platform-interface-names',platform,'--skip-active-probes'],
@@ -64,6 +66,9 @@ with tempfile.TemporaryDirectory(prefix='tdn-evidence-') as name:
 def capture(profile,dest):
     if not registered_profile(profile):raise ValueError('Unknown benchmark network')
     dest.mkdir(exist_ok=False,parents=True)
+    if profile['network'] == '10xLevels-Dense':
+        from scale.dense_runtime import run as dense_operation
+        dense_operation('health', dest/'background-traffic.jsonl', variant=profile['control_variant'], registered_profile=profile)
     scripts={n:(ROOT/'scripts/construction/evidence'/n).read_text() for n in ('collect_native_v2.py','collect_processing.py')}
     start=datetime.now(timezone.utc).isoformat();clock=time.monotonic()
     scale=profile['network'] in SCALE_PREFIXES
@@ -96,6 +101,8 @@ def capture(profile,dest):
             'source_sha256':{n:hashlib.sha256(s.encode()).hexdigest() for n,s in scripts.items()}}
     if 'control_variant' in profile:
         result['control_variant']=profile['control_variant']
+        observer = ROOT/'scripts/construction/evidence/ike_key_context.py'
+        result['source_sha256']['ike_key_context.py'] = hashlib.sha256(observer.read_bytes()).hexdigest()
     (dest/'capture.json').write_text(json.dumps(result,indent=2)+'\n')
     return result
 

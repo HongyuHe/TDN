@@ -19,7 +19,7 @@ load_network_records redSources : List Nat from "input.json" ["redSources"]
 load_network_records blackIfaces : List Nat from "input.json" ["blackIfaces"]
 load_network_records grayIfaces : List Nat from "input.json" ["grayIfaces"]
 
-def config : DataPlaneModel := dataPlaneModelFromRecords devices ifaces routes links switches
+def config : IpForwardingTables := dataPlaneModelFromRecords devices ifaces routes links switches
 def expectedEncapStack : Nat → List Nat := expectedEncapStackFromRecords ifaces
 
 lemma forward_checks : TableDrivenForwardChecks devices ifaces := by native_decide
@@ -46,12 +46,12 @@ theorem red_origin_has_inner_layer_at_gray_egress
     (origin : Requirements.MultiProtocolRedOrigin redSources start)
     (run : MultiProtocolForwarding.ForwardsAlongTrace (MultiProtocolForwarding.ipsecOnly config) start actions finish)
     (ready : finish.datapathStage = .egressReady) (gray : finish.iface ∈ grayIfaces) :
-    finish.frame.body.protectionLayers = [1] := by
+    finish.frame.stack.protectionLayers = [1] := by
   have initial := Requirements.multi_protocol_red_initial_invariant
     (MultiProtocolForwarding.ipsecOnly config) expectedEncapStack redSources sources_checked origin
   have preserved := MultiProtocolForwarding.all_traces_preserve_stack (MultiProtocolForwarding.ipsecOnly config) expectedEncapStack
     (MultiProtocolForwarding.ipsec_only_local_conditions local_stack_conditions) run initial
-  exact (show finish.frame.body.protectionLayers = expectedEncapStack finish.iface by
+  exact (show finish.frame.stack.protectionLayers = expectedEncapStack finish.iface by
     simpa only [ready] using preserved.2).trans (gray_ifaces_checked.2 _ gray)
 
 theorem snapshot_RG007_packet_stack :

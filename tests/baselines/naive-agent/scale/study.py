@@ -21,7 +21,7 @@ from capture_stable import capture_stable
 from restore_health import verify as health
 from run_snapshot_audits import TIMEOUT, audit_saved
 from scale.catalog import BY_NAME, CASES, CHANGES, HISTORICAL_FIRST_RULE_CASES
-from scale.design import CONTROLS, PANEL_REVISION, VERSION, cases_for, clause_coverage, controls_for
+from scale.design import CATALOGUE_REVISION, CONTROLS, PANEL_REVISION, VERSION, cases_for, clause_coverage, controls_for
 from scale.live import held, install_policy
 from scale.profiles import NETWORKS, inventory, profile
 from scale.verification import connections, verify
@@ -42,7 +42,7 @@ def revision():
     ).strip()
 
 
-def initialize(root, *, panel=False):
+def initialize(root, *, panel=False, networks=None):
     if root == HERE or root == Path("/"):
         raise ValueError("Choose a results directory")
     root.mkdir(parents=True, exist_ok=True)
@@ -55,15 +55,16 @@ def initialize(root, *, panel=False):
         "reasoning": "high",
         "prompt": PROMPT,
         "timeout_seconds": TIMEOUT,
-        "networks": {name: inventory(name) for name in NETWORKS},
+        "networks": {name: inventory(name) for name in (networks or ("Base", "10xLevels", "10xDevices"))},
         "cases": [{**vars(c), "change": CHANGES[c.key]} for c in CASES],
         "scope": "one fault per network, one anonymous snapshot per independent session",
         "credit": "A substantiated description of the planted violation or its direct effect counts. A nearby but different finding does not. Only observed, restored cases enter detection denominators.",
         "time": "Astra wall time. Lean elapsed time inside each proof file after its data have been imported. Sum each file's interval.",
     }
     if panel:
-        current_cases = cases_for({"method_version": VERSION})
-        registry.update(method_version=VERSION, panel_revision=PANEL_REVISION, cases=[vars(c) for c in current_cases],
+        registry.update(method_version=VERSION, panel_revision=PANEL_REVISION, catalogue_revision=CATALOGUE_REVISION)
+        current_cases = cases_for(registry)
+        registry.update(cases=[vars(c) for c in current_cases],
                         control_kinds=list(CONTROLS), clause_cases=clause_coverage(current_cases),
                         selected_objectives=["MSC-PF-10"],
                         placement_sha256=digest((root/"placement-plan.json").read_bytes()), scope="Registered placement across eligible sites, devices and levels. One anonymous snapshot per session, including independent fault-free controls.",

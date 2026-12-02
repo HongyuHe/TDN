@@ -1,5 +1,5 @@
 import TDN.Import.SnapshotLoader
-import TDN.Requirements.TwoLayerOverlayArchitecture
+import TDN.Requirements.AbstractTwoLayerSpec
 import TDN.Models.Waypointing
 import TDN.Models.OrderedAclFilter
 import TDN.Requirements.MscRequirements
@@ -52,21 +52,21 @@ structure InnerAddress where
 load_network_records policies : List GrayAcl from "evidence.json" ["grayAcls"]
 load_network_records addresses : List InnerAddress from "evidence.json" ["innerAddresses"]
 
-def deniesRange (p : EspPacket) (fallback : Bool) : List EspRule → Nat → Nat → Bool
-  | [], _, _ => !fallback
+def deniesRange (p : EspPacket) (defaultPolicy : Bool) : List EspRule → Nat → Nat → Bool
+  | [], _, _ => !defaultPolicy
   | r :: rs, low, high =>
     if r.matchesFlow p && decide (low ≤ r.spi.2 ∧ r.spi.1 ≤ high) then
       !r.permit &&
-        (if low < r.spi.1 then deniesRange p fallback rs low (r.spi.1 - 1) else true) &&
-        (if r.spi.2 < high then deniesRange p fallback rs (r.spi.2 + 1) high else true)
-    else deniesRange p fallback rs low high
+        (if low < r.spi.1 then deniesRange p defaultPolicy rs low (r.spi.1 - 1) else true) &&
+        (if r.spi.2 < high then deniesRange p defaultPolicy rs (r.spi.2 + 1) high else true)
+    else deniesRange p defaultPolicy rs low high
 
-theorem range_check_denies_each_spi (p : EspPacket) (fallback : Bool) (rules : List EspRule)
+theorem range_check_denies_each_spi (p : EspPacket) (defaultPolicy : Bool) (rules : List EspRule)
     (low high spi : Nat) (bounds : low ≤ spi ∧ spi ≤ high)
-    (checked : deniesRange p fallback rules low high = true) :
-    Filter.evaluate (rules.map EspRule.rule) (if fallback then .allow else .deny) {p with spi} = .deny := by
+    (checked : deniesRange p defaultPolicy rules low high = true) :
+    Filter.evaluate (rules.map EspRule.rule) (if defaultPolicy then .allow else .deny) {p with spi} = .deny := by
   induction rules generalizing low high with
-  | nil => cases fallback <;> simp_all [deniesRange, Filter.evaluate]
+  | nil => cases defaultPolicy <;> simp_all [deniesRange, Filter.evaluate]
   | cons r rs ih =>
     simp only [deniesRange] at checked
     simp only [List.map_cons, Filter.evaluate, EspRule.rule]
@@ -141,10 +141,83 @@ theorem gray_waypointing (a b : Node) (ha : a ∈ inners) (hb : b ∈ inners)
 def espFlow (src dst : InnerAddress) (ingress egress : String) : EspPacket :=
   ⟨src.address, dst.address, ingress, egress, 0⟩
 
+lemma deniesRange_of_no_matching_permit (p : EspPacket) (rules : List EspRule)
+    (blocked : ∀ r ∈ rules, r.matchesFlow p = true → r.permit = false) :
+    ∀ low high, deniesRange p false rules low high = true := by
+  induction rules with
+  | nil => simp [deniesRange]
+  | cons r rs ih =>
+    have tail : ∀ r ∈ rs, r.matchesFlow p = true → r.permit = false := by
+      intro row member
+      exact blocked row (List.mem_cons_of_mem _ member)
+    intro low high
+    simp only [deniesRange]
+    split
+    · rename_i matched
+      have denied := blocked r (by simp) (Bool.and_eq_true_iff.mp matched).1
+      simp [denied, ih tail]
+    · exact ih tail low high
+
+def GrayPolicySafe (acl : GrayAcl) (endpoints : List InnerAddress) : Prop :=
+  ∀ src ∈ endpoints, ∀ dst ∈ endpoints, src.level ≠ dst.level →
+  ∀ ingress ∈ acl.ifaces, ∀ egress ∈ acl.ifaces,
+    deniesRange (espFlow src dst ingress egress) acl.defaultAllow acl.rules 1 4294967295 = true
+
+def GrayCandidateChecks (acl : GrayAcl) (endpoints : List InnerAddress) : Prop :=
+  if acl.defaultAllow = false then
+    ∀ r ∈ acl.rules, r.permit = true →
+    ∀ src ∈ endpoints, r.source.1 ≤ src.address ∧ src.address ≤ r.source.2 →
+    ∀ dst ∈ endpoints, r.destination.1 ≤ dst.address ∧ dst.address ≤ r.destination.2 →
+      src.level = dst.level ∨
+      ∀ ingress ∈ acl.ifaces, (r.ingress = none ∨ r.ingress = some ingress) →
+      ∀ egress ∈ acl.ifaces, (r.egress = none ∨ r.egress = some egress) →
+        deniesRange (espFlow src dst ingress egress) acl.defaultAllow acl.rules 1 4294967295 = true
+  else GrayPolicySafe acl endpoints
+
+instance (acl : GrayAcl) (endpoints : List InnerAddress) : Decidable (GrayCandidateChecks acl endpoints) := by
+  unfold GrayCandidateChecks GrayPolicySafe
+  infer_instance
+
+lemma gray_candidate_checks_iff_policy_safe (acl : GrayAcl) (endpoints : List InnerAddress) :
+    GrayCandidateChecks acl endpoints ↔ GrayPolicySafe acl endpoints := by
+  by_cases defaultDeny : acl.defaultAllow = false
+  · simp only [GrayCandidateChecks, defaultDeny, ↓reduceIte]
+    constructor
+    · intro checked src hs dst hd different ingress hi egress ho
+      by_cases allowed : ∃ r ∈ acl.rules,
+          r.matchesFlow (espFlow src dst ingress egress) = true ∧ r.permit = true
+      · obtain ⟨r, hr, matched, permit⟩ := allowed
+        have bounds := of_decide_eq_true matched
+        change r.source.1 ≤ src.address ∧ src.address ≤ r.source.2 ∧
+          r.destination.1 ≤ dst.address ∧ dst.address ≤ r.destination.2 ∧
+          (r.ingress = none ∨ r.ingress = some ingress) ∧
+          (r.egress = none ∨ r.egress = some egress) at bounds
+        have choice := checked r hr permit src hs ⟨bounds.1, bounds.2.1⟩
+          dst hd ⟨bounds.2.2.1, bounds.2.2.2.1⟩
+        simpa [defaultDeny] using
+          choice.resolve_left different ingress hi bounds.2.2.2.2.1 egress ho bounds.2.2.2.2.2
+      · rw [defaultDeny]
+        apply deniesRange_of_no_matching_permit
+        intro r hr matched
+        apply Bool.eq_false_iff.mpr
+        intro permit
+        exact allowed ⟨r, hr, matched, permit⟩
+    · intro safe r _ _ src hs _ dst hd _
+      by_cases same : src.level = dst.level
+      · exact Or.inl same
+      · apply Or.inr
+        intro ingress hi _ egress ho _
+        simpa [defaultDeny] using safe src hs dst hd same ingress hi egress ho
+  · simp [GrayCandidateChecks, defaultDeny]
+
+instance (acl : GrayAcl) (endpoints : List InnerAddress) : Decidable (GrayPolicySafe acl endpoints) :=
+  decidable_of_iff (GrayCandidateChecks acl endpoints) (gray_candidate_checks_iff_policy_safe acl endpoints)
+
 lemma protected_gray_forwarding_respects_levels :
     ∀ acl ∈ policies, ∀ src ∈ addresses, ∀ dst ∈ addresses, src.level ≠ dst.level →
     ∀ ingress ∈ acl.ifaces, ∀ egress ∈ acl.ifaces,
       deniesRange (espFlow src dst ingress egress) acl.defaultAllow acl.rules 1 4294967295 = true := by
+  change ∀ acl ∈ policies, GrayPolicySafe acl addresses
   native_decide
 
 theorem admitted_gray_esp_has_same_level (acl : GrayAcl) (ha : acl ∈ policies)

@@ -9,6 +9,8 @@ import time
 
 HOST = 'hy@clnode176.clemson.cloudlab.us'
 WORKERS = {HOST, 'hy@clnode159.clemson.cloudlab.us', 'hy@clnode163.clemson.cloudlab.us'}
+WORKERS.update('hy@' + name + '.cloudlab.umass.edu' for name in
+               ('pc08', 'pc22', 'pc16', 'pc51', 'pc49', 'pc61'))
 
 
 def call(host, command, *, data, timeout, stream=None):

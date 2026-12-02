@@ -2,6 +2,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,13 @@ TOOLS = {"document", "networks", "observe"}
 TIMEOUT = 3600
 FEATURES = DISABLED
 PYTHON = Path(os.environ.get("TDN_BENCHMARK_READER_PYTHON", HERE / ".runtime/venv/bin/python")).absolute()
+REPAIR_PROMPT = (
+    "You previously audited the supplied network and document. Your frozen findings appear below. "
+    "For each departure you identified, propose the smallest corrective change, identify the affected "
+    "device or connection, and describe how an operator could verify restoration of the required "
+    "behavior. If a finding has insufficient evidence to justify a change, explain why. "
+    "Use only the supplied reader and your earlier answer. Do not perform changes."
+)
 
 
 def utc():
@@ -52,23 +60,44 @@ def read_device_output(access):
     return False
 
 
-def audit_saved(case, model, bundles, root, *, require_device_output=False):
+def audit_saved(case, model, bundles, root, *, require_device_output=False, repair=False):
     """The sandbox receives the PDF and the named immutable observation bundles."""
+    lockdir = root / "session-locks"
+    lockdir.mkdir(parents=True, exist_ok=True)
+    with (lockdir / digest(json.dumps([case,model]).encode())).open("a") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        return _audit_saved(case,model,bundles,root,require_device_output=require_device_output,repair=repair)
+
+
+def _audit_saved(case, model, bundles, root, *, require_device_output, repair):
     if not bundles or not all(n.replace("-", "").isalnum() for n in bundles):
         raise ValueError("Invalid reader inventory")
     if model not in MODELS:
         raise ValueError("Unknown detector")
-    dest = root / "trials" / case / model
+    detection = root / "trials" / case / model
+    dest = detection / "repair" if repair else detection
+    prompt = PROMPT
+    finding_hash = None
+    if repair:
+        first = load(detection / "execution.json")
+        answer = (detection / "answer.md").read_bytes()
+        finding_hash = digest(answer)
+        if (first["status"] != "completed" or first["model"] != MODELS[model] or
+                first["bundles"] != bundles or first["document_sha256"] != digest(PDF.read_bytes()) or
+                first.get("answer_sha256") != finding_hash):
+            raise ValueError("Repair requires a completed diagnosis on the same inputs")
+        prompt = REPAIR_PROMPT + "\n\nEarlier answer\n\n" + answer.decode()
     if (dest/"execution.json").exists():
         previous = load(dest/"execution.json")
         if previous["status"] == "completed":
             if (previous["bundles"] != bundles or previous["model"] != MODELS[model] or
-                    previous["document_sha256"] != digest(PDF.read_bytes()) or previous["prompt"] != PROMPT or
-                    (require_device_output and not previous.get("read_device_output"))):
+                    previous["document_sha256"] != digest(PDF.read_bytes()) or previous["prompt"] != prompt or
+                    previous.get("diagnosis_sha256") != finding_hash or
+                    (require_device_output and not repair and not previous.get("read_device_output"))):
                 raise ValueError("The completed audit belongs to different registered inputs")
             return "completed"
     if dest.exists():
-        archive = root/"attempts"/case/model/str(time.time_ns())
+        archive = root/"attempts"/case/model/("repair" if repair else "detection")/str(time.time_ns())
         archive.parent.mkdir(parents=True,exist_ok=True)
         dest.rename(archive)
     dest.mkdir(parents=True)
@@ -78,6 +107,7 @@ def audit_saved(case, model, bundles, root, *, require_device_output=False):
         workspace.mkdir()
         server.mkdir()
         shutil.copyfile(HERE/"snapshot_reader.py", server/"reader.py")
+        reader_source_sha256=digest((server/'reader.py').read_bytes())
         (server/"cohort.py").write_text("NETWORKS = " + repr(tuple(sorted(bundles))) + "\n")
         os.link(PDF, server/"document.pdf") if PDF.stat().st_dev == stage.stat().st_dev else shutil.copyfile(PDF, server/"document.pdf")
         for n,file in bundles.items():
@@ -97,7 +127,7 @@ def audit_saved(case, model, bundles, root, *, require_device_output=False):
             argv.extend(["-c",f'mcp_servers.reader.tools.{name}.approval_mode="approve"'])
         for feature in FEATURES:
             argv.extend(["--disable",feature])
-        argv.extend(["-o",str(stage/"answer.md"),PROMPT])
+        argv.extend(["-o",str(stage/"answer.md"),prompt])
         began = utc()
         start = time.monotonic()
         with (dest/"events.jsonl").open("w") as events, (dest/"stderr.txt").open("w") as err:
@@ -125,13 +155,16 @@ def audit_saved(case, model, bundles, root, *, require_device_output=False):
     device_output_read = read_device_output(access)
     if require_device_output:
         rows_read = device_output_read
-    success = code==0 and pdf_read and rows_read and not foreign and (dest/"answer.md").is_file() and (dest/"answer.md").stat().st_size>0
+    success = code==0 and (repair or (pdf_read and rows_read)) and not foreign and (dest/"answer.md").is_file() and (dest/"answer.md").stat().st_size>0
     status = "completed" if success else ("timeout" if code==124 else "invalid_run")
     record = {"model":MODELS[model],"reasoning":"high","status":status,"returncode":code,"started_at":began,
               "duration_seconds":duration,"reader_calls":len(access),"unexpected_tools":foreign,
               "read_pdf":pdf_read,"read_observations":rows_read,"read_device_output":device_output_read,
               "document_sha256":digest(PDF.read_bytes()),
-              "bundles":bundles,"prompt":PROMPT}
+              "reader_source_sha256":reader_source_sha256,
+              "bundles":bundles,"prompt":prompt,"phase":"repair" if repair else "detection",
+              "diagnosis_sha256":finding_hash,
+              "answer_sha256":digest((dest/"answer.md").read_bytes()) if (dest/"answer.md").is_file() else None}
     put(dest/"execution.json",record)
     print(f"{case} {model} {status} {duration:.1f}s {len(access)} queries",flush=True)
     return status

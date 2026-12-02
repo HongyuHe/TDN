@@ -64,7 +64,7 @@ def encodeWitness (iface : Nat) (frame : TunnelFrame) : Option LinkAdmission.Eth
   let packet ← frame.visibleHeader
   let pair ← wirePairs.find? fun p => p.iface == iface && p.source == packet.source && p.destination == packet.destination
   guard (packet.source < 2^32 && packet.destination < 2^32)
-  let bytes ← match frame.body with
+  let bytes ← match frame.stack with
     | .ipsec sa _ => pure (PacketSource.encodeUnsigned 4 sa.spi ++ PacketSource.encodeUnsigned 4 1)
     | .datagram _ => do
       guard (packet.protocol == "icmp")
@@ -75,7 +75,7 @@ def encodeWitness (iface : Nat) (frame : TunnelFrame) : Option LinkAdmission.Eth
   return ⟨ethernet, PacketSource.encodeEthernetHeader ethernet,
     PacketSource.encodeIPv4Header packet bytes.length 0 0 ++ bytes⟩
 
-def executionModel : TunnelForwardingModel where
+def executionModel : DatapathConfig where
   ip := model
   macsecPorts := []
   l2Tunnels := []
@@ -89,7 +89,7 @@ def Path.start (p : Path) : TunnelForwardingState where
   frame := {
     payload := LinkAdmission.payloadCode []
     originDomain := p.domain
-    body := .datagram { p.startHeader with
+    stack := .datagram { p.startHeader with
       ingress := "", egress := "", matchedInboundPolicyIds := [], matchedOutboundPolicyIds := []
       connectionState := "", payloadBytes := some [] }
   }
@@ -106,7 +106,7 @@ def pathResult (p : Path) := DeviceDatapath.replaySelected executionModel Choice
 def endpointsMatch (p : Path) (finish : TunnelForwardingState) : Bool :=
   decide (model.canOriginateTraffic p.demand.sourceIface ∧ p.startHeader.source = p.demand.sourceAddress ∧
     p.startHeader.destination = p.demand.destinationAddress ∧ finish.datapathStage = .delivered ∧
-    finish.iface = p.demand.destinationIface ∧ finish.frame.body = p.start.frame.body)
+    finish.iface = p.demand.destinationIface ∧ finish.frame.stack = p.start.frame.stack)
 
 def deliveryChecked (p : Path) : Bool :=
   (pathResult p).any fun steps => endpointsMatch p (RecordedPath.lastState p.start steps)

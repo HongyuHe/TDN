@@ -81,9 +81,9 @@ def suite(native,processing,out):
                 for hook in ("input", "forward", "output"):
                     rules = device[hook + "Rules"]
                     for i, rule in enumerate(rules):
-                        if not rule["atoms"] and rule["verdict"] in {"allow", "deny"}:
+                        if not rule["matchConditions"] and rule["verdict"] in {"allow", "deny"}:
                             device[hook + "Rules"] = rules[:i + 1]
-                            device[hook + "Fallback"] = "deny"
+                            device[hook + "DefaultPolicy"] = "deny"
                             break
             parsed["vpnIndices"]=[parsed["deviceIds"][d["id"]] for d in parsed["sourceDevices"] if d["role"] in ("inner","outer")]
             parsed["outerIndices"]=[parsed["deviceIds"][d["id"]] for d in parsed["sourceDevices"] if d["role"]=="outer"]

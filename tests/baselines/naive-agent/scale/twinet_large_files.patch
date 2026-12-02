@@ -1,0 +1,58 @@
+--- a/internal/msc/engine.go
++++ b/internal/msc/engine.go
+@@ -3,7 +3,6 @@
+ import (
+ 	"context"
+ 	"crypto/sha256"
+-	"encoding/base64"
+ 	"encoding/hex"
+ 	"encoding/json"
+ 	"fmt"
+@@ -277,13 +276,19 @@
+ 				return err
+ 			}
+ 		}
+-		for _, r := range d.Routes {
+-			if e.Spec.IsFRR(d) {
+-				continue
+-			}
+-			args := routeCommand(r)
+-			if _, err = e.exec(ctx, d.ID, args...); err != nil {
+-				return err
++		if !e.Spec.IsFRR(d) && len(d.Routes) > 0 {
++			var batch strings.Builder
++			for _, r := range d.Routes {
++				batch.WriteString(strings.Join(routeCommand(r)[1:], " ") + "\n")
++			}
++			result, runErr := e.Runtime.Exec(ctx, e.Spec.Container(d.ID), rt.ExecCmd{
++				Cmd: []string{"ip", "-batch", "-"}, Stdin: strings.NewReader(batch.String()),
++			})
++			if runErr != nil {
++				return runErr
++			}
++			if err = result.Err(); err != nil {
++				return fmt.Errorf("routes on %s: %w", d.ID, err)
+ 			}
+ 		}
+ 		if d.Admin != "" {
+@@ -508,12 +513,14 @@
+ // copyFile writes through the running process so Docker can reach writable
+ // tmpfs mounts under a read-only root. Only controller-authored paths enter here.
+ func (e *Engine) copyFile(ctx context.Context, container, path string, mode int64, data []byte) error {
+-	body := fmt.Sprintf("printf '%%s' '%s' | base64 -d > '%s' && chmod %o '%s'", base64.StdEncoding.EncodeToString(data), path, mode, path)
+-	r, err := e.Runtime.Exec(ctx, container, rt.ExecCmd{Cmd: []string{"sh", "-ec", body}})
+-	if err != nil {
+-		return err
+-	}
+-	return r.Err()
++	result, err := e.Runtime.Exec(ctx, container, rt.ExecCmd{
++		Cmd:   []string{"sh", "-ec", fmt.Sprintf("cat > '%s' && chmod %o '%s'", path, mode, path)},
++		Stdin: strings.NewReader(string(data)),
++	})
++	if err != nil {
++		return err
++	}
++	return result.Err()
+ }
+ 
+ func routeCommand(r Route) []string {

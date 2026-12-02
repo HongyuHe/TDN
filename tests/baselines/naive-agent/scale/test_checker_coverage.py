@@ -84,6 +84,18 @@ def policy_fixture(folder, change):
 
 
 class RegisteredCheckerCoverage(unittest.TestCase):
+    def test_echo_request_match_keeps_both_icmp_fields_in_the_lean_input(self):
+        from scale.service_policy import ordered_regions, FIELDS
+        from tdn_evidence.parsers.correspondence import parse_iptables_save
+
+        recorded = "*filter\n:INPUT DROP [0:0]\n-A INPUT -p icmp -m icmp --icmp-type 8/0 -j ACCEPT\nCOMMIT\n"
+        rules, default = ordered_regions(parse_iptables_save(recorded)["INPUT"], ["", "mgmt"])
+        self.assertFalse(default)
+        self.assertEqual(len(rules), 1)
+        fields = rules[0]["region"]
+        self.assertEqual(fields[FIELDS.index("icmpType")], (8, 8))
+        self.assertEqual(fields[FIELDS.index("icmpCode")], (0, 0))
+
     def test_forwarding_program_checks_each_encapsulation_boundary(self):
         ifaces = [dict(owner=owner, name=name, stack=stack, canOriginateTraffic=(i == 0))
                   for i, (owner, name, stack) in enumerate([

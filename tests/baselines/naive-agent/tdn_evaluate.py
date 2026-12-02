@@ -45,11 +45,11 @@ def observed(device, kind):
 def packet(source, destination, protocol, ingress, egress, sport, dport):
     return {"source": source, "destination": destination, "protocol": protocol,
             "ingress": ingress, "egress": egress, "sourcePort": sport,
-            "destinationPort": dport, "ipv4HeaderWords": 5,
+            "destinationPort": dport, "ipv4Ihl": 5,
             "matchedInboundPolicyIds": [], "matchedOutboundPolicyIds": [],
             "connectionState": "NEW", "ipv6NextHeader": 0, "icmpType": 0,
             "icmpCode": 0, "hopLimit": 64, "etherType": None,
-            "payloadBytes": None, "connectionId": None, "networkBytes": 44,
+            "payloadBytes": None, "connectionId": None, "l3PacketBytes": 44,
             "ipv4FragmentOffset": 0}
 
 

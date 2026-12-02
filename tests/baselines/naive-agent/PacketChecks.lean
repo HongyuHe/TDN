@@ -29,7 +29,7 @@ structure Sample where
   requirement : String
   kind : String
   rules : List PacketAclRule
-  fallback : Filter.Verdict
+  defaultPolicy : Filter.Verdict
   packet : Packet
   inside : String
   outside : String
@@ -37,7 +37,7 @@ structure Sample where
   deriving FromJson, ToJson
 
 def accepted (sample : Sample) : Bool :=
-  decide (Filter.evaluate (sample.rules.map PacketAclRule.toFilter) sample.fallback sample.packet = .allow)
+  decide (Filter.evaluate (sample.rules.map PacketAclRule.toFilter) sample.defaultPolicy sample.packet = .allow)
 
 def violation (sample : Sample) : Bool :=
   accepted sample && match sample.kind with

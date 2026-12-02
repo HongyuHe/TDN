@@ -1,5 +1,6 @@
 """Match both ends of each observed veth before checking public firewall placement."""
 import inspect
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -26,6 +27,11 @@ def attachments(profile,observed):
     peers={}
     for n,i in ends:
         matches=[(other,j["ifname"]) for other,j in ends if other!=n and i["link_index"]==j["ifindex"] and j["link_index"]==i["ifindex"]]
+        if 'peer_devices' in observed:
+            named=observed['peer_devices']
+            matches=[(other,name)for other,name in matches
+                     if named[n].get(i.get('link_netnsid'))==other
+                     and named[other].get(next(j for j in records[other]['interfaces']if j['ifname']==name).get('link_netnsid'))==n]
         if len(matches)>1:raise ValueError("Ambiguous interface peer")
         if matches:peers[n,i["ifname"]]=matches[0]
     outer=sorted(n for n,d in spec.items() if d["role"]=="outer")
@@ -55,4 +61,39 @@ def from_native(profile,native):
             raise ValueError("Missing or repeated live interface observation on "+dev["id"])
         response=json.loads((native/observations[0]["raw_path"]).read_text())
         devices.append({"device":dev["id"],"role":dev["role"],"interfaces_ok":True,"interfaces":json.loads(response["stdout"])})
-    return {"network":profile["network"],"devices":devices}
+    return {"network":profile["network"],"devices":devices,"peer_devices":namespace_peer_devices(native,snapshot)}
+
+
+def namespace_peer_devices(native,snapshot):
+    observations=snapshot['observations']
+    def output(observation):
+        raw=(native/observation['raw_path']).read_bytes()
+        if observation['returncode'] or hashlib.sha256(raw).hexdigest()!=observation['raw_sha256']:
+            raise ValueError('Missing or changed namespace observation')
+        return json.loads(json.loads(raw)['stdout'])
+    pids={}
+    for device in snapshot['devices']:
+        identities=[output(o)for o in observations if o.get('command',[])[:2]==['docker','inspect']and o['command'][-1]==device['namespace']]
+        values={v['State']['Pid']for v in identities if v.get('Name','').lstrip('/')==device['namespace']and v['State']['Running']}
+        if len(values)!=1:raise ValueError('Ambiguous device namespace identity')
+        pids[device['id']]=values.pop()
+    if len(set(pids.values()))!=len(pids):raise ValueError('Devices share a namespace identity')
+    aliases={}
+    for o in observations:
+        command=o.get('command',[])
+        if len(command)==5 and command[:3]==['ip','netns','attach']and not o['returncode']:
+            name,pid=command[3],int(command[4])
+            if name in aliases and aliases[name]!=pid:raise ValueError('Namespace alias changed')
+            aliases[name]=pid
+    inverse={pid:device for device,pid in pids.items()};result={}
+    for device,pid in pids.items():
+        command=['nsenter','-t',str(pid),'-n','ip','-j','netns','list-id']
+        maps=[]
+        for o in observations:
+            if o.get('command')!=command:continue
+            rows=output(o);mapping={r['nsid']:r.get('name')for r in rows}
+            if len(mapping)!=len(rows):raise ValueError('Duplicate namespace identifier')
+            maps.append(mapping)
+        if not maps or any(m!=maps[0]for m in maps):raise ValueError('Missing or unstable namespace map')
+        result[device]={key:inverse.get(aliases.get(value))for key,value in maps[0].items()}
+    return result

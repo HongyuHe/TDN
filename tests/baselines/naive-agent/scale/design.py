@@ -4,6 +4,7 @@ from hashlib import sha256
 from dataclasses import replace
 from ipaddress import ip_network
 import json
+import os
 from pathlib import Path
 import shlex
 
@@ -11,6 +12,7 @@ from scale.catalog import CASES as HISTORICAL_CASES, Case
 from scale.control_filters import filter_rotations, healthy_rule_order
 
 VERSION = 3
+CATALOGUE_REVISION = 2
 CONTROLS = ("healthy-control", "healthy-route-variant-a", "healthy-route-variant-b")
 BASE_CONTROL = CONTROLS[0]
 PANEL_REVISION = 2
@@ -72,19 +74,44 @@ PATH_CASES = {
     "gray-cross-level-path": "Observed interfaces form a continuous Gray path between different-level Inner gateways. The path contains no Gray Firewall.",
     "outer-firewall-alternate-path": "Observed interfaces form a continuous path from the Outer gateway to Black transport. The path contains no Outer Firewall.",
 }
-CASES = tuple(
+PREVIOUS_CASES = tuple(
     REPLACEMENTS.get(c.key, replace(c, observation=PATH_CASES.get(c.key, c.observation)))
     for c in HISTORICAL_CASES
 )
-ALL_BY_NAME = {c.key: c for c in (*HISTORICAL_CASES, *CASES)}
-NEW_KEYS = frozenset(c.key for c in REPLACEMENTS.values())
+REVISED_SLOTS = {
+    "shared-layer-key-context": Case(
+        "outer-peer-identity-mismatch", "MSC §4.2.1", "RG-007.02",
+        "An Outer gateway rejects its intended peer's certificate identity",
+        "The intended peer is reachable and presents its normal identity. The configured identity differs, authentication fails, and the required Outer tunnel is absent at both ends.",
+    ),
+    "outer-outbound-protection": Case(
+        "firewall-esp-wrong-destination", "MSC §5.1", "RG-035.04",
+        "The Outer Firewall accepts tunnel data addressed to itself",
+        "An ordinary ESP packet addressed to the firewall, rather than its attached Outer gateway, passes the external local input filter. Legitimate tunnel forwarding remains available.",
+    ),
+    "inner-outbound-protection": Case(
+        "inner-missing-red-route", "MSC §4.2.2", "RG-008.04",
+        "The assigned Inner gateway has no route to its intended remote Red network",
+        "The complete route table loses its sole route to the remote Red subnet. Both layers remain established. The intended Red pair loses delivery while an unaffected pair still communicates.",
+    ),
+}
+CASES = tuple(REVISED_SLOTS.get(c.key, c) for c in PREVIOUS_CASES)
+ALL_BY_NAME = {c.key: c for c in (*HISTORICAL_CASES, *PREVIOUS_CASES, *CASES)}
+NEW_KEYS = frozenset(c.key for c in (*REPLACEMENTS.values(), *REVISED_SLOTS.values()))
 
 
 def cases_for(protocol):
     version = protocol.get("method_version", 1)
     if version not in (1, 2, VERSION):
         raise ValueError(f"Unknown study method version {version}")
-    return CASES if version == VERSION else HISTORICAL_CASES
+    if version != VERSION:
+        return HISTORICAL_CASES
+    revision = protocol.get("catalogue_revision", 1)
+    if revision == 1:
+        return PREVIOUS_CASES
+    if revision == CATALOGUE_REVISION:
+        return CASES
+    raise ValueError(f"Unknown catalogue revision {revision}")
 
 
 def controls_for(protocol):
@@ -117,7 +144,10 @@ def additional_routes(spec, control):
     gateways = sorted((d for d in spec["devices"] if d["role"] == "inner"), key=lambda d: d["id"])
     for i, dev in enumerate(gateways):
         prefix = ip_network(dev["tunnel"]["remote_ts"])
-        (route,) = (r for r in dev["routes"] if r["prefix"] == str(prefix))
+        matching = [r for r in dev["routes"] if r["prefix"] == str(prefix)]
+        if not matching and dev.get("tunnels"):
+            continue
+        (route,) = matching
         halves = list(prefix.subnets(prefixlen_diff=1))
         for sub in halves[: (i + rotation) % 3]:
             yield dev["id"], {"prefix": str(sub), "via": route["via"]}
@@ -141,6 +171,10 @@ def control_profile(name, control=BASE_CONTROL):
     from scale.profiles import profile
 
     registered = profile(name)
+    if os.environ.get("TDN_BENCHMARK_PROFILE_DIR"):
+        if registered.get("control_variant") != control:
+            raise ValueError("The registered profile has a different baseline configuration")
+        return registered
     topology = control_topology(name, control)
     return {**registered, "topology": topology, "control_variant": control,
             "filter_rotations": filter_rotations(topology["devices"], CONTROLS.index(control))}
@@ -366,6 +400,10 @@ def validate_case_observation(case, anchor, level, body, operator, native):
         ):
             raise ValueError(f"Invalid or reused {stage} recording")
         hashes.add(digest)
+    if case in {replacement.key for replacement in REVISED_SLOTS.values()}:
+        from scale.replacement_evidence import validate
+        validate(case, anchor, native, operator, r)
+        return
     f = r["facts"]
     if case in ("inner-outbound-protection", "outer-outbound-protection"):
         zones, layers = (
